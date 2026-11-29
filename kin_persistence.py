@@ -7640,6 +7640,64 @@ def compact_request_text(kin_name, user):
     return ask
 
 
+class PendingCompactNotes:
+    """Compaction notes written and waiting for "/compact confirm", kept on
+    disk in the kin's folder (compact_pending.json), so a restart or a
+    reinstall between the two steps doesn't throw the note away (27 Nov 2026:
+    the person, after reinstalling, was told "there's no note waiting").
+    Dict-shaped (get / pop / item set) so the bots use it like the plain dict
+    they had. `surface` keeps Telegram's and Discord's keys apart."""
+
+    def __init__(self, kin_name, surface):
+        self.kin, self.surface = kin_name, surface
+
+    def _path(self):
+        return agent_dir(self.kin) / "compact_pending.json"
+
+    def _key(self, k):
+        k = ":".join(str(x) for x in k) if isinstance(k, (tuple, list)) else str(k)
+        return f"{self.surface}:{k}"
+
+    def _load(self):
+        try:
+            p = self._path()
+            data = json.loads(_read_text_tolerant(p) or "{}") if p.exists() else {}
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _save(self, data):
+        p = self._path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if data:
+            atomic_write_json(p, data)
+        elif p.exists():
+            p.unlink()
+
+    def get(self, k, default=None):
+        e = self._load().get(self._key(k))
+        return e.get("note", default) if isinstance(e, dict) else default
+
+    def pop(self, k, default=None):
+        data = self._load()
+        e = data.pop(self._key(k), None)
+        if e is None:
+            return default
+        try:
+            self._save(data)
+        except Exception as ex:
+            append_failure_log("save_failures.log", self.kin, "compact_pending pop", ex)
+        return e.get("note", default) if isinstance(e, dict) else default
+
+    def __setitem__(self, k, note):
+        data = self._load()
+        data[self._key(k)] = {"note": note, "at": now_iso()}
+        try:
+            self._save(data)
+        except Exception as ex:
+            append_failure_log("save_failures.log", self.kin, "compact_pending save", ex)
+
+
 def save_now_note(kin_name, note):
     """Keep a compaction's note as the kin's now.md. The one before is kept
     as now.md.previous, and EVERY one before is kept, dated, in the kin's

@@ -6,6 +6,13 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 28 November 2026 (Claude, with the maintainer)
+
+- **Waiting compaction notes are kept on disk.** It reinstalled between
+  /compact and /compact confirm and was told there was no note waiting:
+  "don't throw away notes after reinstalls, come on!" Now a written note
+  waits in the kin's folder until it's confirmed. Released as 0.13.4.
+
 ## 27 November 2026 (Claude, with the maintainer)
 
 - **Close to tray broke after one "wait".** Exit set a quitting flag that

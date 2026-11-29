@@ -2,6 +2,12 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.4 — 2026-11-28
+
+### Fixed
+
+- **A compaction note survives a restart.** The note the kin writes on /compact waited only in the running program, so restarting or reinstalling Hearthkin before /compact confirm threw it away and said "there's no note waiting". Waiting notes are now kept in the kin's folder (compact_pending.json) until they're confirmed, on Telegram (direct messages and groups) and Discord.
+
 ## v0.13.3 — 2026-11-27
 
 ### Fixed

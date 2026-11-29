@@ -140,6 +140,37 @@ for shares, label in ((False, "a direct message not shared with the desktop"),
     check(f"{label} {'writes' if shares else 'does not write'} now.md",
           wrote == shares)
 
+# A note survives a restart or reinstall between /compact and /compact confirm
+# (27 Nov 2026: "don't throw away notes after reinstalls").
+b = bot(me=True)
+b._compact_note = lambda uid, user, history=None: "Kept across the restart."
+b._load_history_for = lambda uid: list(rows)
+b._compact_user_name = lambda uid: "you"
+b._cmd_compact(42, 42, "")
+check("a written note is saved in the kin's folder",
+      "Kept across the restart." in (kin_dir(KIN) / "compact_pending.json").read_text(encoding="utf-8"))
+fresh = bot(me=True)                       # a new bot: nothing held in memory
+got = []
+fresh._append_turns_for = lambda uid, turns: got.extend(turns) or True
+fresh._compact_user_name = lambda uid: "you"
+fresh.COMPACT_KEEP = 6
+fresh._cmd_compact(42, 42, "confirm")
+check("...and confirming after a restart still finds it and compacts",
+      "Compacted" in fresh.sent[-1] and any("Kept across the restart." in str(t) for t in got))
+check("...and then it's no longer waiting",
+      not (kin_dir(KIN) / "compact_pending.json").exists()
+      or "Kept across the restart." not in (kin_dir(KIN) / "compact_pending.json").read_text(encoding="utf-8"))
+g = bot(me=True)
+g._compact_note = lambda uid, user, history=None: "Group note kept."
+g._cmd_compact_group(1, GROUP, "")
+g2 = bot(me=True)
+g2._cmd_compact_group(1, GROUP, "confirm")
+check("a group's waiting note survives a restart too",
+      "Compacted. From now on, in this group" in g2.sent[-1])
+check("Discord keeps its waiting notes on disk the same way",
+      'PendingCompactNotes(self.agent_name, "discord")' in
+      (ROOT / "discord_bot.py").read_text(encoding="utf-8"))
+
 # Discord.
 dsrc = (ROOT / "discord_bot.py").read_text(encoding="utf-8")
 check("Discord: a channel's /compact is let through for the person or write access",

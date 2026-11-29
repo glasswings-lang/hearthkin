@@ -4502,7 +4502,7 @@ class TelegramBot:
         except Exception:
             _keep = self.COMPACT_KEEP
         from kin_persistence import load_app_prompt, now_iso
-        pending = self.__dict__.setdefault("_pending_compact", {})
+        pending = self._pending_compact_notes()
         word = (arg or "").strip().lower()
         who = self.agent_name
         user = self._compact_user_name(user_id)
@@ -4568,6 +4568,15 @@ class TelegramBot:
             f"for a new one. Anything else leaves it as it was. Nothing is "
             f"deleted either way.")
 
+    def _pending_compact_notes(self):
+        """Waiting compaction notes, kept on disk so a restart or reinstall
+        between /compact and /compact confirm keeps the note (27 Nov 2026).
+        A test may put a plain dict in _pending_compact instead."""
+        if "_pending_compact" in self.__dict__:
+            return self.__dict__["_pending_compact"]
+        from kin_persistence import PendingCompactNotes
+        return PendingCompactNotes(self.agent_name, "telegram")
+
     def _compact_user_name(self, user_id):
         try:
             from tools._person_settings import person_value
@@ -4605,7 +4614,7 @@ class TelegramBot:
             keep = compact_keep_count(load_agent_config(who))
         except Exception:
             keep = self.COMPACT_KEEP
-        pending = self.__dict__.setdefault("_pending_compact", {})
+        pending = self._pending_compact_notes()
         pkey = ("group", str(chat_id))
         group_name = self._group_label(chat_id)
         user = f"the people in {group_name}"
