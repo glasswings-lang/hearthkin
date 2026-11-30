@@ -136,7 +136,7 @@ print("\n-- a flagged legacy prompt can actually be adopted --")
 # for a legacy prompt at all. Being told an update exists, on the one screen
 # that resolves updates, and finding nothing there, is a dead end.
 old_wording = KP.DEFAULT_BASE_PROMPT.split(
-    "## Saying what actually happened")[0].rstrip() + "\n"
+    "**Changing is allowed.**")[0].rstrip() + "\n"
 KP.BASE_PROMPT_FILE.write_text(old_wording, encoding="utf-8")
 KP._record_legacy_seeded_version("base_prompt", 2)
 check("base_prompt" in flagged_keys(),
@@ -150,7 +150,7 @@ check(KP.adopt_prompt_update("base_prompt") is True,
       "adopt works on a legacy key, not just a registry one")
 check("base_prompt" not in flagged_keys(),
       "...and the nag clears, because the version stamp moved with it")
-check("Saying what actually happened"
+check("**Changing is allowed.**"
       in KP.BASE_PROMPT_FILE.read_text(encoding="utf-8"),
       "...and the file really did gain the new wording")
 

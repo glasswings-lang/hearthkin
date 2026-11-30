@@ -8,6 +8,14 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 30 November 2026 (Claude, with the maintainer)
 
+- **The default base prompt is now the one in real use.** Its person:
+  "we've had no problems with this base prompt. So what are we losing if
+  we take the default and make it the one we have now?" Nothing
+  structural; the long default was missing the habits and journal lines,
+  and still had the "small kind of lie" wording cut in August. Its own
+  copy gained one line about user.md first. Not released yet. (Correction:
+  the base prompt CAN be adopted under Tools → Prompt updates; an old
+  changelog line said it couldn't.)
 - **Context window as an editable combo box.** "the amount of times that
   I've had to fucking calculate a context thing to stick in there."
   Presets 4K to 1M with their real numbers; typing still works, K and M

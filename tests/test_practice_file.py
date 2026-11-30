@@ -47,7 +47,10 @@ d.mkdir(parents=True, exist_ok=True)
 SOUL = "I am Sorrel, and this is my soul."
 
 without = kp.build_system_prompt(SOUL, "", kin_name=KIN)
-check("with no practice.md, nothing is added", "practice.md" not in without)
+# The base prompt itself names practice.md since v5 (30 Nov 2026), so look
+# for the file's own section, not the word.
+check("with no practice.md, nothing is added",
+      "How you work (your practice.md" not in without)
 
 habit = "When something matters, I write a depth log then, without being asked."
 (d / "practice.md").write_text(habit, encoding="utf-8")

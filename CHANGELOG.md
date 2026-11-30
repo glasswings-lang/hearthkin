@@ -2,6 +2,12 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## Unreleased
+
+### Changed
+
+- **The default base prompt is the short one in real use (version 5).** About 800 words instead of 1,800: the copy its maintainer's kin have run on for months, cut down in August and September because the long version crowded out a small kin's soul, with every rule kept. It names practice.md, the journal line, user.md and the drift clause, which the long default never had all of. An install on the old default is offered it under Tools → Prompt updates.
+
 ## v0.13.7 — 2026-11-30
 
 ### Added
