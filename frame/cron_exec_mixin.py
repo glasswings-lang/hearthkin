@@ -602,6 +602,32 @@ class CronExecMixin:
         except Exception:
             pass
 
+    def _start_kin_led_compaction(self, kin, time_label):
+        """After a wake-up that ran in the open chat: check, on a background
+        thread, whether the kin compacts itself now (its switch on and its
+        conversation past the mark). Registered as running work so quitting
+        asks first; the chat reloads the note off disk when it's written."""
+        if not kin:
+            return
+
+        def _work():
+            label = (time_label or "(no time)") + " compaction"
+            try:
+                self._cron_workers.add((kin, label))
+            except Exception:
+                pass
+            try:
+                import hearthkin_cron
+                hearthkin_cron._after_wake_compaction(
+                    kin, load_agent_config(kin), time_label)
+            finally:
+                try:
+                    self._cron_workers.discard((kin, label))
+                except Exception:
+                    pass
+
+        threading.Thread(target=_work, daemon=True).start()
+
     def _cron_isolated_worker(self, kin, entry_index, prompt, req_time_label=""):
         """Run a cron wake-up for a kin that isn't currently the active
         one in the GUI (or where injection isn't possible — streaming,
@@ -656,6 +682,12 @@ class CronExecMixin:
                     history_path=hearthkin_cron.own_history_path(
                         kin, entry, entry_index),
                     gesture_retry=hearthkin_cron.gesture_retry_enabled(entry))
+                # Kin-led compaction after a good wake-up, as the subprocess
+                # path does; this in-app path never checked, so with
+                # Hearthkin open it could never fire (27 Nov 2026). Never
+                # raises; the open chat reloads the note off disk.
+                hearthkin_cron._after_wake_compaction(
+                    kin, load_agent_config(kin), time_label)
         except Exception as e:
             cron_helpers.log_cron_error(kin, type(e).__name__, str(e))
             journaled = False

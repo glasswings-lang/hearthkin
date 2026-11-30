@@ -6,6 +6,18 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 30 November 2026 (Claude, with the maintainer)
+
+- **Context window as an editable combo box.** "the amount of times that
+  I've had to fucking calculate a context thing to stick in there."
+  Presets 4K to 1M with their real numbers; typing still works, K and M
+  included.
+- **Kin-led compaction never fired with Hearthkin open.** Wake-ups handed
+  to the open app never checked for it. Both in-app paths now do. Also
+  worth knowing: it waits for the kin's compaction mark (70% by default),
+  and Tensor was being compacted by hand at about 55-65%.
+  Released as 0.13.5.
+
 ## 28 November 2026 (Claude, with the maintainer)
 
 - **Waiting compaction notes are kept on disk.** It reinstalled between

@@ -104,6 +104,44 @@ check("...and the line doesn't claim one happened",
 src = (ROOT / "dialogs" / "edit_kin.py").read_text(encoding="utf-8")
 check("there's a switch for it in Memory settings", '"kin_led_compaction"' in src)
 
+# 27 Nov 2026: with Hearthkin open (nearly always), a wake-up hands its prompt
+# to the app, and the app's two ways of running it never checked for
+# compaction, so it never fired. Both now do.
+import threading  # noqa: E402
+import time as _time  # noqa: E402
+
+from frame.cron_exec_mixin import CronExecMixin  # noqa: E402
+
+asked = []
+real_after = hc._after_wake_compaction
+real_run = hc._run_isolated
+hc._after_wake_compaction = lambda kin, cfg, label: asked.append((kin, label))
+hc._run_isolated = lambda *a, **k: None
+try:
+    app = CronExecMixin.__new__(CronExecMixin)
+    app._cron_workers = set()
+    kp.save_agent_config(KIN, {**kp.load_agent_config(KIN), "cron_entries": [
+        {"enabled": True, "times": ["03:00"], "prompt": "Tend."}]})
+    app._cron_isolated_worker(KIN, 0, "Tend.", "03:00")
+    check("a wake-up run in the background by the open app then checks "
+          "for compaction", asked == [(KIN, "03:00")])
+    check("...and leaves nothing marked as still running", not app._cron_workers)
+
+    asked.clear()
+    app._start_kin_led_compaction(KIN, "04:00")
+    for _ in range(50):
+        if asked:
+            break
+        _time.sleep(0.02)
+    check("a wake-up run in the open chat checks for compaction too, "
+          "in the background", asked == [(KIN, "04:00")])
+finally:
+    hc._after_wake_compaction = real_after
+    hc._run_isolated = real_run
+stream_src = (ROOT / "frame" / "chat_stream_mixin.py").read_text(encoding="utf-8")
+check("...started when the open chat finishes a wake-up's reply",
+      "self._start_kin_led_compaction(" in stream_src)
+
 print()
 if _fails:
     print(f"test_kin_led_compaction: {len(_fails)} FAILED")

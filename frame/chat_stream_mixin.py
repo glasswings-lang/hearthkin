@@ -860,6 +860,14 @@ class ChatStreamMixin:
                 append_failure_log(
                     "cron_errors.log", self.current_agent,
                     "journal_live_path", e)
+            # Kin-led compaction after the wake-up, as the subprocess path
+            # does. This path never checked, so with Hearthkin open (nearly
+            # always) it could never fire (27 Nov 2026).
+            try:
+                self._start_kin_led_compaction(
+                    _cron_j.get("kin"), _cron_j.get("time_label") or "(no time)")
+            except Exception:
+                pass
         self._log(f"MODEL: {reply_to_save}")
 
         # Mirror the round-trip to any Telegram users who've opted

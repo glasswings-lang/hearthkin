@@ -2,6 +2,16 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.5 — 2026-11-30
+
+### Changed
+
+- **The context window is an editable list.** Arrow through the usual sizes, 4K to 1M, each read with its real number ("128K (131,072)"), or type any size, in tokens or with K or M. Only sizes the kin's model can hold are offered.
+
+### Fixed
+
+- **Kin-led compaction now runs when Hearthkin is open.** A wake-up hands its prompt to the open app, and neither way the app runs it checked for compaction afterwards, so with Hearthkin open (nearly always) it could never fire. Both do now, in the background; the chat picks up the note when it's written.
+
 ## v0.13.4 — 2026-11-28
 
 ### Fixed

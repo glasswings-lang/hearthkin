@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: CC0-1.0
+"""The context window is an editable combo box (27 Nov 2026).
+
+The person: "the amount of times that I've had to fucking calculate a
+context thing to stick in there. ... I don't want the ability to type gone.
+I want there to be a fucking combo box that you can also type into."
+
+Pinned: the doublings 4K to 1M are offered with their real numbers; typing
+any size still works, in tokens or with K or M; only sizes the model can
+hold are offered; a model with a smaller maximum clamps and saves; the kin
+settings window uses it. The control is built in a hidden frame.
+
+Run: python tests/test_context_field.py
+"""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+
+import wx  # noqa: E402
+
+from dialogs._shared import (_ContextField, context_label,  # noqa: E402
+                             parse_context_value)
+
+fails = []
+
+
+def check(label, cond):
+    print(("PASS " if cond else "FAIL ") + label)
+    if not cond:
+        fails.append(label)
+
+
+# What the person might type or pick.
+for text, want in (("131072", 131072), ("131,072", 131072), ("128K", 131072),
+                   ("128k", 131072), (" 64 k ", 65536), ("1M", 1048576),
+                   ("128K (131,072)", 131072), ("100000", 100000)):
+    check(f"'{text}' reads as {want:,}", parse_context_value(text) == want)
+check("words that aren't a size read as nothing",
+      parse_context_value("lots") is None and parse_context_value("") is None)
+check("a preset shows as '128K (131,072)'", context_label(131072) == "128K (131,072)")
+check("1M shows as '1M (1,048,576)'", context_label(1048576) == "1M (1,048,576)")
+check("any other size shows as its plain number", context_label(100000) == "100000")
+
+app = wx.App(False)
+frame = wx.Frame(None)
+saved = []
+f = _ContextField(frame, value=8192, min_val=256, max_val=1048576,
+                  on_commit=saved.append, name="Context window")
+items = [f.GetString(i) for i in range(f.GetCount())]
+check("it offers every doubling from 4K to 1M",
+      items[0] == "4K (4,096)" and items[-1] == "1M (1,048,576)" and len(items) == 9)
+check("it starts showing the saved size", f.GetValue() == "8K (8,192)")
+check("it's named for the screen reader", f.GetName() == "Context window")
+
+f.SetSelection(items.index("128K (131,072)"))
+f._commit(None)
+check("picking 128K saves 131,072", saved[-1] == 131072 and f.GetIntValue() == 131072)
+
+f.ChangeValue("100,000")
+f._commit(None)
+check("typing your own size still works", saved[-1] == 100000 and f.GetValue() == "100000")
+
+f.ChangeValue("256k")
+f._commit(None)
+check("typing with K works too", saved[-1] == 262144 and f.GetValue() == "256K (262,144)")
+
+f.ChangeValue("nonsense")
+f._commit(None)
+check("typing something that isn't a size keeps the last good one",
+      f.GetIntValue() == 262144 and saved[-1] == 262144)
+
+n = len(saved)
+clipped = f.SetMaxValue(200000)
+check("a model whose maximum is lower clamps the size, saves it and says so",
+      clipped == 200000 and saved[-1] == 200000 and len(saved) == n + 1)
+items = [f.GetString(i) for i in range(f.GetCount())]
+check("...and stops offering sizes it can't hold", items[-1] == "128K (131,072)")
+check("a model with room doesn't change anything", f.SetMaxValue(1048576) is None)
+
+src = open(os.path.join(HERE, "dialogs", "edit_kin.py"), encoding="utf-8").read()
+check("the kin settings window uses it for the context window",
+      "self.ctx_spin = _ContextField(" in src)
+
+frame.Destroy()
+print()
+if fails:
+    print(f"{len(fails)} FAILED")
+    sys.exit(1)
+print("test_context_field: all checks passed")

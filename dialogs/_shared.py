@@ -199,6 +199,122 @@ def rebuild_listbox(listbox, labels, *, keys=None, saved_key=None, saved_index=N
     listbox.SetSelection(new_idx)
 
 
+CONTEXT_PRESETS = (4096, 8192, 16384, 32768, 65536, 131072, 262144,
+                   524288, 1048576)
+
+
+def context_label(n):
+    """'128K (131,072)' for a preset size; a plain number otherwise."""
+    n = int(n)
+    if n in CONTEXT_PRESETS:
+        short = f"{n // 1048576}M" if n >= 1048576 else f"{n // 1024}K"
+        return f"{short} ({n:,})"
+    return str(n)
+
+
+def parse_context_value(text):
+    """A context size from what the person typed or picked: "131072",
+    "131,072", "128K", "128k", "1M", or a preset's label "128K (131,072)".
+    None when it isn't a size."""
+    s = (text or "").strip()
+    if "(" in s and s.endswith(")"):
+        s = s[s.index("(") + 1:-1]
+    s = s.replace(",", "").replace(" ", "").lower()
+    if not s:
+        return None
+    mult = 1
+    if s.endswith("k"):
+        mult, s = 1024, s[:-1]
+    elif s.endswith("m"):
+        mult, s = 1048576, s[:-1]
+    try:
+        v = float(s) * mult
+    except ValueError:
+        return None
+    return int(v) if v > 0 else None
+
+
+class _ContextField(wx.ComboBox):
+    """The context window: an editable combo box (27 Nov 2026). Arrow
+    through the doublings, 4K to 1M, each with its real number, or type any
+    size, in tokens or with K or M ("128K"). Only sizes the model can hold
+    are offered. Same calls as _IntField (GetIntValue, SetIntValue,
+    SetMaxValue, on_commit), so the window treats it the same. The person:
+    "the amount of times that I've had to fucking calculate a context
+    thing to stick in there."""
+
+    def __init__(self, parent, *, value, min_val, max_val,
+                 on_commit=None, size=wx.DefaultSize, name=""):
+        self._min = int(min_val)
+        self._max = int(max_val)
+        clamped = max(self._min, min(self._max, int(value)))
+        super().__init__(parent, value=context_label(clamped),
+                         choices=self._choices(), size=size,
+                         style=wx.CB_DROPDOWN | wx.TE_PROCESS_ENTER)
+        if name:
+            self.SetName(name)
+        self._last_committed = clamped
+        self._on_commit = on_commit
+        self.Bind(wx.EVT_COMBOBOX, self._commit)
+        self.Bind(wx.EVT_TEXT_ENTER, self._commit)
+        self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
+
+    def _choices(self):
+        return [context_label(n) for n in CONTEXT_PRESETS
+                if self._min <= n <= self._max]
+
+    def _on_kill_focus(self, event):
+        self._commit(None)
+        event.Skip()
+
+    def _commit(self, _event):
+        raw = self.GetValue()
+        val = parse_context_value(raw)
+        if val is None:
+            val = self._last_committed
+        val = max(self._min, min(self._max, val))
+        shown = context_label(val)
+        if shown != raw:
+            self.ChangeValue(shown)
+        if val != self._last_committed:
+            self._last_committed = val
+            if self._on_commit is not None:
+                try:
+                    self._on_commit(val)
+                except Exception:
+                    pass
+
+    def GetIntValue(self):
+        return self._last_committed
+
+    def SetIntValue(self, val):
+        val = max(self._min, min(self._max, int(val)))
+        self._last_committed = val
+        self.ChangeValue(context_label(val))
+
+    def SetMaxValue(self, new_max):
+        """New upper bound (the model's maximum). Rebuilds the list so only
+        sizes the model holds are offered. If the value was above it, clamps
+        it, saves that, and returns the new value; otherwise None."""
+        self._max = int(new_max)
+        current = self.GetValue()
+        self.Set(self._choices())
+        self.ChangeValue(current)
+        if self._last_committed > self._max:
+            self._last_committed = self._max
+            self.ChangeValue(context_label(self._max))
+            if self._on_commit is not None:
+                try:
+                    self._on_commit(self._max)
+                except Exception:
+                    pass
+            return self._max
+        return None
+
+    def GetMaxValue(self):
+        return self._max
+
+
 class _IntField(wx.TextCtrl):
     """A plain wx.TextCtrl that accepts integer input — with optional
     commas and whitespace — and validates / clamps to a range on blur

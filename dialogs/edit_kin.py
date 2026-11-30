@@ -32,7 +32,7 @@ from kin_persistence import (
     load_ollama_hosts, THIS_MACHINE_NAME, resolve_kin_ollama_host,
 )
 from telegram_bot import telegram_test_token
-from ._shared import TickList, _IntField, rebuild_listbox
+from ._shared import TickList, _IntField, _ContextField, rebuild_listbox
 from .cron_entry import CronEntryDialog
 from .distill_prompt import DistillPromptDialog
 from .app_prompt import AppPromptEditDialog
@@ -349,11 +349,13 @@ class EditKinDialog(wx.Dialog):
 
         ctx_row = wx.BoxSizer(wx.HORIZONTAL)
         ctx_lbl = wx.StaticText(host, label="Context window:", size=(120, -1))
-        self.ctx_spin = _IntField(
+        # An editable combo box (27 Nov 2026): arrow through 4K to 1M, or
+        # type any size, in tokens or "128K".
+        self.ctx_spin = _ContextField(
             host,
             value=self.cfg.get("num_ctx", 8192),
             min_val=256, max_val=1048576,
-            size=(140, -1),
+            size=(200, -1),
             name="Context window",
             on_commit=lambda v: self._save_param("num_ctx", v),
         )
