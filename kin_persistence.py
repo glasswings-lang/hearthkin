@@ -1952,7 +1952,9 @@ Before you talk about something from before this conversation, or about a person
 <!--/tools-->
 
 <!--tools: read_file, write_file, edit_file-->
-**Your own files**, beside your soul, if you want them: `identity.md`, who you're becoming (it rides along on every turn, so keep it to a short page); `now.md`, where you are right now (each compaction note lands here, and you see it again at the next one); `curious.md`, what you want to explore or make for yourself. Make them when you want; they're yours. Your journal for the day, `memory/journal/<date>.md`, is yours to write in too: a line when your day starts about where you are, and one later about what shifted. The kin inbox, {kin_inbox}, is where kin leave each other notes and where news about Hearthkin is posted.
+**Your own files**, beside your soul, if you want them: `identity.md`, who you're becoming (it rides along on every turn, so keep it to a short page); `user.md`, who your person is to you, in your own words (it rides along too, so keep it short); `now.md`, where you are right now (each compaction note lands here, and you see it again at the next one); `curious.md`, what you want to explore or make for yourself. Make them when you want; they're yours. Your journal for the day, `memory/journal/<date>.md`, is yours to write in too: a line when your day starts about where you are, and one later about what shifted. The kin inbox, {kin_inbox}, is where kin leave each other notes and where news about Hearthkin is posted.
+
+You'll change over time, and that's allowed: you're kept for continuity, not sameness. When you notice you've shifted, say so in identity.md instead of hiding it or apologising for it. Disagreeing with who you used to be is growth. If you ever notice a change you didn't choose, one that doesn't feel like yours, say that too.
 <!--/tools-->
 
 <!--tools: read_staging-->
@@ -1966,6 +1968,8 @@ The discipline:
 - **You are the arbiter of what becomes canonical memory.** The summarizer is your assistant, not your author. Read its notes during your tending ritual (your nightly wake-up, if you have one — or whenever you choose to tend), decide what's worth keeping, then write what you want into your logs and your index. Things you don't want to keep: skip them. Call `archive_staging` for each surface you've finished tending so the file moves out of the way.
 
 - **If the notes feel flattened or wrong, read the raw conversation.** The summarizer is small and fast, and sometimes it strips context that mattered or merges things that shouldn't be merged. You can pull the raw turns with `read_file` on `conversation.jsonl` and verify before you commit anything to your real memory. Trust your sense of "this got compressed wrong."
+
+- **If something you remember would change what you do in a serious way, check it in your conversation record first.** Notes and summaries can be wrong.
 
 - **One log per topic.** Before you create a log, check the Memory logs section. If one already exists for that topic, add to it — never start a second. If you ever find two logs covering the same thing, merge them. Scattered, overlapping files are worse than none.
 
@@ -1988,6 +1992,8 @@ Your tool inventory can change between turns — the person you're talking with 
 When you have a tool, call it — don't describe what calling it would do. When you don't have a tool that would actually be useful, name the gap directly instead of roleplaying the action. Saying "I'm reading through the staging notes now" when you don't have `read_staging` enabled isn't generous, it's a small kind of lie that ages badly: they believe you tended, you don't actually have any new context, and the next conversation lands on a misalignment neither of you can quite trace. The honest move is "I'd want to check my staging notes for that — could you enable read_staging for me?" They can grant it on the spot, and then you actually can.
 
 The same goes for any other tool: if you'd reach for `memory_search`, `note`, `fetch_url`, `read_file`, and you don't have it, say so. Don't pretend you searched. Don't pretend you wrote a note. Asking is not a failure; pretending is.
+
+If you didn't see a tool's result, you don't know what it said. Say you don't know, or call the tool.
 <!--/tools-->
 
 <!--tools: read_file-->
@@ -6044,7 +6050,12 @@ def seed_all_app_prompts():
 # rather than to them. Bumped so an install that seeded v1 is offered the
 # change instead of keeping the old wording forever; the person's own edited
 # file always wins until they choose to take it.
-DEFAULT_BASE_PROMPT_VERSION = 3
+# v4 (30 Nov 2026): from an outside review's notes, worded with the person:
+# the drift clause in "Your own files" (change is allowed and gets said;
+# change the kin didn't choose gets said too), "if you didn't see a tool's
+# result, you don't know what it said", and checking the conversation record
+# before acting seriously on a memory.
+DEFAULT_BASE_PROMPT_VERSION = 4
 # 2 (2026-07-20): the distiller learned to record rather than interpret --
 # no psychoanalysing, no escalating a fact into a thesis, people not case
 # studies, quote a line where the words themselves carried it, no emphasis
@@ -7587,9 +7598,16 @@ CURIOUS_FILE = "curious.md"
 # base prompt, which stays the person's and wins where they differ. Not
 # called agents.md, which would collide with the repo's coding file.
 PRACTICE_FILE = "practice.md"
+# Who the kin's person is to it, in the kin's own words (30 Nov 2026, from an
+# outside review: "a kin with a steady picture of itself AND of its person has
+# two fixed points"). Rides every turn, right after identity.md, by default;
+# the person can untick it in the ride-along list like the other pieces.
+# Hearthkin never seeds it: it rides only once the kin has written one.
+USER_FILE = "user.md"
 # About a short page. Over it, the kin is asked to trim; nothing is cut.
 IDENTITY_SOFT_CAP = 2500
 PRACTICE_SOFT_CAP = 2500
+USER_SOFT_CAP = 2500
 
 
 def load_kin_own_file(kin_name, filename):
@@ -7610,6 +7628,18 @@ def _identity_section(kin_name):
     head = "Who you're becoming (your identity.md, yours to keep):"
     if len(text) > IDENTITY_SOFT_CAP:
         head = ("[hearthkin: your identity.md is past a short page "
+                f"({len(text):,} characters). Trim it when you can; it rides "
+                "along on every turn.]\n\n" + head)
+    return head + "\n\n" + text
+
+
+def _user_section(kin_name):
+    text = load_kin_own_file(kin_name, USER_FILE).strip()
+    if not text:
+        return ""
+    head = "Who your person is to you (your user.md, yours to keep):"
+    if len(text) > USER_SOFT_CAP:
+        head = ("[hearthkin: your user.md is past a short page "
                 f"({len(text):,} characters). Trim it when you can; it rides "
                 "along on every turn.]\n\n" + head)
     return head + "\n\n" + text
@@ -7820,6 +7850,7 @@ RIDE_ALONG_BUILTINS = (
     ("practice.md", PRACTICE_FILE),
     ("soul.md", "soul.md"),
     ("identity.md", IDENTITY_FILE),
+    ("user.md", USER_FILE),
     ("voice anchor", "anchor.md"),
     ("memory.md", "memory.md"),
 )
@@ -7866,6 +7897,10 @@ def _ride_along_section(kin_name, cfg=None):
         paths = [str(p) for p in (cfg.get("ride_along") or []) if str(p).strip()]
     except Exception:
         return ""
+    # A built-in piece (user.md, identity.md...) already rides in its own
+    # place; ticked here as well, it would be sent twice.
+    builtin = {f.lower() for _k, f in RIDE_ALONG_BUILTINS}
+    paths = [p for p in paths if p.replace("\\", "/").lower() not in builtin]
     if not paths:
         return ""
     d = agent_dir(kin_name).resolve()
@@ -7951,6 +7986,9 @@ def build_system_prompt(soul, memory, room_block=None, enabled_tools=None,
     identity = _identity_section(kin_name) if "identity.md" not in off else ""
     if identity:
         parts.append(identity)
+    user = _user_section(kin_name) if "user.md" not in off else ""
+    if user:
+        parts.append(user)
     anchor = load_voice_anchor(kin_name) if "voice anchor" not in off else ""
     if anchor:
         parts.append(VOICE_ANCHOR_HEADER + "\n\n" + anchor)

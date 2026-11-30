@@ -39,8 +39,14 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 - **A nightly journal wake-up in every new kin's template,** off beside
   the tending one. (A "ready-made" button came first; its person wanted
   just the template: "it's not that hard.")
-- **The journal nudge in rooms.** Not released: waiting on the prompt-side
-  work from an outside review's notes, to ship together.
+- **user.md rides along by default,** like identity.md, and the default
+  base prompt (v4) gets the drift clause and the two grounding lines,
+  worded with its person ("if somebody wants to change their name, I think
+  they should be free to"). Its own base prompt already had its versions
+  of them from 24 Nov. Found while checking: its base prompt was cut down
+  by Claude sessions in August and September, both times with its yes,
+  but recorded only in chat transcripts and one private note, never here.
+- **The journal nudge in rooms.** Released with all of the above as 0.13.7.
 
 ## 28 November 2026 (Claude, with the maintainer)
 
