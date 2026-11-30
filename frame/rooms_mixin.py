@@ -1452,6 +1452,14 @@ class RoomsMixin:
             self._room_recall_used = (kin_name, list(_recalled or []))
         except Exception:
             pass
+        # After a few turns here with nothing written, one line asking for a
+        # journal note, as in a one-to-one chat (journal_nudge.py). Each of
+        # this kin's turns in the room counts once. Only this path: the other
+        # one has no tools, so no `note`.
+        import journal_nudge
+        messages = journal_nudge.inject(
+            messages, kin_name, room_kin_cfg,
+            [s["function"]["name"] for s in schemas])
         self._chime("first")
 
         # Non-streaming tool-loop: announce "Typing" up front (same

@@ -282,6 +282,20 @@ class PrefsMixin:
             wx.EVT_CHECKBOX, self._on_foreground_lock_toggle,
         )
 
+        # Heartbeats on the same Ollama machine take turns (30 Nov 2026).
+        # For a machine that can only run one model's work at a time, like a
+        # small Mac; someone with room to spare turns it off. Cloud kins never
+        # wait for each other either way. Read per scan.
+        self.heartbeat_turns_check = wx.CheckBox(
+            parent,
+            label=("Heartbeats for kin on the same &Ollama machine take turns, "
+                   "and wait while it's busy (cloud kin never wait)"),
+        )
+        self.heartbeat_turns_check.SetValue(
+            bool(self.config.get("heartbeats_take_turns", True)))
+        self.heartbeat_turns_check.Bind(
+            wx.EVT_CHECKBOX, self._on_heartbeat_turns_toggle)
+
         # Operator's display name — inlined as "[name] " on user turns
         # in room mode so the kin in a room can tell who the human is.
         # Plain TextCtrl + buddy StaticText (buddy label is the
@@ -467,6 +481,8 @@ class PrefsMixin:
         sizer.Add(self.start_with_windows_check,
                   flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
         sizer.Add(self.foreground_lock_check,
+                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
+        sizer.Add(self.heartbeat_turns_check,
                   flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
         sizer.Add(self.auto_update_check,
                   flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)

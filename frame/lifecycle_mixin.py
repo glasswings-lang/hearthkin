@@ -135,6 +135,13 @@ class LifecycleMixin:
 
     def _work_in_flight(self):
         """Human-readable lines for everything a quit would abandon.
+        (The lines of _work_in_flight_items.)"""
+        return [line for _kin, line in self._work_in_flight_items()]
+
+    def _work_in_flight_items(self):
+        """(kin, line) for everything a quit would abandon; kin is None when
+        the work isn't one kin's (a room round, a tool approval). Heartbeats
+        use the kin to decide who is held back (30 Nov 2026).
 
         Empty list means quitting costs nothing, which is the common case and
         the one that must stay silent — a confirmation on every close trains
@@ -157,25 +164,25 @@ class LifecycleMixin:
         busy = []
         try:
             if self._streaming and self.current_agent:
-                busy.append(
+                busy.append((self.current_agent,
                     f"{self.current_agent} is part-way through a reply "
-                    f"in the main window")
+                    f"in the main window"))
         except Exception:
             pass
         try:
             if self._room_active:
                 room = self.current_room or "a room"
-                busy.append(f'the room "{room}" is part-way through a round')
+                busy.append((None, f'the room "{room}" is part-way through a round'))
         except Exception:
             pass
         try:
             for kin in sorted(self._distilling or {}):
-                busy.append(f"{kin} is saving notes to its memory")
+                busy.append((kin, f"{kin} is saving notes to its memory"))
         except Exception:
             pass
         try:
             for kin, when in sorted(self._cron_workers or set()):
-                busy.append(f"{kin} is answering its scheduled wake-up from {when}")
+                busy.append((kin, f"{kin} is answering its scheduled wake-up from {when}"))
         except Exception:
             pass
         # A cron wake-up can also run in the standalone hearthkin_cron process,
@@ -185,7 +192,7 @@ class LifecycleMixin:
         try:
             for kin, when in sorted(cron_helpers.cron_running_kin()):
                 label = f" from {when}" if when else ""
-                busy.append(f"{kin} is answering its scheduled wake-up{label}")
+                busy.append((kin, f"{kin} is answering its scheduled wake-up{label}"))
         except Exception:
             pass
         # Proactive heartbeats run on their own threads and registered nothing
@@ -193,7 +200,7 @@ class LifecycleMixin:
         # invisible too. Same omission, different mechanism.
         try:
             for kin in sorted(self._heartbeat_workers or set()):
-                busy.append(f"{kin} is deciding whether to reach out")
+                busy.append((kin, f"{kin} is deciding whether to reach out"))
         except Exception:
             pass
         # A park turn is several moves in a SHARED save, on its own thread.
@@ -201,7 +208,7 @@ class LifecycleMixin:
         # what it was part-way through changes a world other tenants read.
         try:
             for kin in sorted(self._park_workers or set()):
-                busy.append(f"{kin} is part-way through its park turn")
+                busy.append((kin, f"{kin} is part-way through its park turn"))
         except Exception:
             pass
         # Remote surfaces: the whole reason this dialog exists. There is no
@@ -222,15 +229,15 @@ class LifecycleMixin:
                     except Exception:
                         line = None
                     if line:
-                        busy.append(line)
+                        busy.append((getattr(bot, "agent_name", None), line))
             except Exception:
                 pass
         try:
             waiting = len(self._pending_approvals or [])
             if waiting:
-                busy.append(
+                busy.append((None,
                     f"{waiting} tool approval"
-                    f"{'s' if waiting != 1 else ''} waiting on your answer")
+                    f"{'s' if waiting != 1 else ''} waiting on your answer"))
         except Exception:
             pass
         return busy

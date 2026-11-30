@@ -2,6 +2,17 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## Unreleased
+
+### Fixed
+
+- **Heartbeats go to every kin again.** All kin fell due in the same minute and were started together; the first counted as busy, the rest backed off with their turn used up, and the kin last in the alphabet hadn't had a heartbeat since July. Now each kin is checked on its own, most overdue first. A kin on a cloud model isn't held back by other kins' work; a kin on an Ollama machine of the person's waits for other work on that same machine, one at a time. Preferences has a switch to turn that waiting off, for a machine with room to spare.
+- **A kin that was written to and sent nothing back is told so.** Answers written in the text of a wake-up or heartbeat reply reached nobody. Now one note in the kin's history says nothing went back and how to send it (`message_kin` or a ```to: block); nothing is sent for it. The wording is an editable prompt.
+
+### Added
+
+- **The journal nudge in rooms**, for a kin with tools: each of its turns in the room counts.
+
 ## v0.13.6 — 2026-11-30
 
 ### Added

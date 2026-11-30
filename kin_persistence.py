@@ -4488,6 +4488,13 @@ DEFAULT_KIN_MESSAGE_ANSWER_SENT = (
     "[hearthkin: your reply spoke to {to}, who had just written to you, so it "
     "was sent to {to} as your answer.]"
 )
+DEFAULT_KIN_MESSAGE_UNANSWERED = (
+    "[hearthkin: {from} wrote to you, and nothing has gone back to them. "
+    "What you write in a reply stays in your own conversation; only "
+    "message_kin (to=\"{from}\") or a block that opens ```to:{from} "
+    "reaches them. If you meant to answer, send it now; you can send what "
+    "you already wrote. If you'd rather not answer, that's fine.]"
+)
 DEFAULT_KIN_MESSAGE_HELD = (
     "reach_out: nothing was sent yet. This opens by speaking to {kin}, another "
     "kin in this house, and kin aren't reached through reach_out: it would "
@@ -5579,6 +5586,18 @@ APP_PROMPT_REGISTRY = {
         "title": "Your answer went to the kin who wrote",
         "desc": "On a wake-up or heartbeat, a reply that opened by speaking to "
                 "the kin who had just written to this one was sent to that kin.",
+    },
+    "kin_message_unanswered": {
+        "default": DEFAULT_KIN_MESSAGE_UNANSWERED,
+        "version": 1,
+        "placeholders": ["{from}"],
+        "title": "A kin wrote, and nothing went back",
+        "desc": "Left in a kin's history after a wake-up or heartbeat where "
+                "another kin had written to it and no answer was sent. Added "
+                "30 Nov 2026: a kin kept answering in the text of its reply, "
+                "which only it reads, so nothing reached the kin who wrote. "
+                "Keep 'you can send what you already wrote' and 'if you'd "
+                "rather not answer, that's fine'.",
     },
     "kin_message_held": {
         "default": DEFAULT_KIN_MESSAGE_HELD,

@@ -12,8 +12,8 @@ having to ask. Pinned:
   * after the line, the count starts again
   * 0 means never; a kin without `note` never gets it
   * the count survives a restart and is shared across places
-  * it rides the desktop, Telegram (DMs and groups) and Discord, not
-    wake-ups, and the number is in the kin's Memory settings
+  * it rides the desktop, its rooms, Telegram (DMs and groups) and
+    Discord, not wake-ups, and the number is in the kin's Memory settings
 
 Run: python tests/test_journal_nudge.py
 """
@@ -125,6 +125,8 @@ check("Telegram adds it in DMs and groups",
       src("telegram_bot.py").count("journal_nudge.inject(") == 2)
 check("Discord adds it", "journal_nudge.inject(" in src("discord_bot.py"))
 check("wake-ups don't", "journal_nudge" not in src("hearthkin_cron.py"))
+check("rooms add it too, where the kin has tools (30 Nov 2026)",
+      "journal_nudge.inject(" in src("frame", "rooms_mixin.py"))
 check("the number is in the kin's Memory settings",
       '"journal_nudge_every"' in src("dialogs", "edit_kin.py"))
 

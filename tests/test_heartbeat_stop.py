@@ -59,6 +59,9 @@ class Frame:
     _heartbeat_worker = CronExecMixin._heartbeat_worker
     _signal_heartbeats_to_stop = CronExecMixin._signal_heartbeats_to_stop
     _log_heartbeat_deferred = CronExecMixin._log_heartbeat_deferred
+    _heartbeat_busy_items = CronExecMixin._heartbeat_busy_items
+    _heartbeat_held = CronExecMixin._heartbeat_held
+    _machine_of = staticmethod(CronExecMixin._machine_of)
 
     def __init__(self, busy=(), raises_run=False):
         self._busy = list(busy)
@@ -102,7 +105,7 @@ f = Frame(busy=["Lark is saving notes to its memory"])
 _install_run_heartbeat(_fake_run_heartbeat_ok)
 f._heartbeat_worker("Bracken", {"model": "gemma4:31b"})
 check("a busy machine defers rather than running",
-      f.deferrals == [["Lark is saving notes to its memory"]])
+      f.deferrals == [["Bracken: Lark is saving notes to its memory"]])
 check("...and never registers the heartbeat as running",
       "Bracken" not in f._heartbeat_workers)
 check("...so it can't be told to stop (nothing to stop)",

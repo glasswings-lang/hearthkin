@@ -68,6 +68,7 @@ class Frame:
     """Only the attributes _work_in_flight reads."""
 
     _work_in_flight = LifecycleMixin._work_in_flight
+    _work_in_flight_items = LifecycleMixin._work_in_flight_items
 
     def __init__(self, **kw):
         self._streaming = False
@@ -178,6 +179,7 @@ class Hostile:
     must never prevent the app from closing."""
 
     _work_in_flight = LifecycleMixin._work_in_flight
+    _work_in_flight_items = LifecycleMixin._work_in_flight_items
 
     def __getattr__(self, name):
         raise RuntimeError(f"no {name}")

@@ -257,6 +257,23 @@ class PrefsTogglesMixin:
                 "Close-to-tray off: Alt+F4 / closing the window will exit Hearthkin."
             )
 
+    def _on_heartbeat_turns_toggle(self, _event):
+        """Heartbeats for kin on the same Ollama machine take turns (on) or
+        run alongside each other and other work (off). Read on every
+        heartbeat scan, so it takes effect within a minute."""
+        val = bool(self.heartbeat_turns_check.GetValue())
+        self.config["heartbeats_take_turns"] = val
+        try:
+            atomic_write_json(CONFIG_FILE, self.config)
+        except Exception:
+            pass
+        try:
+            self._set_status("Heartbeats on the same machine take turns."
+                             if val else
+                             "Heartbeats on the same machine no longer wait.")
+        except Exception:
+            pass
+
     def _on_foreground_lock_toggle(self, _event):
         val = bool(self.foreground_lock_check.GetValue())
         self.config["manage_foreground_lock"] = val

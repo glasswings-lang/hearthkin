@@ -210,6 +210,11 @@ def send(sender, to_name, text, now=None, prompted=False):
     except Exception as e:
         _log(sender, "send", e)
         return False, f"it couldn't be saved ({e}), so nothing was sent."
+    # An answer to a kin who wrote this turn: nothing left to ask about.
+    try:
+        _DELIVERED.get(str(sender).casefold(), set()).discard(to)
+    except Exception:
+        pass
     if not prompted:
         _record(sender, {"role": "assistant", "content": body,
                          "ts": now.isoformat(timespec="seconds"),
@@ -325,12 +330,14 @@ def handle_reply(sender, reply_text, now=None, prompted=False, shown=None):
                     shown.append(f"📨 {sender} answered {to}.")
                 return (_prompt("kin_message_answer_sent", sender)
                         .replace("{to}", to), 1)
-        return "", 0
+        return _unanswered_note(sender, wrote_to_me, now), 0
     bits, sent = [], 0
     for name, body in found:
         ok, said = send(sender, name, body, now, prompted=prompted)
         sent += 1 if ok else 0
         who = resolve_kin(name, sender) or str(name).strip()
+        if ok:
+            wrote_to_me.discard(who)
         bits.append(f"to {who}: " + ("sent; " if ok else "NOT sent; ") + said)
         if shown is not None:
             if ok:
@@ -342,8 +349,31 @@ def handle_reply(sender, reply_text, now=None, prompted=False, shown=None):
                 shown.append(f"📨 {sender} tried to write to {who}, but it "
                              f"wasn't sent: "
                              + (_why if not _limited and _why else said))
-    return (_prompt("kin_message_receipt", sender)
-            .replace("{results}", " | ".join(bits)), sent)
+    note = (_prompt("kin_message_receipt", sender)
+            .replace("{results}", " | ".join(bits)))
+    more = _unanswered_note(sender, wrote_to_me, now)
+    return ("\n\n".join(t for t in (note, more) if t), sent)
+
+
+def _unanswered_note(sender, wrote_to_me, now=None):
+    """A note for the kin's history when kin wrote to it this turn and
+    nothing went back to them (30 Nov 2026), or "".
+
+    Aethelred wrote to Tensor three times in two days. Each time Tensor
+    answered warmly -- in the text of his wake-up reply, often before his
+    tending tool calls, which no one but him reads and which no guess at a
+    letter's start and end could find reliably. Nothing reached Aethelred;
+    its person saw "oh, I should respond" and no response. So: said once,
+    in the kin's own history, where it looks next. Not when the daily limit
+    is already used (it couldn't answer anyway), and nothing is sent for it.
+    The kin may choose not to answer, and the note says so."""
+    names = sorted(n for n in (wrote_to_me or ())
+                   if n and can_send(sender, n, now)[0])
+    if not names:
+        return ""
+    return "\n\n".join(
+        _prompt("kin_message_unanswered", sender).replace("{from}", n)
+        for n in names)
 
 
 def addressed_kin(text, sender):

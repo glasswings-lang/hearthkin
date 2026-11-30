@@ -156,8 +156,13 @@ check("handed a message, a reply opening 'Dear Opal,' is sent to Opal",
       and "I like it here." in kin_mail.pair_file("Ash", "Opal").read_text(encoding="utf-8"))
 kin_mail.send("Kimi", "Ash", "Ash, are you there?", day2)
 kin_mail.waiting_block("Ash")
+_before = kin_mail.pair_file("Ash", "Opal").read_text(encoding="utf-8")
+_note = kin_mail.send_fences("Ash", "Opal, I keep thinking of you.", day2)
 check("a reply speaking to someone who did NOT write this turn isn't sent",
-      kin_mail.send_fences("Ash", "Opal, I keep thinking of you.", day2) == "")
+      "I keep thinking of you" not in kin_mail.pair_file(
+          "Ash", "Opal").read_text(encoding="utf-8"))
+check("...and the kin is told Kimi, who did write, got nothing back "
+      "(30 Nov 2026)", "Kimi wrote to you" in _note)
 check("...and a reply on a turn with no message isn't sent either",
       kin_mail.send_fences("Ash", "Kimi, hello.", day2) == "")
 check("'to:Kimi.' with a full stop still finds Kimi",

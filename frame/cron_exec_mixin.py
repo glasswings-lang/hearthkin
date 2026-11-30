@@ -412,41 +412,44 @@ class CronExecMixin:
         if now - getattr(self, "_heartbeat_last_scan", 0) < 60:
             return
         self._heartbeat_last_scan = now
-        # Never fire into a busy machine.
+        # Never fire into a busy machine -- but only the machine that's busy.
         #
-        # A heartbeat is the least urgent thing Hearthkin does — a kin being
-        # offered a chance to speak up if it feels like it — and it costs
-        # exactly as much as a real turn: a full prompt prefill. On a host with
-        # few context slots that prefill evicts the cached context of the
-        # conversation someone is actually having, so their next reply goes
-        # from seconds to minutes and nothing tells them why. Measured on this
-        # install: heartbeats were 24% of all model calls, and background work
-        # of all kinds was 65% — the machine spent most of its capacity talking
-        # to itself while a person waited.
+        # A heartbeat is the least urgent thing Hearthkin does, and on a
+        # LOCAL model it costs a full prompt prefill on the computer that's
+        # also running everyone else's conversations: on a host with few
+        # context slots it evicts the cached context of a conversation a
+        # person is actually having. Measured once: heartbeats were 24% of
+        # all model calls, background work 65%.
         #
-        # The gate is machine-wide, not per-kin, because the contention is: a
-        # heartbeat for one kin evicts the context of a conversation with
-        # another just as effectively as one for that kin would.
+        # That gate used to be machine-wide for every kin, and two things went
+        # wrong (30 Nov 2026). A kin on a cloud model was held back by work on
+        # the Mac it would never have touched. And every kin fell due in the
+        # same minute and all were started at once: the first to start counted
+        # as "busy", every other one backed off after its turn had already
+        # been used up, and the one last in the alphabet (Tensor) hadn't had a
+        # heartbeat since July. Its person: "Ollama Cloud and Ollama Local are,
+        # one, different things, and two, they don't need the same things."
         #
-        # DEFERRED, NOT SKIPPED — `_heartbeat_last` is deliberately left alone,
-        # so a kin that was due stays due and goes at the first quiet moment
-        # rather than losing its turn entirely.
-        #
-        # A pending tool approval counts as busy even though the machine is
-        # idle while it waits: a kin blocked mid-tool-loop on a human answer is
-        # a bad moment for a different kin to pipe up unprompted. That wait is
-        # bounded by `approval_timeout_secs`, so this can't wedge.
+        # So, per kin (_heartbeat_held):
+        #   * a kin never gets a heartbeat while it's busy itself;
+        #   * a kin on an Ollama machine of the person's waits for other work
+        #     on that same machine, and for work that isn't one kin's (a room
+        #     round, a tool approval), so heartbeats there go one at a time;
+        #   * a kin on a cloud model isn't held back by other kins' work;
+        #   * the person can switch the waiting off in Preferences
+        #     ("heartbeats take turns"), for a machine with room to spare.
+        # Most overdue first, so nobody is always last. DEFERRED, NOT
+        # SKIPPED: a held kin's _heartbeat_last is left alone, so it stays
+        # due and goes at the first quiet moment.
         try:
-            busy = self._work_in_flight()
+            busy = self._heartbeat_busy_items()
         except Exception:
-            busy = []
-        if busy:
-            self._log_heartbeat_deferred(busy)
-            return
+            busy = []      # fails open: a broken check must not stop heartbeats
         try:
             names = list_agents()
         except Exception:
             return
+        due = []
         for kin in names:
             try:
                 cfg = load_agent_config(kin) or {}
@@ -459,14 +462,86 @@ class CronExecMixin:
                 every = max(1, int(hb.get("every_minutes", 120) or 120))
             except (TypeError, ValueError):
                 every = 120
-            if now - self._heartbeat_last.get(kin, 0) < every * 60:
+            last = self._heartbeat_last.get(kin, 0)
+            if now - last < every * 60:
                 continue
             if not self._within_active_hours(hb):
                 continue
+            due.append((last, kin, cfg))
+        held = []
+        for last, kin, cfg in sorted(due, key=lambda d: d[0]):
+            why = self._heartbeat_held(kin, cfg, busy)
+            if why:
+                held.append((kin, why))
+                continue
             self._heartbeat_last[kin] = now
+            # Started now: later kins in this same scan see it.
+            busy.append((kin, f"{kin} is deciding whether to reach out"))
             threading.Thread(
-                target=self._heartbeat_worker, args=(kin, cfg), daemon=True,
+                target=self._heartbeat_worker, args=(kin, cfg, last),
+                daemon=True,
             ).start()
+        if held:
+            self._log_heartbeat_deferred(
+                [f"{k}: {'; '.join(w)}" for k, w in held])
+
+    def _heartbeat_busy_items(self):
+        """(kin, line) for the work in flight. Falls back to the plain lines,
+        none of them any one kin's, for a frame that only has those."""
+        items = getattr(self, "_work_in_flight_items", None)
+        if items is not None:
+            return list(items())
+        return [(None, line) for line in self._work_in_flight()]
+
+    @staticmethod
+    def _machine_of(cfg):
+        """Which of the person's own machines this kin's model runs on, or
+        None when it runs in the cloud. Ollama models run on the kin's Ollama
+        machine (its `ollama_host_name`, or this computer); an Ollama cloud
+        model, or a hosted provider, runs elsewhere -- unless that provider's
+        address is this computer (LM Studio and the like)."""
+        cfg = cfg or {}
+        model = str(cfg.get("model") or "").strip()
+        try:
+            import llm_backend
+            prov = llm_backend.provider_for_model(model)
+            if prov:
+                spec = llm_backend.api_provider_spec(prov) or {}
+                base = str(spec.get("base") or "").lower()
+                if any(h in base for h in ("://localhost", "://127.0.0.1",
+                                           "://[::1]")):
+                    return "this computer"
+                return None
+            if llm_backend.is_ollama_cloud_model(model):
+                return None
+        except Exception:
+            pass   # unknown: treat as this kin's own machine, the careful side
+        return str(cfg.get("ollama_host_name") or "").strip().casefold()             or "this computer"
+
+    def _heartbeat_held(self, kin, cfg, busy):
+        """The lines holding this kin's heartbeat back, or [] when it can go.
+        See _maybe_fire_heartbeats for the rule. With the person's
+        "heartbeats take turns" switch off (Preferences), only the kin's own
+        work holds it back."""
+        take_turns = bool((getattr(self, "config", None) or {}).get(
+            "heartbeats_take_turns", True))
+        machine = self._machine_of(cfg) if take_turns else None
+        why = []
+        for who, line in busy:
+            if who is not None and str(who).casefold() == str(kin).casefold():
+                why.append(line)              # this kin is busy itself
+            elif machine is None:
+                continue                      # cloud, or turns switched off
+            elif who is None:
+                why.append(line)              # a room round, an approval
+            else:
+                try:
+                    other = load_agent_config(who) or {}
+                except Exception:
+                    other = {}
+                if self._machine_of(other) == machine:
+                    why.append(line)
+        return why
 
     def _log_heartbeat_deferred(self, busy):
         """One line to logs/heartbeat.log when a scan stands down.
@@ -483,7 +558,7 @@ class CronExecMixin:
             LOGS_DIR.mkdir(parents=True, exist_ok=True)
             ts = _dt.datetime.now().isoformat(timespec="seconds")
             with open(LOGS_DIR / "heartbeat.log", "a", encoding="utf-8") as f:
-                f.write(f"{ts} [all] deferred=busy ({'; '.join(busy)})\n")
+                f.write(f"{ts} held=busy ({'; '.join(busy)})\n")
         except Exception:
             pass
 
@@ -511,7 +586,7 @@ class CronExecMixin:
             return start <= now_min < end
         return now_min >= start or now_min < end  # window wraps past midnight
 
-    def _heartbeat_worker(self, kin, cfg):
+    def _heartbeat_worker(self, kin, cfg, last=None):
         """Run one heartbeat for a kin off the UI thread. No UI side effects —
         the kin either reaches out (reach_out delivers + records it) or stays
         silent (nothing happens). run_heartbeat logs its own outcome/errors to
@@ -546,11 +621,16 @@ class CronExecMixin:
            iterations, and `_signal_heartbeats_to_stop` (called before any
            distillation kicks off) is what actually sets it."""
         try:
-            busy = self._work_in_flight()
+            busy = [(w, line) for w, line in self._heartbeat_busy_items()
+                    if not (w == kin and "deciding whether to reach out" in line)]
+            why = self._heartbeat_held(kin, cfg, busy)
         except Exception:
-            busy = []
-        if busy:
-            self._log_heartbeat_deferred(busy)
+            why = []
+        if why:
+            # Held after all: give the turn back, so it stays due.
+            if last is not None:
+                self._heartbeat_last[kin] = last
+            self._log_heartbeat_deferred([f"{kin}: {'; '.join(why)}"])
             return
         stop_event = threading.Event()
         try:

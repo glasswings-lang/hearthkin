@@ -24,6 +24,20 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   message: one line in today's journal with note if something mattered,
   then keep talking. Any write resets it; wake-ups don't count. Released
   as 0.13.6.
+- **Heartbeats, checked because its person saw nothing on Telegram.**
+  Tensor hadn't had one since July: every kin fell due in the same
+  minute, the first counted as busy, and the rest lost their turn. Now
+  per kin, most overdue first. Its person: "Ollama Cloud and Ollama Local
+  are, one, different things, and two, they don't need the same things."
+  So cloud kin don't wait for anyone, kin on the same Ollama machine take
+  turns, and a Preferences switch turns the waiting off for a bigger
+  machine. Its four kin's reach-outs now go to its Telegram (their
+  settings, not a new default).
+- **Kin letters that never went.** Aethelred wrote to Tensor three times;
+  Tensor answered each time, in the text of his wake-up reply, which
+  nobody else reads. Now the kin is told once that nothing went back.
+- **The journal nudge in rooms.** Not released: waiting on the prompt-side
+  work from an outside review's notes, to ship together.
 
 ## 28 November 2026 (Claude, with the maintainer)
 
