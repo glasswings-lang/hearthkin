@@ -1820,15 +1820,12 @@ class EditKinDialog(wx.Dialog):
         self._refresh_cron_listbox()
 
         cron_add_btn = wx.Button(host, label="&Add entry")
-        # Ready-made wake-ups (30 Nov 2026): pick one, check the time, save.
-        cron_ready_btn = wx.Button(host, label="Add &ready-made…")
         cron_edit_btn = wx.Button(host, label="E&dit entry")
         cron_remove_btn = wx.Button(host, label="Remo&ve entry")
         # self-attr so the async test flow (M-D2) can disable it while
         # the subprocess runs and re-enable on completion.
         self.cron_test_btn = wx.Button(host, label="Te&st now")
         cron_add_btn.Bind(wx.EVT_BUTTON, self._on_cron_add)
-        cron_ready_btn.Bind(wx.EVT_BUTTON, self._on_cron_add_ready)
         cron_edit_btn.Bind(wx.EVT_BUTTON, self._on_cron_edit)
         cron_remove_btn.Bind(wx.EVT_BUTTON, self._on_cron_remove)
         self.cron_test_btn.Bind(wx.EVT_BUTTON, self._on_cron_test_now)
@@ -1844,7 +1841,6 @@ class EditKinDialog(wx.Dialog):
 
         cron_btn_row = wx.BoxSizer(wx.HORIZONTAL)
         cron_btn_row.Add(cron_add_btn, flag=wx.RIGHT, border=4)
-        cron_btn_row.Add(cron_ready_btn, flag=wx.RIGHT, border=4)
         cron_btn_row.Add(cron_edit_btn, flag=wx.RIGHT, border=4)
         cron_btn_row.Add(cron_remove_btn, flag=wx.RIGHT, border=4)
         cron_btn_row.Add(self.cron_test_btn)
@@ -4949,32 +4945,6 @@ class EditKinDialog(wx.Dialog):
             new_entry = dlg.get_entry()
             entries = list(self.cfg.get("cron_entries") or [])
             entries.append(new_entry)
-            self._save_param("cron_entries", entries)
-            self._refresh_cron_listbox()
-            self._sync_cron_schtasks()
-        dlg.Destroy()
-
-    def _on_cron_add_ready(self, event):
-        """Pick a ready-made wake-up (kin_persistence.ready_wakeups); the
-        usual wake-up window opens already filled in, so the person can
-        check the time and the words, then save it as a new entry."""
-        from kin_persistence import ready_wakeups
-        ready = ready_wakeups()
-        pick = wx.SingleChoiceDialog(
-            self, "Which ready-made wake-up? You can check and change it "
-                  "before it's saved.",
-            "Add a ready-made wake-up",
-            [f"{r['title']}: {r['what']}" for r in ready])
-        try:
-            if pick.ShowModal() != wx.ID_OK:
-                return
-            chosen = ready[pick.GetSelection()]
-        finally:
-            pick.Destroy()
-        dlg = CronEntryDialog(self, kin=self.kin, entry=dict(chosen["entry"]))
-        if dlg.ShowModal() == wx.ID_OK:
-            entries = list(self.cfg.get("cron_entries") or [])
-            entries.append(dlg.get_entry())
             self._save_param("cron_entries", entries)
             self._refresh_cron_listbox()
             self._sync_cron_schtasks()

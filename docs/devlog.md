@@ -36,10 +36,9 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 - **Kin letters that never went.** Aethelred wrote to Tensor three times;
   Tensor answered each time, in the text of his wake-up reply, which
   nobody else reads. Now the kin is told once that nothing went back.
-- **Ready-made wake-ups.** "Ship more entries like the tending one that
-  aren't necessarily switched on by default, but can be and don't require
-  extensive setup." First: the nightly journal, plus the tending one so
-  existing kin can add it too. Pick, check the time, save.
+- **A nightly journal wake-up in every new kin's template,** off beside
+  the tending one. (A "ready-made" button came first; its person wanted
+  just the template: "it's not that hard.")
 - **The journal nudge in rooms.** Not released: waiting on the prompt-side
   work from an outside review's notes, to ship together.
 

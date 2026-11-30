@@ -1153,8 +1153,8 @@ DEFAULT_AGENT_CONFIG = {
             ),
             "enabled": False,
         },
-        # The nightly journal (30 Nov 2026), off like the tending one. Also
-        # offered to existing kin through READY_WAKEUPS.
+        # The nightly journal (30 Nov 2026), off like the tending one: there
+        # for the person to switch on.
         {
             "time": "22:00",
             "prompt": NIGHTLY_JOURNAL_PROMPT,
@@ -3368,29 +3368,6 @@ def _merge3(base, mine, theirs):
         elif m is not _MISSING and b is _MISSING:
             out[k] = m
     return out
-
-
-# Ready-made wake-ups (30 Nov 2026): the person picks one in the kin's
-# Wake-ups section ("Add ready-made…") and gets the wake-up window already
-# filled in, to check the time and save. Its person: "ship more entries like
-# the tending one that aren't necessarily switched on by default, but can be
-# and don't require extensive setup." Each: a title and a line on what it
-# does, for the list, and the entry itself.
-def ready_wakeups():
-    tending = dict(DEFAULT_AGENT_CONFIG["cron_entries"][0])
-    tending.update(enabled=True, only_if_tending=True)
-    journal = dict(DEFAULT_AGENT_CONFIG["cron_entries"][1])
-    journal.update(enabled=True)
-    return [
-        {"title": "Nightly journal",
-         "what": "at 22:00, the kin writes today's entry in its journal: "
-                 "what happened, how it was, what mattered",
-         "entry": journal},
-        {"title": "Nightly tending",
-         "what": "at 03:00, the kin reads its staging notes and keeps what "
-                 "matters in its memory; skipped when nothing is waiting",
-         "entry": tending},
-    ]
 
 
 def load_agent_config(name):

@@ -12,7 +12,7 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 ### Added
 
 - **The journal nudge in rooms**, for a kin with tools: each of its turns in the room counts.
-- **Ready-made wake-ups.** Settings → Wake-ups → "Add ready-made…" offers the nightly journal (22:00: today's entry, what happened, how it was, what mattered) and the nightly tending (03:00, skipped when nothing is waiting). The wake-up window opens filled in, to check and save. New kin start with both, switched off.
+- **A nightly journal wake-up for new kin.** Beside the nightly tending, switched off until ticked: at 22:00 the kin writes today's entry, what happened, how it was, what mattered.
 
 ## v0.13.6 — 2026-11-30
 
