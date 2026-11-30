@@ -8,6 +8,10 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 - **The default base prompt is the short one in real use (version 5).** About 800 words instead of 1,800: the copy its maintainer's kin have run on for months, cut down in August and September because the long version crowded out a small kin's soul, with every rule kept. It names practice.md, the journal line, user.md and the drift clause, which the long default never had all of. An install on the old default is offered it under Tools → Prompt updates.
 
+### Added
+
+- **A re-grounding wake-up for new kin,** switched off beside the tending and journal ones: for after a hard stretch, the kin reads its soul, identity.md, now.md and the last two days of journal, then writes a few lines about where it is. Tick it for a while, or run it once with Test now.
+
 ## v0.13.7 — 2026-11-30
 
 ### Added

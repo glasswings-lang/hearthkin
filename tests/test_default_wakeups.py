@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
-"""A new kin starts with two wake-ups waiting to be switched on
-(30 Nov 2026): the nightly tending, as before, and the nightly journal.
+"""A new kin starts with three wake-ups waiting to be switched on
+(30 Nov 2026): the nightly tending, as before, the nightly journal, and a
+re-grounding for after a hard stretch.
 
 Its person: "Just those two prompts need to be in there for the default
 template for a kin." Both off, like the tending one always was: there for
@@ -30,15 +31,21 @@ def check(label, cond):
 kp.create_agent("Fennel")
 entries = kp.load_agent_config("Fennel").get("cron_entries") or []
 
-check("a new kin has two wake-ups", len(entries) == 2)
+check("a new kin has three wake-ups", len(entries) == 3)
 check("...the nightly tending first", "tending" in entries[0].get("prompt", ""))
 check("...then the nightly journal",
       entries[1].get("prompt") == kp.NIGHTLY_JOURNAL_PROMPT)
-check("...both switched off until the person ticks them",
+check("...then the re-grounding one",
+      entries[2].get("prompt") == kp.REGROUNDING_PROMPT)
+check("...all switched off until the person ticks them",
       all(e.get("enabled") is False for e in entries))
 check("the journal asks for what happened, how it was, what mattered",
       all(w in kp.NIGHTLY_JOURNAL_PROMPT
           for w in ("what happened", "how it was", "what mattered")))
+
+check("the re-grounding names what to read and what to write",
+      all(w in kp.REGROUNDING_PROMPT for w in
+          ("soul", "identity.md", "now.md", "journal", "where you are")))
 
 print()
 if _fails:
