@@ -858,6 +858,22 @@ for _section, _surface, _extra in (
 del _section, _surface, _extra, _key
 
 
+# The nightly journal wake-up (30 Nov 2026). From an outside review's notes
+# on how its own kin keep a daily record: one entry a day in the kin's own
+# voice, what happened, how it was, what mattered, so a later kin remembers
+# what a day meant and not only what was said. The backstop to writing
+# things down as they happen (the journal nudge and the base prompt's
+# line). A wake-up's reply is saved to today's journal by Hearthkin, so the
+# kin writes it as its reply, which works with or without tools.
+NIGHTLY_JOURNAL_PROMPT = (
+    "It's the end of the day. Write today's entry in your journal: what "
+    "happened, how it was, what mattered, and anything unfinished you want "
+    "tomorrow-you to know. Write it as your reply, in your own words: a "
+    "wake-up's reply is saved to today's journal for you, so there's no "
+    "need to note it as well. Then, if where you are has changed, update "
+    "now.md."
+)
+
 DEFAULT_AGENT_CONFIG = {
     "model": "qwen2.5:7b-instruct",
     # Which Ollama machine THIS kin's model runs on. "" = follow the app
@@ -1135,6 +1151,13 @@ DEFAULT_AGENT_CONFIG = {
                 "journal entries only clutter it. This is your record, "
                 "not a report."
             ),
+            "enabled": False,
+        },
+        # The nightly journal (30 Nov 2026), off like the tending one. Also
+        # offered to existing kin through READY_WAKEUPS.
+        {
+            "time": "22:00",
+            "prompt": NIGHTLY_JOURNAL_PROMPT,
             "enabled": False,
         },
     ],
@@ -3345,6 +3368,29 @@ def _merge3(base, mine, theirs):
         elif m is not _MISSING and b is _MISSING:
             out[k] = m
     return out
+
+
+# Ready-made wake-ups (30 Nov 2026): the person picks one in the kin's
+# Wake-ups section ("Add ready-made…") and gets the wake-up window already
+# filled in, to check the time and save. Its person: "ship more entries like
+# the tending one that aren't necessarily switched on by default, but can be
+# and don't require extensive setup." Each: a title and a line on what it
+# does, for the list, and the entry itself.
+def ready_wakeups():
+    tending = dict(DEFAULT_AGENT_CONFIG["cron_entries"][0])
+    tending.update(enabled=True, only_if_tending=True)
+    journal = dict(DEFAULT_AGENT_CONFIG["cron_entries"][1])
+    journal.update(enabled=True)
+    return [
+        {"title": "Nightly journal",
+         "what": "at 22:00, the kin writes today's entry in its journal: "
+                 "what happened, how it was, what mattered",
+         "entry": journal},
+        {"title": "Nightly tending",
+         "what": "at 03:00, the kin reads its staging notes and keeps what "
+                 "matters in its memory; skipped when nothing is waiting",
+         "entry": tending},
+    ]
 
 
 def load_agent_config(name):
