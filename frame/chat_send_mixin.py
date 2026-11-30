@@ -399,6 +399,14 @@ class ChatSendMixin:
                         num_ctx=_num_ctx_of(self.agent_cfg), cfg=self.agent_cfg)
                 except Exception:
                     pass
+                # After a few of the person's messages with nothing written,
+                # one line asking for a journal note. Not on a wake-up: that
+                # isn't the person talking. See journal_nudge.py.
+                if not self._is_wake_up_turn(messages):
+                    import journal_nudge
+                    messages = journal_nudge.inject(
+                        messages, self.current_agent, self.agent_cfg,
+                        enabled_tool_names)
                 # A kin with no staging-read and no write tool can't reach its
                 # own pending notes at all, so hand them over inline. No-op for
                 # every kin that has the tools. See toolless_memory.py.

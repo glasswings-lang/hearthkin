@@ -1356,6 +1356,12 @@ DEFAULT_AGENT_CONFIG = {
     # The kin compacts for itself at a wake-up past compact_hint_pct
     # (hearthkin_cron.maybe_kin_led_compaction). Off unless chosen.
     "kin_led_compaction": False,
+    # After this many of the person's messages with nothing written to
+    # memory.md or memory/ (the journal included), the kin gets one line
+    # asking for one line in today's journal (journal_nudge.py, 30 Nov 2026).
+    # 0 = off. Its person asked for it: a kin went whole conversations
+    # without writing, and they kept having to ask.
+    "journal_nudge_every": 6,
     # How many of the latest messages are still sent, word for word, after a
     # compaction, besides the note. 0 = the note alone. Drift lives in the
     # recent messages: kept, they hand the kin fresh examples of the very
@@ -4843,6 +4849,16 @@ DEFAULT_MEMORY_RECALL_HINT = (
     "memory_search for more.]"
 )
 
+# ─── Journal nudge (30 Nov 2026) ───────────────────────────────────────────
+# After a few of the person's messages with nothing written, one line beside
+# their next message. A quick note, not tending: one line, then back to the
+# conversation. See journal_nudge.py.
+DEFAULT_JOURNAL_NUDGE = (
+    "[hearthkin: nothing has been written down for a while. If something in "
+    "the last few messages mattered, put one line in today's journal with "
+    "note (file=\"journal\"), then keep talking. If nothing did, carry on.]"
+)
+
 # ─── Staging status (cron tending) ─────────────────────────────────────────
 # Injected into a cron wake-up so the kin knows what's actually pending
 # WITHOUT having to call read_staging just to find out. The empty case
@@ -5184,6 +5200,20 @@ APP_PROMPT_REGISTRY = {
     # kind v3 of the frame removes. Deliberately not left registered-but-unused:
     # a prompt on the editing screen that changes nothing when edited is worse
     # than one that isn't there.
+    "journal_nudge": {
+        "default": DEFAULT_JOURNAL_NUDGE,
+        "version": 1,
+        "placeholders": [],
+        "title": "Journal nudge (talked a while, wrote nothing)",
+        "desc": "Placed beside the person's message after a few of their "
+                "messages with nothing written to the kin's memory or "
+                "journal; how many is the kin's 'journal nudge' setting in "
+                "Memory settings, 0 for off. Asked for 30 Nov 2026: a kin "
+                "went whole conversations without writing and its person "
+                "kept having to ask. Keep it to one quick note, not tending, "
+                "so the kin goes straight back to the conversation, and keep "
+                "'if nothing did, carry on' so it isn't an order.",
+    },
     "staging_status_empty": {
         "default": DEFAULT_STAGING_STATUS_EMPTY,
         "version": 2,  # 24 Nov 2026: "tonight" -> "right now" (wake-ups fire at any hour)

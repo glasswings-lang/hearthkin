@@ -2,6 +2,12 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.6 — 2026-11-30
+
+### Added
+
+- **The journal nudge.** After a few of your messages with nothing written to its memory or journal, the kin gets one line beside your next one: if something in the last few messages mattered, put one line in today's journal with `note`, then keep talking. A quick note, not tending. Any write resets the count, wake-ups don't count, and it works the same on the desktop, Telegram and Discord. How many messages is in the kin's Settings → Memory (default 6, 0 = never), and the wording is an editable prompt.
+
 ## v0.13.5 — 2026-11-30
 
 ### Changed

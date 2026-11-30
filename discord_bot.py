@@ -1798,6 +1798,11 @@ class DiscordBot:
                 speaker_names=sorted(_bracketed))
         except Exception:
             pass
+        # After a few of the person's messages with nothing written, one line
+        # asking for a journal note. See journal_nudge.py.
+        import journal_nudge
+        messages = journal_nudge.inject(
+            messages, self.agent_name, cfg, tool_names)
 
         common = dict(
             options=options, cache=bool(cfg.get("cache", True)),

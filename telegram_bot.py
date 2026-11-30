@@ -5378,6 +5378,12 @@ class TelegramBot:
             except Exception:
                 self._toolless_scopes = []
 
+            # After a few of the person's messages with nothing written, one
+            # line asking for a journal note. See journal_nudge.py.
+            import journal_nudge
+            messages = journal_nudge.inject(
+                messages, self.agent_name, full_cfg, effective_tools)
+
             # Reading bridge — "the sharing is the loading" (DM only; a group
             # is multi-user and auto-reading arbitrary machine paths named by
             # any member is a risk — groups get the nudge but not auto-attach).
@@ -6363,6 +6369,12 @@ class TelegramBot:
                     messages, self.agent_name, effective_tools)
             except Exception:
                 self._toolless_scopes = []
+
+            # After a few of the person's messages with nothing written, one
+            # line asking for a journal note. See journal_nudge.py.
+            import journal_nudge
+            messages = journal_nudge.inject(
+                messages, self.agent_name, full_cfg, effective_tools)
 
             # Reading bridge in GROUPS — this is where the read-gesturing
             # actually bites, since kin that live in groups are where it

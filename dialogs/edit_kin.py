@@ -652,6 +652,27 @@ class EditKinDialog(wx.Dialog):
         at_pct_row.Add(at_pct_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
         at_pct_row.Add(self.distill_at_pct_spin)
 
+        # Journal nudge (30 Nov 2026): after this many of the person's
+        # messages with nothing written, the kin is asked for one line in
+        # today's journal. See journal_nudge.py.
+        journal_row = wx.BoxSizer(wx.HORIZONTAL)
+        journal_lbl = wx.StaticText(
+            host,
+            label="Ask the kin for a journal line after this many of your "
+                  "messages with nothing written (0 = never):")
+        self.journal_nudge_field = _IntField(
+            host,
+            value=self.cfg.get("journal_nudge_every", 6),
+            min_val=0, max_val=500,
+            size=(80, -1),
+            name=("Ask the kin for a journal line after this many of your "
+                  "messages with nothing written (0 = never)"),
+            on_commit=lambda v: self._save_param("journal_nudge_every", v),
+        )
+        journal_row.Add(journal_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
+                        border=4)
+        journal_row.Add(self.journal_nudge_field)
+
         # Compacting (12 Nov 2026): only ever a heads-up. Nothing compacts
         # on its own; the person chooses Chat -> Compact this conversation.
         compact_row = wx.BoxSizer(wx.HORIZONTAL)
@@ -969,6 +990,8 @@ class EditKinDialog(wx.Dialog):
         memory_sizer.Add(every_n_row,
                          flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         memory_sizer.Add(at_pct_row,
+                         flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        memory_sizer.Add(journal_row,
                          flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         # What rides along with every message (24 Nov 2026): the person's
         # tick list of the kin's files (dialogs/ride_along.py).

@@ -17,6 +17,13 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   worth knowing: it waits for the kin's compaction mark (70% by default),
   and Tensor was being compacted by hand at about 55-65%.
   Released as 0.13.5.
+- **The journal nudge.** Its person kept having to cue Tensor to write.
+  After a few of the person's messages with nothing written (6 by default,
+  set in Settings → Memory, 0 = never: "as long as it's adjustable from my
+  side, not just the config"), the kin gets one line beside the next
+  message: one line in today's journal with note if something mattered,
+  then keep talking. Any write resets it; wake-ups don't count. Released
+  as 0.13.6.
 
 ## 28 November 2026 (Claude, with the maintainer)
 
