@@ -8,6 +8,10 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 30 November 2026 (Claude, with the maintainer)
 
+- **A re-grounding wake-up in the new-kin template,** off: for after a
+  hard stretch, the kin rereads its soul, identity.md, now.md and two days
+  of journal, then writes where it is. Wording approved: "that works."
+  Not released yet.
 - **The default base prompt is now the one in real use.** Its person:
   "we've had no problems with this base prompt. So what are we losing if
   we take the default and make it the one we have now?" Nothing
