@@ -20,6 +20,10 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   then that could be costing me money and they'd feel bad about it. That's
   on the kin." Separate chats, groups, channels and rooms now compact for
   themselves too, note only. The surface map shows no gaps.
+- **Kin manual caught up on compaction.** It still said compaction "never
+  happens on its own" and that every note becomes now.md. Its file-reach
+  section was checked against the code and was right; one line now says
+  the open reach is on the desktop only.
 - **Design note: person-only settings** (docs/design/person-only-settings.md),
   from its idea of a per-kin list of reachable places kept where no kin can
   edit it. Found on the way: kins can edit their own config.json and
