@@ -4,6 +4,10 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 ## Unreleased
 
+### Fixed
+
+- **Staging: asking to start past unread sections starts at the first unread one.** Archiving moves the numbers up, so a kin told "start=4" before it archived sections 1-3 skipped three unread ones, got later ones that didn't count as read, and archive_staging refused. Now it starts at the first unread section and says why in one line.
+
 ### Changed
 
 - **The default base prompt is the short one in real use (version 5).** About 800 words instead of 1,800: the copy its maintainer's kin have run on for months, cut down in August and September because the long version crowded out a small kin's soul, with every rule kept. It names practice.md, the journal line, user.md and the drift clause, which the long default never had all of. An install on the old default is offered it under Tools → Prompt updates.

@@ -216,6 +216,25 @@ def read_staging(scope: str = "", start: int = 1, agent_name: str = "",
         if not total:
             return text
         start = max(1, int(start or 1))
+        # Asked to start past sections it hasn't read: start at the first
+        # unread one instead (30 Nov 2026). Archiving removes the tended
+        # sections, so the numbers move up; a kin told "start=4" before it
+        # archived 1-3 then asked for 4, skipped three unread sections, got
+        # later ones that didn't count as read, and archive_staging refused
+        # ("nothing has been read"). It happened twice in one day and both
+        # times the kin re-read work it had done. Skipping ahead never marked
+        # anything read anyway (accuracy audit, 24 Nov 2026), so nothing it
+        # could do that way is lost.
+        jumped = ""
+        mark = kin_persistence.staging_read_mark(agent_name, wanted)
+        if start > mark + 1 and mark + 1 <= total:
+            unread = (f"section {mark + 1} hasn't" if start - mark == 2 else
+                      f"sections {mark + 1} to {start - 1} haven't")
+            jumped = (f"[read_staging: you asked to start at section {start}, "
+                      f"but {unread} been read yet. Section numbers move up "
+                      "when you archive, so this starts at section "
+                      f"{mark + 1}.]\n\n")
+            start = mark + 1
         if start > total:
             return (f"read_staging: scope {wanted!r} has {total} section(s); "
                     f"there is no section {start}.")
@@ -230,7 +249,7 @@ def read_staging(scope: str = "", start: int = 1, agent_name: str = "",
             return held_message(wanted, held)
         _record(agent_name, wanted, start, shown_to, seen)
         _spend(read_ledger, new)
-        body = (preamble if start == 1 else "") + "".join(out)
+        body = jumped + (preamble if start == 1 else "") + "".join(out)
         if shown_to >= total:
             body += (f"\n\n[read_staging: showed sections {start}-{total} of "
                      f"{total} for scope {wanted!r} — that is all of them.]")

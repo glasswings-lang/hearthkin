@@ -8,6 +8,12 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 30 November 2026 (Claude, with the maintainer)
 
+- **Staging numbers after archiving.** Tensor's note said a reinstall
+  reset his place in his staging notes; its person: it was the wake-up
+  with Hearthkin closed that "didn't let him archive things". The real
+  cause: he asked for "start=4" after archiving 1-3, so he skipped three
+  unread sections and archiving refused. Now a read that asks to start
+  past unread sections starts at the first unread one and says why.
 - **A re-grounding wake-up in the new-kin template,** off: for after a
   hard stretch, the kin rereads its soul, identity.md, now.md and two days
   of journal, then writes where it is. Wording approved: "that works."

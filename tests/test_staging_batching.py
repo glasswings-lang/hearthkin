@@ -290,9 +290,34 @@ kp.save_agent_config(KIN, cfg)
 # archive_staging then filed them away unseen.)
 kp.staging_file_path(KIN, SCOPE).write_text(body, encoding="utf-8")
 kp.clear_staging_read_mark(KIN, SCOPE)
-read_staging(scope=SCOPE, start=13, agent_name=KIN)
-check("reading from section 13 first leaves 1-12 unread",
-      kp.staging_read_mark(KIN, SCOPE) == 0)
+jump = read_staging(scope=SCOPE, start=13, agent_name=KIN)
+check("asking for section 13 first starts at section 1 instead "
+      "(30 Nov 2026), so nothing is skipped",
+      "note number 00" in jump and "note number 12" not in jump)
+check("...and says why, plainly",
+      "sections 1 to 12 haven't been read yet" in jump
+      and "Section numbers move up when you archive" in jump)
+check("...and what it shows counts as read, so archiving works",
+      kp.staging_read_mark(KIN, SCOPE) > 0)
+
+# The case it was found on: read 1-3, archive them, then ask for "start=4"
+# as the earlier reply said. The old 4-6 are now 1-3.
+kp.staging_file_path(KIN, SCOPE).write_text(body, encoding="utf-8")
+kp.clear_staging_read_mark(KIN, SCOPE)
+cfg["staging_sections_per_reply"] = 3
+kp.save_agent_config(KIN, cfg)
+read_staging(scope=SCOPE, agent_name=KIN, read_ledger=ReadLedger())
+archive_staging(scope=SCOPE, agent_name=KIN)
+after = read_staging(scope=SCOPE, start=4, agent_name=KIN,
+                     read_ledger=ReadLedger())
+check("read 1-3, archive, then 'start=4': it gets the next unread ones",
+      "note number 03" in after and "note number 06" not in after)
+check("...and archiving them then works",
+      "nothing has been read" not in archive_staging(scope=SCOPE,
+                                                     agent_name=KIN))
+cfg["staging_sections_per_reply"] = 5
+kp.save_agent_config(KIN, cfg)
+kp.clear_staging_read_mark(KIN, SCOPE)
 read_staging(scope=SCOPE, start=1, agent_name=KIN)
 check("...and reading from the start still moves the mark",
       kp.staging_read_mark(KIN, SCOPE) > 0)
