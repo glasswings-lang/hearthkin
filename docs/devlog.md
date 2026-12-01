@@ -27,6 +27,8 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   should be serving the same function. It's redundant." Now the note goes
   to compaction-note.md, now.md is the kin's alone and rides along by
   default, and the note file doesn't (it would be sent twice).
+  Its person caught the missing step before release: "we didn't include
+  a migration step at all". Now every kin is moved over once, by itself.
 - **Kin manual caught up on compaction.** It still said compaction "never
   happens on its own" and that every note becomes now.md. Its file-reach
   section was checked against the code and was right; one line now says

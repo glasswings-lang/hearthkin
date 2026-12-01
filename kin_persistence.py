@@ -7673,7 +7673,62 @@ def _user_section(kin_name):
     return head + "\n\n" + text
 
 
+_NOW_SPLIT_MARK = ".now-split-done"
+
+
+def migrate_now_md(kin_name):
+    """Once per kin, the first time it's used after the split (1 Dec 2026):
+    until then every compaction's note was saved INTO now.md, so an existing
+    kin's now.md holds its last handover, not its inner state. Move it where
+    it now belongs: copied to compaction-note.md (if there isn't one yet),
+    a dated copy kept in now/, and now.md cleared so the kin writes its inner
+    state there fresh. Without this, an upgraded install would send a
+    thousand words of old handover with every message, as now.md now rides
+    along by default. Marked done in the kin's folder, so it runs once; never
+    raises. Returns True when it moved something."""
+    if not kin_name:
+        return False
+    try:
+        d = agent_dir(kin_name)
+        mark = d / _NOW_SPLIT_MARK
+        if mark.exists() or not d.is_dir():
+            return False
+        now_p = d / NOW_FILE
+        note_p = d / COMPACT_NOTE_FILE
+        moved = False
+        if now_p.exists():
+            # Read keeping Windows line endings; written back in text mode
+            # they'd double every line break, so make them plain first.
+            old = _read_text_tolerant(now_p).replace("\r\n", "\n")
+            if old.strip():
+                hist = d / "now"
+                hist.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.datetime.fromtimestamp(
+                    now_p.stat().st_mtime).strftime("%Y-%m-%d_%H-%M-%S")
+                dest = hist / f"now-{stamp}.md"
+                if not dest.exists():
+                    dest.write_text(old, encoding="utf-8")
+                if not note_p.exists():
+                    note_p.write_text(old.strip() + "\n", encoding="utf-8")
+                moved = True
+            now_p.unlink()
+        mark.write_text(
+            "now.md was moved to compaction-note.md on "
+            + datetime.datetime.now().isoformat(timespec="seconds")
+            + " (a copy is in now/). now.md is now the kin's inner state.\n",
+            encoding="utf-8")
+        return moved
+    except Exception as e:
+        try:
+            append_failure_log("save_failures.log", kin_name,
+                               "migrate_now_md", e)
+        except Exception:
+            pass
+        return False
+
+
 def _now_section(kin_name):
+    migrate_now_md(kin_name)
     text = load_kin_own_file(kin_name, NOW_FILE).strip()
     if not text:
         return ""
@@ -7779,6 +7834,7 @@ def compact_request_text(kin_name, user):
     nothing. Before 1 Dec 2026 the note was kept as now.md, so a kin with no
     compaction-note.md yet is shown its now.md, which holds its last note."""
     ask = load_app_prompt("compact_request", kin_name).replace("{user}", user)
+    migrate_now_md(kin_name)
     last = load_kin_own_file(kin_name, COMPACT_NOTE_FILE).strip()
     if not last:
         last = load_kin_own_file(kin_name, NOW_FILE).strip()
@@ -7855,10 +7911,11 @@ def save_compaction_note(kin_name, note):
     note = (note or "").strip()
     if not kin_name or not note:
         return False
+    migrate_now_md(kin_name)
     try:
         p = agent_dir(kin_name) / COMPACT_NOTE_FILE
         if p.exists():
-            old = _read_text_tolerant(p)
+            old = _read_text_tolerant(p).replace("\r\n", "\n")
             try:
                 hist = agent_dir(kin_name) / "compaction-notes"
                 hist.mkdir(parents=True, exist_ok=True)

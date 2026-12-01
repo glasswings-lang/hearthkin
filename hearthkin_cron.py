@@ -589,7 +589,9 @@ def _build_messages(kin, user_turn_text, enabled_tools=None, history_tokens=0,
     # 1 Dec 2026, so it isn't added here again.
     if history_path:
         try:
-            from kin_persistence import load_kin_own_file, COMPACT_NOTE_FILE
+            from kin_persistence import (load_kin_own_file, COMPACT_NOTE_FILE,
+                                         migrate_now_md)
+            migrate_now_md(kin)
             _last = (load_kin_own_file(kin, COMPACT_NOTE_FILE) or "").strip()
         except Exception:
             _last = ""

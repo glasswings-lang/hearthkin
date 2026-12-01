@@ -45,6 +45,9 @@ d = kin_dir(KIN)
 d.mkdir(parents=True, exist_ok=True)
 (d / "soul.md").write_text("I am Sorrel.", encoding="utf-8")
 
+# A kin from after the split (the one-time move has run), whose now.md is
+# its inner state.
+kp.migrate_now_md(KIN)
 (d / "now.md").write_text("Steady, a little tired.", encoding="utf-8")
 kp.save_compaction_note(KIN, "First note.")
 time.sleep(1.1)
