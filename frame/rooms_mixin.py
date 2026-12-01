@@ -753,28 +753,105 @@ class RoomsMixin:
         def worker():
             note, err = "", None
             try:
-                result = llm_backend.chat(
-                    strip_model_annotation(str(cfg.get("model", "") or "")),
-                    messages,
-                    options=compact_options({
-                        "temperature": cfg.get("temperature", 0.8),
-                        "top_p": cfg.get("top_p", 0.9),
-                        "num_ctx": _num_ctx_of(cfg)}, cfg),
-                    stream=False, cache=bool(cfg.get("cache", True)),
-                    cache_ttl=str(cfg.get("cache_ttl", "auto")),
-                    max_context_tokens=max(512, _num_ctx_of(cfg) - 2000),
-                    kin_name=kin, surface="compact",
-                    ollama_host=resolve_kin_ollama_host(
-                        cfg.get("ollama_host_name", "")))
-                note, _ = extract_inline_thinking(
-                    getattr(result, "content", "") or "",
-                    getattr(result, "thinking", "") or "")
-                note = (note or "").strip()
+                note = self._room_note_blocking(kin, cfg, messages)
             except Exception as e:
                 err = str(e)
             wx.CallAfter(self._room_compact_show, room, kin, note, err)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _room_note_blocking(self, kin, cfg, messages):
+        """BLOCKING: ask `kin` for its compaction note from `messages`."""
+        from frame_shared import (_num_ctx_of, extract_inline_thinking,
+                                  llm_backend, resolve_kin_ollama_host)
+        from chat_helpers import compact_options
+        result = llm_backend.chat(
+            strip_model_annotation(str(cfg.get("model", "") or "")),
+            messages,
+            options=compact_options({
+                "temperature": cfg.get("temperature", 0.8),
+                "top_p": cfg.get("top_p", 0.9),
+                "num_ctx": _num_ctx_of(cfg)}, cfg),
+            stream=False, cache=bool(cfg.get("cache", True)),
+            cache_ttl=str(cfg.get("cache_ttl", "auto")),
+            max_context_tokens=max(512, _num_ctx_of(cfg) - 2000),
+            kin_name=kin, surface="compact",
+            ollama_host=resolve_kin_ollama_host(
+                cfg.get("ollama_host_name", "")))
+        note, _ = extract_inline_thinking(
+            getattr(result, "content", "") or "",
+            getattr(result, "thinking", "") or "")
+        return (note or "").strip()
+
+    def _room_maybe_kin_led(self, kin):
+        """After a kin's turn in a room: once its history here is past its
+        mark, with kin-led compaction switched on, it writes its note and
+        compacts its own history in this room, in the background (1 Dec
+        2026). Note only, like a chat kept separate (see
+        hearthkin_cron.start_kin_led_compaction_of). The marker goes in on
+        this window's own thread, as the person's room compaction does."""
+        try:
+            import threading
+            import hearthkin_cron
+            from chat_helpers import last_send_fill_pct
+            cfg = dict(load_agent_config(kin) or {})
+            if not cfg.get("kin_led_compaction"):
+                return
+            pct = last_send_fill_pct(kin, cfg)
+            mark = int(cfg.get("compact_hint_pct", 70) or 0)
+            if mark <= 0 or pct < mark:
+                return
+            room = self.current_room
+            messages = self._room_compact_messages(kin)
+
+            def apply_note(note):
+                done, out = threading.Event(), {}
+
+                def on_ui():
+                    try:
+                        out["ok"] = (self.current_room == room
+                                     and self._room_apply_kin_led(kin, note, pct))
+                    finally:
+                        done.set()
+
+                wx.CallAfter(on_ui)
+                done.wait(60)
+                return bool(out.get("ok"))
+
+            if hearthkin_cron.start_kin_led_compaction_of(
+                    kin, cfg, f"room:{room}", pct,
+                    write_note=lambda: self._room_note_blocking(
+                        kin, cfg, messages),
+                    apply_note=apply_note,
+                    on_done=lambda line: wx.CallAfter(self._compact_say,
+                                                      line)):
+                self._compact_say(
+                    f"{kin}'s history in this room is past its mark, so {kin} "
+                    f"is compacting it for itself, in the background.")
+        except Exception as e:
+            append_failure_log("save_failures.log", kin,
+                               "room kin-led compaction", e)
+
+    def _room_apply_kin_led(self, kin, note, pct):
+        """Put the kin's own marker into this room's conversation. True when
+        saved; on a failed save the row comes back out."""
+        import hearthkin_cron
+        from chat_helpers import compact_marker, compact_keep_count
+        row = compact_marker(note, compact_keep_count(load_agent_config(kin)),
+                             ts=now_iso(),
+                             preface=hearthkin_cron.kin_led_preface(kin, pct),
+                             kin=None)
+        row["speaker"] = kin
+        row["source"] = "kin-led"
+        self.room_conversation.append(row)
+        try:
+            save_room_conversation(self.current_room, self.room_conversation)
+            return True
+        except Exception as e:
+            append_failure_log("save_failures.log", self.current_room or "?",
+                               "save_room_conversation (kin-led compact)", e)
+            self.room_conversation.remove(row)
+            return False
 
     def _room_compact_show(self, room, kin, note, err=None):
         if room != self.current_room:
@@ -1842,6 +1919,11 @@ class RoomsMixin:
                     pass
             wx.CallAfter(
                 self._maybe_auto_distill, speaker, scope_key=room_scope)
+
+        # The kin compacts its own history in this room once it's past its
+        # mark (1 Dec 2026), as everywhere else.
+        if speaker:
+            self._room_maybe_kin_led(speaker)
 
         self._room_round_index += 1
         # A `> ` park move in the reply runs (one per reply, as in a Telegram

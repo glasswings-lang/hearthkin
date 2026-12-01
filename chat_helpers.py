@@ -2061,6 +2061,26 @@ COMPACT_REMIND_EVERY = 10
 _COMPACT_HINTED = {}   # (kin, place) -> replies since last told, while over
 
 
+def last_send_fill_pct(kin, cfg, real_tokens=None):
+    """How full the kin's LAST send was, in percent of its window, from the
+    provider's own count; 0 when there's no reading. The same measure
+    compact_hint uses, so the kin compacting for itself and the person being
+    told agree on the number."""
+    if real_tokens is None:
+        try:
+            import llm_backend
+            real_tokens = llm_backend.last_reported_prompt_tokens(kin)
+        except Exception:
+            real_tokens = None
+    if not real_tokens:
+        return 0
+    try:
+        num_ctx = int((cfg or {}).get("num_ctx", 8192) or 8192)
+    except (TypeError, ValueError):
+        num_ctx = 8192
+    return int(real_tokens * 100 / max(512, num_ctx - 2000))
+
+
 def compact_hint(kin, cfg, place, how, today=None, real_tokens=None):
     """The sentence to show after a reply when the conversation is past the
     kin's "tell me when it's this full" mark, or "". Said when it first

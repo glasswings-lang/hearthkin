@@ -4566,6 +4566,15 @@ DEFAULT_KIN_COMPACTION_MEMORY_PASS = (
     "from the conversation itself, in your own words. When you've kept what "
     "you want, say \"done\".]"
 )
+# The same, for a conversation that isn't the kin's main one (a separate
+# chat, a group, a room), where there's no memory pass: that conversation
+# reaches the kin's memory through staging and tending (1 Dec 2026).
+DEFAULT_COMPACT_MARKER_BY_KIN_CHAT = (
+    "[hearthkin: this conversation was compacted here, during a "
+    "conversation, when it was {pct} percent full: your kin-led compaction "
+    "is switched on. Everything before it is kept, but you're no longer sent "
+    "it. Before it was compacted, you wrote yourself this note:]"
+)
 DEFAULT_COMPACT_MARKER_BY_KIN = (
     "[hearthkin: this conversation was compacted here, {when}, when it "
     "was {pct} percent full: your kin-led compaction is switched on. "
@@ -5679,6 +5688,17 @@ APP_PROMPT_REGISTRY = {
         "desc": "Put in front of the kin's note where it compacted its own "
                 "conversation. {when} is \"on a wake-up\" or \"during a "
                 "conversation\".",
+    },
+    "compact_marker_by_kin_chat": {
+        "default": DEFAULT_COMPACT_MARKER_BY_KIN_CHAT,
+        "version": 1,
+        "placeholders": ["{pct}"],
+        "title": "Kin-led compaction in a chat, group or room: the line before "
+                 "the kin's note",
+        "desc": "Put in front of the kin's note where it compacted a "
+                "conversation that isn't its main one (a chat kept separate, "
+                "a group or channel, a room). No memory pass happens there, "
+                "so it doesn't say the kin kept what mattered.",
     },
     "compact_marker": {
         "default": DEFAULT_COMPACT_MARKER,

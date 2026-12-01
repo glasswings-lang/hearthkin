@@ -328,12 +328,17 @@ CAPABILITIES = [
         surfaces={
             "desktop": Present(),
             "telegram": Present(
-                note="In direct messages that share the desktop's "
-                     "conversation. A chat kept separate has its own history "
-                     "and still gets the /compact suggestion: an open gap."),
+                markers=("start_live_kin_led_compaction",
+                         "start_kin_led_compaction_of"),
+                note="A chat sharing the desktop's conversation compacts "
+                     "that, with a memory pass; a chat kept separate and a "
+                     "group compact their own history, note only "
+                     "(1 Dec 2026)."),
             "discord": Present(
-                note="As on Telegram: shared direct messages only; a "
-                     "separate history still gets the /compact suggestion."),
+                markers=("start_live_kin_led_compaction",
+                         "start_kin_led_compaction_of"),
+                note="As on Telegram: shared direct messages, separate ones "
+                     "and server channels."),
             "cron": Present(markers="_after_wake_compaction"),
         },
     ),
@@ -1098,11 +1103,9 @@ ROOMS = {
     "own_person_marked": Present(markers="person_row_text"),
     # Each kin compacts for itself in a room, its own note (21 Nov 2026).
     "compaction_respected": Present(markers="view_after_compaction"),
-    "kin_compacts_itself": Absent(
-        "A kin in a room compacts only when the person compacts the room; "
-        "its own history there (per kin, per room) is never checked against "
-        "its mark, so a long room runs past full and starts dropping its "
-        "oldest messages with nothing in the kin's words covering them."),
+    # Each kin compacts its own history in the room once it's past its
+    # mark, note only (1 Dec 2026).
+    "kin_compacts_itself": Present(markers="start_kin_led_compaction_of"),
     "per_turn_recall": Present(),
     "memory_index_repair": Present(),
     "speaker_attribution": Present(

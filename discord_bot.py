@@ -1275,6 +1275,29 @@ class DiscordBot:
         from kin_persistence import PendingCompactNotes
         return PendingCompactNotes(self.agent_name, "discord")
 
+    def _kin_led_apply(self, channel_id, note):
+        """Put the kin's own compaction marker into this channel's separate
+        history. True when saved. Never now.md (1 Dec 2026)."""
+        import hearthkin_cron
+        from chat_helpers import compact_marker, compact_keep_count, last_send_fill_pct
+        from kin_persistence import append_discord_turn, load_agent_config, now_iso
+        cfg = load_agent_config(self.agent_name) or {}
+        try:
+            keep = compact_keep_count(cfg)
+        except Exception:
+            keep = self.COMPACT_KEEP
+        row = dict(compact_marker(
+            note, keep, ts=now_iso(),
+            preface=hearthkin_cron.kin_led_preface(
+                self.agent_name, last_send_fill_pct(self.agent_name, cfg)),
+            kin=self.agent_name), source="kin-led")
+        try:
+            append_discord_turn(self.agent_name, channel_id, row,
+                                raise_on_failure=True)
+            return True
+        except Exception:
+            return False
+
     def _compact_user_name(self, message):
         from tools._person_settings import person_value
         dcfg = (self.get_config() or {}).get("discord") or {}
@@ -2048,7 +2071,32 @@ class DiscordBot:
         # Suggest compacting once a day when it's full (18 Nov 2026). Direct
         # messages only: /compact doesn't work in a server channel.
         try:
-            if getattr(message, "guild", None) is None:
+            _compacting_here = False
+            # A channel, or a direct message kept separate: the kin compacts
+            # this conversation for itself too, note only (1 Dec 2026). A
+            # friend who doesn't know /compact exists shouldn't run it up.
+            if not share:
+                import hearthkin_cron
+                from chat_helpers import last_send_fill_pct
+                _in_channel = getattr(message, "guild", None) is not None
+                _who = ("the people in this channel" if _in_channel
+                        else self._compact_user_name(message))
+                if hearthkin_cron.start_kin_led_compaction_of(
+                        self.agent_name, cfg, f"discord:{channel_id}",
+                        last_send_fill_pct(self.agent_name, cfg),
+                        write_note=lambda _id=channel_id, _w=_who:
+                            self._compact_note(_id, False, _w),
+                        apply_note=lambda note, _id=channel_id:
+                            self._kin_led_apply(_id, note),
+                        on_done=lambda line, _ch=channel:
+                            self._post_sync(_ch, "🗜️ " + line)):
+                    self._post_sync(
+                        channel,
+                        f"🗜️ {self.agent_name}'s conversation here is past "
+                        f"its mark, so {self.agent_name} is compacting it for "
+                        f"itself, in the background.")
+                    _compacting_here = True
+            if not _compacting_here and getattr(message, "guild", None) is None:
                 # Kin-led compaction switched on, and this direct message is
                 # the kin's main conversation (shared with the desktop): the
                 # kin compacts for itself instead (1 Dec 2026). A separate

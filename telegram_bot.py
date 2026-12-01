@@ -4673,6 +4673,33 @@ class TelegramBot:
             f"a new one. Anything else leaves it as it was. Nothing is deleted "
             f"either way.")
 
+    def _kin_led_apply(self, note, user_id=None, chat_id=None):
+        """Put the kin's own compaction marker into a separate chat's history
+        (user_id) or a group's (chat_id). True when saved. Never now.md: the
+        note belongs to this conversation (1 Dec 2026)."""
+        import hearthkin_cron
+        from chat_helpers import compact_marker, compact_keep_count, last_send_fill_pct
+        from kin_persistence import load_agent_config, now_iso
+        cfg = load_agent_config(self.agent_name) or {}
+        try:
+            keep = compact_keep_count(cfg)
+        except Exception:
+            keep = self.COMPACT_KEEP
+        marker = dict(compact_marker(
+            note, keep, ts=now_iso(),
+            preface=hearthkin_cron.kin_led_preface(
+                self.agent_name, last_send_fill_pct(self.agent_name, cfg)),
+            kin=self.agent_name), source="kin-led")
+        if user_id is not None:
+            return self._append_turns_for(user_id, [marker]) is not False
+        with self._histories_lock:
+            rows = self._histories.setdefault(f"group:{chat_id}", [])
+            rows.append(marker)
+            saved = self._try_save_histories()
+            if not saved:
+                rows.pop()
+        return bool(saved)
+
     def _group_label(self, chat_id):
         try:
             g = ((self.get_config() or {}).get("groups") or {}).get(str(chat_id)) or {}
@@ -5766,13 +5793,28 @@ class TelegramBot:
                             self.agent_name, full_cfg,
                             on_done=lambda line, _c=chat_id:
                                 self._send_chunked(_c, "🗜️ " + line)))
+                    if not _started and not self._user_shares_desktop(user_id):
+                        # A chat kept separate: the kin compacts it for
+                        # itself too, note only (1 Dec 2026). Someone who
+                        # doesn't know /compact exists shouldn't run a full
+                        # conversation up at its person's cost.
+                        from chat_helpers import last_send_fill_pct
+                        _started = hearthkin_cron.start_kin_led_compaction_of(
+                            self.agent_name, full_cfg, f"telegram:{user_id}",
+                            last_send_fill_pct(self.agent_name, full_cfg),
+                            write_note=lambda _u=user_id: self._compact_note(
+                                _u, self._compact_user_name(_u)),
+                            apply_note=lambda note, _u=user_id:
+                                self._kin_led_apply(note, user_id=_u),
+                            on_done=lambda line, _c=chat_id:
+                                self._send_chunked(_c, "🗜️ " + line))
                     if _started:
                         self._send_chunked(
                             chat_id,
                             f"🗜️ {self.agent_name}'s conversation is past "
-                            f"its mark, so {self.agent_name} is keeping what "
-                            f"matters and compacting, in the background. "
-                            f"You'll be told when it's done.")
+                            f"its mark, so {self.agent_name} is compacting it "
+                            f"for itself, in the background. You'll be told "
+                            f"when it's done.")
                     else:
                         from chat_helpers import compact_hint
                         _hint = compact_hint(
@@ -6745,6 +6787,32 @@ class TelegramBot:
                     footer += "\n\n" + CUT_OFF_LINE
                 if not (_stream_ed and _stream_ed.finalize(content + footer)):
                     self._send_chunked(chat_id, content + footer)
+                # The kin compacts a group's history for itself too, once
+                # it's past the kin's mark (1 Dec 2026): nobody in a group
+                # can be expected to know /compact exists. A group kept in
+                # the desktop's conversation is compacted with that one.
+                try:
+                    if not self._group_shares_desktop(chat_id):
+                        import hearthkin_cron
+                        from chat_helpers import last_send_fill_pct
+                        if hearthkin_cron.start_kin_led_compaction_of(
+                                self.agent_name, full_cfg, f"group:{chat_id}",
+                                last_send_fill_pct(self.agent_name, full_cfg),
+                                write_note=lambda _c=chat_id: self._compact_note(
+                                    None, f"the people in {self._group_label(_c)}",
+                                    history=self._load_group_history(_c)),
+                                apply_note=lambda note, _c=chat_id:
+                                    self._kin_led_apply(note, chat_id=_c),
+                                on_done=lambda line, _c=chat_id:
+                                    self._send_chunked(_c, "🗜️ " + line)):
+                            self._send_chunked(
+                                chat_id,
+                                f"🗜️ {self.agent_name}'s conversation in "
+                                f"this group is past its mark, so "
+                                f"{self.agent_name} is compacting it for "
+                                f"itself, in the background.")
+                except Exception:
+                    pass
                 # "Show reasoning in chat" reached the model call and stopped
                 # there: the kin thought, and the thinking was thrown away.
                 # Posted as its own message rather than folded into the reply,

@@ -15,6 +15,11 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   catch it: kin-led compaction never had a row in the surface map, so
   nothing could notice it missing. It has one now, and rooms show as an
   open gap until they're done.
+- **...and in every other conversation.** Its person: "if a non-tech
+  savvy friend who just wants to talk to an AI for a minute doesn't know,
+  then that could be costing me money and they'd feel bad about it. That's
+  on the kin." Separate chats, groups, channels and rooms now compact for
+  themselves too, note only. The surface map shows no gaps.
 - **Design note: person-only settings** (docs/design/person-only-settings.md),
   from its idea of a per-kin list of reachable places kept where no kin can
   edit it. Found on the way: kins can edit their own config.json and

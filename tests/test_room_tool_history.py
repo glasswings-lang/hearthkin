@@ -101,6 +101,9 @@ class Room:
     _on_room_kin_done = Frame._on_room_kin_done
     _render_room_conversation = Frame._render_room_conversation
     _room_park_move = Frame._room_park_move
+    # Kin-led compaction after a turn (1 Dec 2026): the real one, which does
+    # nothing here since the kin's switch is off.
+    _room_maybe_kin_led = Frame._room_maybe_kin_led
 
     # What the room shows, its own switches (23 Nov 2026).
     _room_shows = Frame._room_shows

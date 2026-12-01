@@ -1254,6 +1254,81 @@ def start_live_kin_led_compaction(kin, cfg, on_done=None):
     return True
 
 
+def start_kin_led_compaction_of(kin, cfg, place, pct, write_note,
+                                apply_note, on_done=None):
+    """Kin-led compaction for a conversation that ISN'T the kin's main one
+    (1 Dec 2026): a Telegram or Discord chat kept separate, a group or
+    channel, a kin's history in a room. Its person: "if a non-tech savvy
+    friend who just wants to talk to an AI for a minute doesn't know, then
+    that could be costing me money... The kin needs to be proactive there,
+    especially there."
+
+    The surface passes how full that conversation was on its last send
+    (`pct`), `write_note()` (asks the kin for its note from that
+    conversation; the surface's existing /compact code) and
+    `apply_note(note)` (puts the marker into that conversation's own history;
+    True when saved). There's no memory pass here: someone else's chat
+    reaches the kin's memory through staging and tending, under its person's
+    sharing switches, not by being written straight in. The note stays with
+    that conversation and never becomes now.md.
+
+    Runs in the background, one at a time per kin and place. True when
+    started."""
+    try:
+        if not (kin and cfg and cfg.get("kin_led_compaction")):
+            return False
+        mark = int(cfg.get("compact_hint_pct", 70) or 0)
+        if mark <= 0 or int(pct or 0) < mark:
+            return False
+    except Exception:
+        return False
+    key = f"{kin}|{place}"
+    with _LIVE_LOCK:
+        if key in _LIVE_COMPACTING:
+            return False
+        _LIVE_COMPACTING.add(key)
+
+    def run():
+        try:
+            try:
+                note = (write_note() or "").strip()
+                if not note:
+                    line = (f"{kin}'s conversation here was {pct}% full, but "
+                            f"no note came back, so nothing was compacted.")
+                elif apply_note(note) is False:
+                    line = (f"{kin} wrote its note, but it couldn't be saved "
+                            f"into this conversation, so nothing was "
+                            f"compacted.")
+                else:
+                    line = (f"{kin}'s conversation here was {pct}% full, so "
+                            f"{kin} wrote itself a note and compacted it. "
+                            f"Nothing was deleted.")
+            except Exception as e:
+                cron_helpers.log_cron_error(kin, "kin_led_compaction", str(e))
+                line = ("Kin-led compaction didn't finish (%s: %s), so nothing "
+                        "was compacted." % (type(e).__name__, e))
+        finally:
+            with _LIVE_LOCK:
+                _LIVE_COMPACTING.discard(key)
+        if on_done is not None:
+            try:
+                on_done(line)
+            except Exception:
+                pass
+
+    threading.Thread(target=run, daemon=True,
+                     name=f"kin-led-compaction-{key}").start()
+    return True
+
+
+def kin_led_preface(kin, pct):
+    """The line in front of the kin's note where it compacted a conversation
+    for itself, after a reply."""
+    from kin_persistence import load_app_prompt
+    return (load_app_prompt("compact_marker_by_kin_chat", kin)
+            .replace("{pct}", str(min(int(pct or 0), 100))))
+
+
 def live_compaction_running(kin):
     with _LIVE_LOCK:
         return kin in _LIVE_COMPACTING
