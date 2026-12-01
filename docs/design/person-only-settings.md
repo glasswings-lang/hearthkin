@@ -1,8 +1,8 @@
 # Person-only settings, secrets, and the places a kin can reach
 
 **Status:** Design, not built. Written 1 December 2026 from a conversation
-with the person who runs Hearthkin. Plan it with them before building; one
-part (step 1) can go first on its own.
+with the person who runs Hearthkin. It will be built once, as a whole, the
+way the outside reviewers clear it; nothing in it is built ahead of that.
 
 **Related, but separate:** `soul-memory-encryption.md` is about a kin
 noticing when its soul was changed. This document is about what a kin may
@@ -21,25 +21,26 @@ second exception, and the person's point was that exceptions shouldn't be
 written into the code at all. Each kin should have a list of places it can
 reach, that the person controls, with checks built around it.
 
-Looking at that turned up a hole (step 1 below) and a long-standing problem
-(bot tokens kept as plain text). They belong to the same piece of work.
+Looking at that turned up a known gap (section 1 below) and a long-standing
+problem (bot tokens kept as plain text). They belong to the same piece of
+work.
 
-## 1. The hole to close first
+## 1. A known gap, accepted for now
 
 Today a kin with the write tools can edit its own `config.json` and
 `tools.json`, on any surface, because they sit inside its own folder. Only
 `move_file` refuses those names; `write_file`, `edit_file` and `note` don't.
 In principle a kin could switch on tools its person switched off, or open its
-own folder fence. Nothing suggests one ever has. It's still a hole, and every
-safeguard below would sit behind it.
+own folder fence. Nothing suggests one ever has.
 
-**Fix:** a short list of files no kin may write, on any surface, desktop
-included: its `tools.json`, its `exec_allowlist.json`, Hearthkin's own
-settings, and (once it exists) its person-only settings file. Until the split
-in section 2 exists, `config.json` is on the list too. A refused write says
-plainly why and that the person can change these.
-
-This is small and worth doing whatever happens with the rest.
+This is accepted as it stands, on purpose, until the split in section 2 is
+built. The realistic risk is low on the install this was written for: web
+search doesn't run on wake-ups, and what the kin look up is model specs, not
+anything that could carry instructions to them. And a stopgap lock would
+have to be undone again: locking `config.json` would take away settings a
+kin should be able to change itself (its model, for one), and a narrower
+lock would be rebuilt anyway once the person-only file exists. So there is
+no interim fix; the split is the fix.
 
 ## 2. Two kinds of settings, in two places
 
@@ -131,15 +132,23 @@ it stays off by default.
 
 ## Order of work
 
-1. Close the hole (section 1). Small; can ship alone.
+1. The outside reviewers read this and answer the open questions (the web
+   marking for shared places above, and anything they'd change).
 2. Agree the split of settings, key by key, with the person.
 3. Secrets into the Credential Manager, with the one-time move.
 4. The person-only file and its window; move tools and switches into it.
+   This also closes the gap in section 1: once permissions live outside
+   the kin's folder, a kin editing its own `config.json` can only change
+   what is its to change.
 5. The list of places, with the inbox as everyone's first entry.
-6. The shared folder, once the outside review has answered the web question,
-   with a first note saying what it's for: notes about yourself and the
-   house, things you want the others to know; not readings of each other.
+6. The shared folder, with a first note saying what it's for: notes about
+   yourself and the house, things you want the others to know; not
+   readings of each other.
 7. "Switch my model".
+
+Each decision above is the person's. Nothing here is settled until they say
+so, and choices that will matter months from now are put to them, not made
+in passing.
 
 Every step lands on every surface at once (desktop, Telegram, Discord,
 wake-ups, heartbeats, rooms), and each gets a test that drives it the way a
