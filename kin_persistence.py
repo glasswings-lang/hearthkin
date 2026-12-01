@@ -4567,7 +4567,7 @@ DEFAULT_KIN_COMPACTION_MEMORY_PASS = (
     "you want, say \"done\".]"
 )
 DEFAULT_COMPACT_MARKER_BY_KIN = (
-    "[hearthkin: this conversation was compacted here, on a wake-up, when it "
+    "[hearthkin: this conversation was compacted here, {when}, when it "
     "was {pct} percent full: your kin-led compaction is switched on. "
     "Everything before it is kept, but you're no longer sent it. Before it "
     "was compacted, you kept what mattered and wrote yourself this note:]"
@@ -5670,11 +5670,15 @@ APP_PROMPT_REGISTRY = {
     },
     "compact_marker_by_kin": {
         "default": DEFAULT_COMPACT_MARKER_BY_KIN,
-        "version": 1,
-        "placeholders": ["{pct}"],
+        # v2 (1 Dec 2026): {when}, "on a wake-up" or "during a
+        # conversation", since kin-led compaction now also runs after a
+        # reply, not only after a wake-up.
+        "version": 2,
+        "placeholders": ["{pct}", "{when}"],
         "title": "Kin-led compaction: the line before the kin's note",
         "desc": "Put in front of the kin's note where it compacted its own "
-                "conversation on a wake-up.",
+                "conversation. {when} is \"on a wake-up\" or \"during a "
+                "conversation\".",
     },
     "compact_marker": {
         "default": DEFAULT_COMPACT_MARKER,

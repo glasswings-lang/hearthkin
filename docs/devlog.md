@@ -6,6 +6,20 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 1 December 2026 (Claude, with the maintainer)
+
+- **Kin-led compaction after a reply.** Its person let a conversation run
+  to 160 percent "to see", and had to compact by hand: the kin was only
+  checked after wake-ups. Now after a reply too, on every surface whose
+  history is the main conversation. Asked why the surface tests didn't
+  catch it: kin-led compaction never had a row in the surface map, so
+  nothing could notice it missing. It has one now, and rooms show as an
+  open gap until they're done.
+- **Design note: person-only settings** (docs/design/person-only-settings.md),
+  from its idea of a per-kin list of reachable places kept where no kin can
+  edit it. Found on the way: kins can edit their own config.json and
+  tools.json today. Not fixed yet; first in the note's order of work.
+
 ## 30 November 2026 (Claude, with the maintainer)
 
 - **Staging numbers after archiving.** Tensor's note said a reinstall

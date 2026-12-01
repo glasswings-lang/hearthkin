@@ -138,6 +138,74 @@ try:
 finally:
     hc._after_wake_compaction = real_after
     hc._run_isolated = real_run
+# 1 Dec 2026: after a reply too, not only after a wake-up. Its person let a
+# conversation run to 160 percent to see whether the kin would act.
+import threading as _th  # noqa: E402
+
+calls.clear()
+note_text[0] = "Where I am, after a long talk."
+hc._tools_known_dead = lambda model: False
+kp.save_agent_conversation(KIN, talk)
+done = []
+got = _th.Event()
+
+
+def _done(line):
+    done.append(line)
+    got.set()
+
+
+live_cfg = dict(cfg, kin_led_compaction=False)
+check("after a reply, switched off: nothing starts",
+      hc.start_live_kin_led_compaction(KIN, live_cfg, _done) is False)
+live_cfg = dict(cfg, kin_led_compaction=True, compact_hint_pct=100000)
+check("...below the mark: nothing starts",
+      hc.start_live_kin_led_compaction(KIN, live_cfg, _done) is False)
+
+hold = _th.Event()
+real_tool_loop = hc._cron_tool_loop
+hc._cron_tool_loop = lambda *a, **k: (hold.wait(5), calls.append(("tools", 1)),
+                                      ChatResult(content="done"))[-1]
+live_cfg = dict(cfg, kin_led_compaction=True, compact_hint_pct=50)
+started = hc.start_live_kin_led_compaction(KIN, live_cfg, _done)
+check("past the mark after a reply, it starts in the background", started)
+check("...one at a time: a second start while it runs doesn't",
+      hc.start_live_kin_led_compaction(KIN, live_cfg, _done) is False)
+asked.clear()
+real_after2 = hc._after_wake_compaction
+hc._after_wake_compaction = real_after
+hc._after_wake_compaction(KIN, live_cfg, "05:00")
+hc._after_wake_compaction = real_after2
+check("...and a wake-up's compaction doesn't start alongside it",
+      sum(1 for c in calls if c[0] == "tools") == 0)
+hold.set()
+got.wait(10)
+hc._cron_tool_loop = real_tool_loop
+rows = kp.load_agent_conversation(KIN)
+check("it runs the memory pass, then the note, then compacts",
+      rows and rows[-1].get("compact") and note_text[0] in rows[-1]["content"])
+check("...the marker says it happened during a conversation",
+      "during a conversation" in rows[-1]["content"]
+      and "on a wake-up" not in rows[-1]["content"])
+check("...and the person is told, in one line", done
+      and "was compacted" in done[0] and "Nothing was deleted" in done[0])
+check("...after which another can start again later",
+      not hc.live_compaction_running(KIN))
+
+
+def _src(*parts):
+    return (ROOT.joinpath(*parts)).read_text(encoding="utf-8")
+
+
+check("the main window starts it after a reply",
+      "start_live_kin_led_compaction(" in _src("frame", "file_menu_mixin.py"))
+check("Telegram does, in a chat that shares the desktop's conversation",
+      "self._user_shares_desktop(user_id)\n                        and "
+      "hearthkin_cron.start_live_kin_led_compaction(" in _src("telegram_bot.py"))
+check("Discord does, in a shared direct message",
+      "bool(share) and" in _src("discord_bot.py")
+      and "start_live_kin_led_compaction(" in _src("discord_bot.py"))
+
 stream_src = (ROOT / "frame" / "chat_stream_mixin.py").read_text(encoding="utf-8")
 check("...started when the open chat finishes a wake-up's reply",
       "self._start_kin_led_compaction(" in stream_src)

@@ -5754,12 +5754,32 @@ class TelegramBot:
                     self._send_chunked(chat_id, content + footer)
                 # Suggest compacting once a day when it's full (18 Nov 2026).
                 try:
-                    from chat_helpers import compact_hint
-                    _hint = compact_hint(
-                        self.agent_name, full_cfg, f"telegram:{user_id}",
-                        "Send /compact to compact it.")
-                    if _hint:
-                        self._send_chunked(chat_id, _hint)
+                    # Kin-led compaction switched on, and this chat is the
+                    # kin's main conversation: the kin keeps what matters and
+                    # compacts for itself, instead of the person being told
+                    # to (1 Dec 2026). A chat kept separate from the desktop
+                    # has its own history and keeps the /compact hint.
+                    import hearthkin_cron
+                    _started = (
+                        self._user_shares_desktop(user_id)
+                        and hearthkin_cron.start_live_kin_led_compaction(
+                            self.agent_name, full_cfg,
+                            on_done=lambda line, _c=chat_id:
+                                self._send_chunked(_c, "🗜️ " + line)))
+                    if _started:
+                        self._send_chunked(
+                            chat_id,
+                            f"🗜️ {self.agent_name}'s conversation is past "
+                            f"its mark, so {self.agent_name} is keeping what "
+                            f"matters and compacting, in the background. "
+                            f"You'll be told when it's done.")
+                    else:
+                        from chat_helpers import compact_hint
+                        _hint = compact_hint(
+                            self.agent_name, full_cfg, f"telegram:{user_id}",
+                            "Send /compact to compact it.")
+                        if _hint:
+                            self._send_chunked(chat_id, _hint)
                 except Exception:
                     pass
                 # "Show reasoning in chat" reached the model call and stopped

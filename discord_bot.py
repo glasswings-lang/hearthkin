@@ -2049,12 +2049,30 @@ class DiscordBot:
         # messages only: /compact doesn't work in a server channel.
         try:
             if getattr(message, "guild", None) is None:
-                from chat_helpers import compact_hint
-                _hint = compact_hint(self.agent_name, cfg,
-                                     f"discord:{channel_id}",
-                                     "Send /compact to compact it.")
-                if _hint:
-                    self._post_sync(channel, _hint)
+                # Kin-led compaction switched on, and this direct message is
+                # the kin's main conversation (shared with the desktop): the
+                # kin compacts for itself instead (1 Dec 2026). A separate
+                # history keeps the /compact hint.
+                import hearthkin_cron
+                _started = bool(share) and \
+                    hearthkin_cron.start_live_kin_led_compaction(
+                        self.agent_name, cfg,
+                        on_done=lambda line, _ch=channel:
+                            self._post_sync(_ch, "🗜️ " + line))
+                if _started:
+                    self._post_sync(
+                        channel,
+                        f"🗜️ {self.agent_name}'s conversation is past its "
+                        f"mark, so {self.agent_name} is keeping what matters "
+                        f"and compacting, in the background. You'll be told "
+                        f"when it's done.")
+                else:
+                    from chat_helpers import compact_hint
+                    _hint = compact_hint(self.agent_name, cfg,
+                                         f"discord:{channel_id}",
+                                         "Send /compact to compact it.")
+                    if _hint:
+                        self._post_sync(channel, _hint)
         except Exception:
             pass
 

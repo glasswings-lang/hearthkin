@@ -316,6 +316,29 @@ CAPABILITIES = [
     ),
 
     Capability(
+        key="kin_compacts_itself",
+        what="Lets a kin with kin-led compaction switched on compact for "
+             "itself once its conversation passes its mark",
+        why="Built on 24 Nov 2026 for wake-ups only, with no row here, so "
+            "nothing noticed it was missing everywhere else. On 30 Nov its "
+            "person let a conversation run to 160 percent to see whether the "
+            "kin would act, and had to compact by hand: a long talk between "
+            "wake-ups was never checked",
+        markers="start_live_kin_led_compaction",
+        surfaces={
+            "desktop": Present(),
+            "telegram": Present(
+                note="In direct messages that share the desktop's "
+                     "conversation. A chat kept separate has its own history "
+                     "and still gets the /compact suggestion: an open gap."),
+            "discord": Present(
+                note="As on Telegram: shared direct messages only; a "
+                     "separate history still gets the /compact suggestion."),
+            "cron": Present(markers="_after_wake_compaction"),
+        },
+    ),
+
+    Capability(
         key="sharing_switches",
         what="Builds its history through the one rule for which places see "
              "which: a group or channel switched on for the private side "
@@ -1075,6 +1098,11 @@ ROOMS = {
     "own_person_marked": Present(markers="person_row_text"),
     # Each kin compacts for itself in a room, its own note (21 Nov 2026).
     "compaction_respected": Present(markers="view_after_compaction"),
+    "kin_compacts_itself": Absent(
+        "A kin in a room compacts only when the person compacts the room; "
+        "its own history there (per kin, per room) is never checked against "
+        "its mark, so a long room runs past full and starts dropping its "
+        "oldest messages with nothing in the kin's words covering them."),
     "per_turn_recall": Present(),
     "memory_index_repair": Present(),
     "speaker_attribution": Present(

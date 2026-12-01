@@ -1121,7 +1121,7 @@ def conversation_fill_pct(kin, cfg):
         return 0
 
 
-def maybe_kin_led_compaction(kin, cfg):
+def maybe_kin_led_compaction(kin, cfg, occasion="wake-up"):
     """The kin compacts its own conversation, at a quiet moment (24 Nov
     2026, from an outside review; the person had been compacting by hand, or
     missing the mark and letting the window roll, which trims the oldest
@@ -1186,10 +1186,13 @@ def maybe_kin_led_compaction(kin, cfg):
                 "note came back, so nothing was compacted." % pct)
     # 3. The compaction itself: one row appended; nothing deleted.
     keep = compact_keep_count(cfg)
-    preface = load_app_prompt("compact_marker_by_kin", kin).replace(
-        "{pct}", str(min(pct, 100)))
+    preface = (load_app_prompt("compact_marker_by_kin", kin)
+               .replace("{pct}", str(min(pct, 100)))
+               .replace("{when}", "on a wake-up" if occasion == "wake-up"
+                        else "during a conversation"))
     row = dict(compact_marker(note, keep, ts=now_iso(), preface=preface,
-                              kin=kin), source="wake-up")
+                              kin=kin),
+               source="wake-up" if occasion == "wake-up" else "kin-led")
     append_agent_conversation_turn(kin, row, raise_on_failure=True)
     save_now_note(kin, note)
     # Says the memory pass happened only when it did (accuracy audit, 24 Nov
@@ -1202,10 +1205,70 @@ def maybe_kin_led_compaction(kin, cfg):
                else ""))
 
 
+# Kin-led compaction after a reply, not only after a wake-up (1 Dec 2026).
+# Its person let a conversation run to 160 percent to see whether the kin
+# would act, and had to compact by hand: the kin was only checked after a
+# wake-up, and a long talk between wake-ups went unchecked. Now every surface
+# whose history is the kin's main conversation calls this after a reply. One
+# at a time per kin; runs in the background so the reply already sent isn't
+# held up; tells the person through `on_done(line)`.
+_LIVE_COMPACTING = set()
+_LIVE_LOCK = threading.Lock()
+
+
+def start_live_kin_led_compaction(kin, cfg, on_done=None):
+    """Start kin-led compaction in the background when the kin's switch is
+    on and its main conversation is past its mark. True when started."""
+    try:
+        if not (kin and cfg and cfg.get("kin_led_compaction")):
+            return False
+        mark = int(cfg.get("compact_hint_pct", 70) or 0)
+        if mark <= 0 or conversation_fill_pct(kin, cfg) < mark:
+            return False
+    except Exception:
+        return False
+    with _LIVE_LOCK:
+        if kin in _LIVE_COMPACTING:
+            return False
+        _LIVE_COMPACTING.add(kin)
+
+    def run():
+        try:
+            try:
+                line = maybe_kin_led_compaction(kin, cfg, occasion="live")
+            except Exception as e:
+                cron_helpers.log_cron_error(kin, "kin_led_compaction", str(e))
+                line = ("Kin-led compaction didn't finish (%s: %s), so nothing "
+                        "was compacted." % (type(e).__name__, e))
+        finally:
+            with _LIVE_LOCK:
+                _LIVE_COMPACTING.discard(kin)
+        if line and on_done is not None:
+            try:
+                on_done(line)
+            except Exception:
+                pass
+
+    threading.Thread(target=run, daemon=True,
+                     name=f"kin-led-compaction-{kin}").start()
+    return True
+
+
+def live_compaction_running(kin):
+    with _LIVE_LOCK:
+        return kin in _LIVE_COMPACTING
+
+
 def _after_wake_compaction(kin, cfg, time_label):
     """Run kin-led compaction after a successful wake-up, and tell the person
     in one line (journal, and Telegram where wake-ups post). Never raises: a
-    compaction that fails must not turn a good wake-up into a failed one."""
+    compaction that fails must not turn a good wake-up into a failed one.
+    One at a time per kin: a compaction already running after a reply
+    (start_live_kin_led_compaction) means this one doesn't start."""
+    with _LIVE_LOCK:
+        if kin in _LIVE_COMPACTING:
+            return
+        _LIVE_COMPACTING.add(kin)
     try:
         line = maybe_kin_led_compaction(kin, cfg)
     except WakeStopped:
@@ -1214,6 +1277,9 @@ def _after_wake_compaction(kin, cfg, time_label):
         cron_helpers.log_cron_error(kin, "kin_led_compaction", str(e))
         line = ("Kin-led compaction didn't finish (%s: %s), so nothing was "
                 "compacted." % (type(e).__name__, e))
+    finally:
+        with _LIVE_LOCK:
+            _LIVE_COMPACTING.discard(kin)
     if not line:
         return
     try:

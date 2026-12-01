@@ -2,6 +2,13 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## Unreleased
+
+### Changed
+
+- **Kin-led compaction runs after a reply, not only after a wake-up.** With the switch on, once a kin's main conversation passes its mark, the kin keeps what matters with its tools, writes its note and compacts, in the background, and the person is told where they're talking (main window, or a Telegram or Discord chat that shares it). One at a time per kin, wake-ups included. The kin's marker says "during a conversation" or "on a wake-up" (compact_marker_by_kin v2: a saved copy is offered the update). Rooms and separate Telegram/Discord histories still suggest /compact; the surface map now lists rooms as an open gap, and a new row makes every surface answer for it.
+- **Design note:** docs/design/person-only-settings.md (person-only settings, secrets in the Credential Manager, the places a kin can reach). Not built.
+
 ## v0.13.8 — 2026-11-30
 
 ### Fixed

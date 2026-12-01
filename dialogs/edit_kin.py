@@ -696,9 +696,9 @@ class EditKinDialog(wx.Dialog):
         # kin keeps what matters with its tools, writes its note, and
         # compacts. Off unless chosen; the person is told in one line.
         self.kin_led_compact_check = wx.CheckBox(
-            host, label="Let this &kin compact for itself at a wake-up once "
-                        "it's that full (it keeps what matters first, and "
-                        "you're told)")
+            host, label="Let this &kin compact for itself once it's that "
+                        "full, after a reply or a wake-up (it keeps what "
+                        "matters first, and you're told)")
         self.kin_led_compact_check.SetValue(
             bool(self.cfg.get("kin_led_compaction", False)))
         self.kin_led_compact_check.Bind(

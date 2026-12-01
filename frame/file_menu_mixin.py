@@ -193,6 +193,20 @@ class FileMenuMixin:
                 at = 0
             if at <= 0:
                 return
+            # Kin-led compaction switched on: the kin keeps what matters and
+            # compacts for itself, in the background, instead of the person
+            # being told to (1 Dec 2026). See
+            # hearthkin_cron.start_live_kin_led_compaction.
+            import hearthkin_cron
+            if hearthkin_cron.start_live_kin_led_compaction(
+                    kin, cfg,
+                    on_done=lambda line: wx.CallAfter(self._compact_say,
+                                                      line)):
+                self._compact_say(
+                    f"{kin}'s conversation is past {at} percent full, so "
+                    f"{kin} is keeping what matters and compacting, in the "
+                    f"background. You'll be told when it's done.")
+                return
             from chat_helpers import compact_hint
             text = compact_hint(
                 kin, cfg, "desktop",
