@@ -79,7 +79,9 @@ check("...then one compaction row is appended, with the note",
       len(rows) == 61 and rows[-1].get("compact") and note_text[0] in rows[-1]["content"])
 check("...saying the kin did it", "your kin-led compaction is switched on" in rows[-1]["content"])
 check("...and nothing is deleted", rows[:60] == talk or [r["content"] for r in rows[:60]] == [t["content"] for t in talk])
-check("the note becomes now.md", note_text[0] in (d / "now.md").read_text(encoding="utf-8"))
+check("the note is kept as compaction-note.md, never now.md",
+      note_text[0] in (d / "compaction-note.md").read_text(encoding="utf-8")
+      and not (d / "now.md").exists())
 check("the person gets one line about it",
       "was compacted" in line and "Nothing was deleted" in line)
 check("...which names the memory pass, since it ran (accuracy audit)",

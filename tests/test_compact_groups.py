@@ -47,7 +47,7 @@ def check(label, cond):
 
 KIN = "Sorrel"
 kin_dir(KIN).mkdir(parents=True, exist_ok=True)
-now_md = kin_dir(KIN) / "now.md"
+now_md = kin_dir(KIN) / "compaction-note.md"  # where the main note goes since 1 Dec 2026
 GROUP = -100123
 
 
@@ -99,7 +99,7 @@ check("...and the group is read from the note on",
       len(seen) < len(stored)
       and any("Group note." in str(m.get("content", "")) for m in seen)
       and not any(m.get("content") == "msg 0" for m in seen))
-check("...and the group's note did not become now.md", not now_md.exists())
+check("...and the group's note did not become the main compaction note", not now_md.exists())
 
 # The kin's person, and a refused save.
 b = bot(me=True)
@@ -137,7 +137,7 @@ for shares, label in ((False, "a direct message not shared with the desktop"),
     b.COMPACT_KEEP = 6
     b._cmd_compact(5, 5, "confirm")
     wrote = now_md.exists() and "DM note." in now_md.read_text(encoding="utf-8")
-    check(f"{label} {'writes' if shares else 'does not write'} now.md",
+    check(f"{label} {'saves' if shares else 'does not save'} the main compaction note",
           wrote == shares)
 
 # A note survives a restart or reinstall between /compact and /compact confirm
@@ -180,7 +180,7 @@ check("Discord: a channel's /compact is let through for the person or write acce
 check("...a channel kept with the desktop is refused",
       "/compact can't compact that from a channel yet" in dsrc)
 check("...and only a shared direct message writes now.md",
-      "            if share:\n                from kin_persistence import save_now_note" in dsrc)
+      "            if share:\n                from kin_persistence import save_compaction_note" in dsrc)
 
 print()
 if _fails:

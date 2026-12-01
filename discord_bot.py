@@ -1223,12 +1223,13 @@ class DiscordBot:
                         "conversation, so nothing changed. Your note is still "
                         "waiting; send /compact confirm to try again.")
                 return
-            # now.md is where the kin is in its main conversation: only a
-            # compaction of that (a direct message shared with the desktop)
-            # writes it. Anyone else's note used to overwrite it (27 Nov 2026).
+            # The kin's compaction-note.md is the note for its main
+            # conversation: only a compaction of that (a direct message
+            # shared with the desktop) writes it. Anyone else's note used to
+            # overwrite it (27 Nov 2026).
             if share:
-                from kin_persistence import save_now_note
-                save_now_note(who, note)
+                from kin_persistence import save_compaction_note
+                save_compaction_note(who, note)
             # Shared with the desktop: the desktop reads from this note too,
             # so say so, as /undo and /clear do (accuracy audit, 24 Nov 2026).
             await self._send_chunked(

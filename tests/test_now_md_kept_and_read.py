@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: CC0-1.0
-"""now.md, the kin's own handoff, is kept and read (24 Nov 2026, from an
-outside review).
+"""The compaction note is kept and read (24 Nov 2026, from an outside review),
+in its own file since 1 Dec 2026; now.md is the kin's inner state and
+Hearthkin never writes it.
 
 Pinned:
 
-  * every compaction keeps the now.md before it, dated, in the kin's now/
-    folder (it used to keep only one, as now.md.previous);
+  * every compaction keeps the note before it, dated, in the kin's
+    compaction-notes/ folder, and never touches now.md;
   * the compaction request asks how the kin feels and what went unsaid,
     and its version moved so a saved copy is offered the update;
-  * a wake-up that keeps its own history starts from the kin's now.md,
+  * a wake-up that keeps its own history starts from the kin's last
+    compaction note,
     since it never sees the main conversation's compaction note;
   * a wake-up that shares the main conversation doesn't get it twice.
 
@@ -43,15 +45,19 @@ d = kin_dir(KIN)
 d.mkdir(parents=True, exist_ok=True)
 (d / "soul.md").write_text("I am Sorrel.", encoding="utf-8")
 
-kp.save_now_note(KIN, "First note.")
+(d / "now.md").write_text("Steady, a little tired.", encoding="utf-8")
+kp.save_compaction_note(KIN, "First note.")
 time.sleep(1.1)
-kp.save_now_note(KIN, "Second note.")
+kp.save_compaction_note(KIN, "Second note.")
 time.sleep(1.1)
-kp.save_now_note(KIN, "Third note.")
-kept = sorted((d / "now").glob("now-*.md"))
-check("every earlier now.md is kept, dated",
+kp.save_compaction_note(KIN, "Third note.")
+kept = sorted((d / "compaction-notes").glob("compaction-note-*.md"))
+check("every earlier compaction note is kept, dated",
       [p.read_text(encoding="utf-8").strip() for p in kept] == ["First note.", "Second note."])
-check("...and now.md holds the newest", (d / "now.md").read_text(encoding="utf-8").strip() == "Third note.")
+check("...and compaction-note.md holds the newest",
+      (d / "compaction-note.md").read_text(encoding="utf-8").strip() == "Third note.")
+check("...and now.md, the kin's own, is never touched",
+      (d / "now.md").read_text(encoding="utf-8").strip() == "Steady, a little tired.")
 
 req = kp.DEFAULT_COMPACT_REQUEST
 check("the compaction request asks how the kin feels",
@@ -62,7 +68,7 @@ own = d / "own_history.jsonl"
 own.write_text("", encoding="utf-8")
 msgs = hc._build_messages(KIN, "wake up", enabled_tools=[], history_path=str(own))
 text = " ".join(str(m.get("content")) for m in msgs)
-check("a wake-up with its own history starts from now.md",
+check("a wake-up with its own history starts from the last compaction note",
       "Third note." in text and "keeps its own history" in text)
 msgs = hc._build_messages(KIN, "wake up", enabled_tools=[])
 text = " ".join(str(m.get("content")) for m in msgs)

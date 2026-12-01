@@ -4525,13 +4525,13 @@ class TelegramBot:
                     f"conversation, so nothing changed. Your note is still "
                     f"waiting; send /compact confirm to try again.")
                 return
-            # now.md is where the kin is in its main conversation. Only a
-            # compaction of that conversation (a direct message shared with
-            # the desktop) writes it; anyone else's note belongs to their own
-            # chat and used to overwrite it (27 Nov 2026).
+            # The kin's compaction-note.md is the note for its main
+            # conversation. Only a compaction of that conversation (a direct
+            # message shared with the desktop) writes it; anyone else's note
+            # belongs to their own chat and used to overwrite it (27 Nov 2026).
             if self._user_shares_desktop(user_id):
-                from kin_persistence import save_now_note
-                save_now_note(who, note)
+                from kin_persistence import save_compaction_note
+                save_compaction_note(who, note)
             self._send_chunked(
                 chat_id,
                 f"Compacted. From now on {who} is sent {compact_sent_words(_keep)}. "

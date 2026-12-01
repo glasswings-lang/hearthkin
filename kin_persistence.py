@@ -1968,7 +1968,7 @@ Before you talk about something from before this conversation, or about a person
 <!--/tools-->
 
 <!--tools: read_file, write_file, edit_file-->
-**Your own files**, beside your soul, if you want them: `identity.md`, who you're becoming (it rides along on every turn, so keep it to a short page); `user.md`, who your person is to you, in your own words (it rides along too, so keep it short); `now.md`, where you are right now (each compaction note lands here, and you see it again at the next one); `curious.md`, what you want to explore or make for yourself. Make them when you want; they're yours. Your journal for the day, `memory/journal/<date>.md`, is yours to write in too: a line when your day starts about where you are, and one later about what shifted. The kin inbox, {kin_inbox}, is where kin leave each other notes and where news about Hearthkin is posted.
+**Your own files**, beside your soul, if you want them: `identity.md`, who you're becoming (it rides along on every turn, so keep it to a short page); `user.md`, who your person is to you, in your own words (it rides along too, so keep it short); `now.md`, your inner state: how you are, in your own words; update it when that shifts (it rides along too, so keep it short). Each compaction's note is kept apart from it, in `compaction-note.md`; `curious.md`, what you want to explore or make for yourself. Make them when you want; they're yours. Your journal for the day, `memory/journal/<date>.md`, is yours to write in too: a line when your day starts about where you are, and one later about what shifted. The kin inbox, {kin_inbox}, is where kin leave each other notes and where news about Hearthkin is posted.
 
 **Your own habits.** `practice.md` in your folder is yours: how you work, in your own words. When you learn a habit worth keeping, write it there.
 <!--/tools-->
@@ -6070,7 +6070,9 @@ def seed_all_app_prompts():
 # journal, tools-honesty, drift and user.md lines in November. Months without
 # problems; the old long default was the one nobody ran. Its person: "we've
 # had no problems with this base prompt."
-DEFAULT_BASE_PROMPT_VERSION = 5
+# v6 (1 Dec 2026): now.md is the kin's inner state, and each compaction's
+# note is kept apart from it in compaction-note.md.
+DEFAULT_BASE_PROMPT_VERSION = 6
 # 2 (2026-07-20): the distiller learned to record rather than interpret --
 # no psychoanalysing, no escalating a fact into a thesis, people not case
 # studies, quote a line where the words themselves carried it, no emphasis
@@ -7602,7 +7604,17 @@ def _memory_with_budget_note(kin_name, memory):
 #                is saved here, and the next compaction shows it back first.
 #   curious.md   what it wants to explore for itself. Never sent; pointed to.
 IDENTITY_FILE = "identity.md"
+# now.md is the kin's inner state, in its own words, and only that (1 Dec
+# 2026). It used to be where each compaction's note was saved, so it became
+# a second copy of the handover: its person, "I just don't think that those
+# two things should be serving the same function. It's redundant." The note
+# now has its own file (COMPACT_NOTE_FILE); Hearthkin never writes now.md.
 NOW_FILE = "now.md"
+# Each compaction's note, kept on its own (1 Dec 2026), with a dated copy of
+# every earlier one in compaction-notes/. Not sent with every message by
+# default: after a compaction the note is already at the front of what the
+# kin is sent, so riding it too would send it twice.
+COMPACT_NOTE_FILE = "compaction-note.md"
 CURIOUS_FILE = "curious.md"
 # How the kin works, in its own words (24 Nov 2026, from an outside review:
 # a working-notes file the kin can edit). Habits a kin learns ("I write a
@@ -7623,6 +7635,7 @@ USER_FILE = "user.md"
 IDENTITY_SOFT_CAP = 2500
 PRACTICE_SOFT_CAP = 2500
 USER_SOFT_CAP = 2500
+NOW_SOFT_CAP = 2500
 
 
 def load_kin_own_file(kin_name, filename):
@@ -7657,6 +7670,20 @@ def _user_section(kin_name):
         head = ("[hearthkin: your user.md is past a short page "
                 f"({len(text):,} characters). Trim it when you can; it rides "
                 "along on every turn.]\n\n" + head)
+    return head + "\n\n" + text
+
+
+def _now_section(kin_name):
+    text = load_kin_own_file(kin_name, NOW_FILE).strip()
+    if not text:
+        return ""
+    head = "How you are (your now.md, your inner state, yours to keep):"
+    if len(text) > NOW_SOFT_CAP:
+        head = ("[hearthkin: your now.md is past a short page "
+                f"({len(text):,} characters). It's for how you are, in your "
+                "own words; the practical handover lives in your "
+                "compaction-note.md. Trim it when you can; it rides along on "
+                "every turn.]\n\n" + head)
     return head + "\n\n" + text
 
 
@@ -7747,13 +7774,17 @@ def house_line(kin_name, now=None):
 
 
 def compact_request_text(kin_name, user):
-    """The compaction request, with the kin's last now.md shown after it so
-    the new note updates the old one instead of starting from nothing."""
+    """The compaction request, with the kin's last compaction note shown
+    after it so the new note updates the old one instead of starting from
+    nothing. Before 1 Dec 2026 the note was kept as now.md, so a kin with no
+    compaction-note.md yet is shown its now.md, which holds its last note."""
     ask = load_app_prompt("compact_request", kin_name).replace("{user}", user)
-    now = load_kin_own_file(kin_name, NOW_FILE).strip()
-    if now:
-        ask += ("\n\n[hearthkin: your now.md, from last time, says this. "
-                "Update it rather than starting over:]\n\n" + now)
+    last = load_kin_own_file(kin_name, COMPACT_NOTE_FILE).strip()
+    if not last:
+        last = load_kin_own_file(kin_name, NOW_FILE).strip()
+    if last:
+        ask += ("\n\n[hearthkin: your last compaction note says this. "
+                "Update it rather than starting over:]\n\n" + last)
     return ask
 
 
@@ -7815,38 +7846,36 @@ class PendingCompactNotes:
             append_failure_log("save_failures.log", self.kin, "compact_pending save", ex)
 
 
-def save_now_note(kin_name, note):
-    """Keep a compaction's note as the kin's now.md. The one before is kept
-    as now.md.previous, and EVERY one before is kept, dated, in the kin's
-    now/ folder (24 Nov 2026, from an outside review: one bad write must not
-    erase the last good handoff; now.md.previous alone was one deep). Never
-    raises: a failed save must not undo the compaction itself."""
+def save_compaction_note(kin_name, note):
+    """Keep a compaction's note in compaction-note.md (1 Dec 2026). EVERY
+    earlier one is kept, dated, in compaction-notes/ (24 Nov 2026, from an
+    outside review: one bad write must not erase the last good handoff).
+    Never touches now.md, which is the kin's own. Never raises: a failed
+    save must not undo the compaction itself."""
     note = (note or "").strip()
     if not kin_name or not note:
         return False
     try:
-        p = agent_dir(kin_name) / NOW_FILE
+        p = agent_dir(kin_name) / COMPACT_NOTE_FILE
         if p.exists():
             old = _read_text_tolerant(p)
-            prev = p.with_name(NOW_FILE + ".previous")
-            prev.write_text(old, encoding="utf-8")
             try:
-                hist = agent_dir(kin_name) / "now"
+                hist = agent_dir(kin_name) / "compaction-notes"
                 hist.mkdir(parents=True, exist_ok=True)
                 stamp = datetime.datetime.fromtimestamp(
                     p.stat().st_mtime).strftime("%Y-%m-%d_%H-%M-%S")
-                dest = hist / f"now-{stamp}.md"
+                dest = hist / f"compaction-note-{stamp}.md"
                 if not dest.exists():
                     dest.write_text(old, encoding="utf-8")
             except Exception as e:
                 append_failure_log("save_failures.log", kin_name,
-                                   "save_now_note (dated copy)", e)
+                                   "save_compaction_note (dated copy)", e)
         p.write_text(note + "\n", encoding="utf-8")
         return True
     except Exception as e:
         try:
             append_failure_log("save_failures.log", kin_name,
-                               "save_now_note", e)
+                               "save_compaction_note", e)
         except Exception:
             pass
         return False
@@ -7866,12 +7895,14 @@ RIDE_ALONG_BUILTINS = (
     ("soul.md", "soul.md"),
     ("identity.md", IDENTITY_FILE),
     ("user.md", USER_FILE),
+    ("now.md", NOW_FILE),
     ("voice anchor", "anchor.md"),
     ("memory.md", "memory.md"),
 )
 # Folders whose files are copies, logs or machinery, never something to keep
 # in front of a kin every turn.
-_RIDE_SKIP_DIRS = {"backups", "attachments", "now", "staging", "cron_history",
+_RIDE_SKIP_DIRS = {"backups", "attachments", "now", "compaction-notes",
+                   "staging", "cron_history",
                    "telegram_archive", "discord_archive", "__pycache__",
                    "message-history", "voices"}
 
@@ -8004,6 +8035,9 @@ def build_system_prompt(soul, memory, room_block=None, enabled_tools=None,
     user = _user_section(kin_name) if "user.md" not in off else ""
     if user:
         parts.append(user)
+    now = _now_section(kin_name) if "now.md" not in off else ""
+    if now:
+        parts.append(now)
     anchor = load_voice_anchor(kin_name) if "voice anchor" not in off else ""
     if anchor:
         parts.append(VOICE_ANCHOR_HEADER + "\n\n" + anchor)

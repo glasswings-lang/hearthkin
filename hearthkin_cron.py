@@ -582,21 +582,22 @@ def _build_messages(kin, user_turn_text, enabled_tools=None, history_tokens=0,
         # tag it so it is sent (below) and kept by the size budget.
         convo[0] = dict(convo[0], compact=True)
     # A job that keeps its own history never sees the kin's main
-    # conversation, or its compaction note, so it starts from the kin's own
-    # now.md instead (24 Nov 2026, from an outside review: read now.md first
-    # in every new context, not only after a compaction). Sent like a
-    # compaction note, at the front.
+    # conversation, or its compaction note, so it starts from the kin's last
+    # compaction note instead (24 Nov 2026, from an outside review: start
+    # every new context oriented). Sent like a compaction note, at the front.
+    # How the kin is (now.md) already rides in its system prompt since
+    # 1 Dec 2026, so it isn't added here again.
     if history_path:
         try:
-            from kin_persistence import load_kin_own_file, NOW_FILE
-            _now = (load_kin_own_file(kin, NOW_FILE) or "").strip()
+            from kin_persistence import load_kin_own_file, COMPACT_NOTE_FILE
+            _last = (load_kin_own_file(kin, COMPACT_NOTE_FILE) or "").strip()
         except Exception:
-            _now = ""
-        if _now:
+            _last = ""
+        if _last:
             convo = [{"role": "system", "compact": True, "content":
                       "[hearthkin: this job keeps its own history, so you "
                       "don't see your main conversation here. This is your "
-                      "now.md, where you last said you were:]\n\n" + _now}
+                      "last compaction note from it:]\n\n" + _last}
                      ] + list(convo)
     if history_tokens and history_tokens > 0:
         # Budget by SIZE, not turn count. Counting turns sounds equivalent and
@@ -1145,7 +1146,7 @@ def maybe_kin_led_compaction(kin, cfg, occasion="wake-up"):
     pct = conversation_fill_pct(kin, cfg)
     if pct < mark:
         return ""
-    from kin_persistence import load_app_prompt, save_now_note, now_iso
+    from kin_persistence import load_app_prompt, save_compaction_note, now_iso
     from chat_helpers import (compact_marker, compact_keep_count,
                               compact_options)
     model = (cfg.get("model") or "").strip()
@@ -1194,7 +1195,7 @@ def maybe_kin_led_compaction(kin, cfg, occasion="wake-up"):
                               kin=kin),
                source="wake-up" if occasion == "wake-up" else "kin-led")
     append_agent_conversation_turn(kin, row, raise_on_failure=True)
-    save_now_note(kin, note)
+    save_compaction_note(kin, note)
     # Says the memory pass happened only when it did (accuracy audit, 24 Nov
     # 2026: "kept what mattered" was said even when the pass was skipped for
     # a kin with no tools, or a model on record as not calling them).

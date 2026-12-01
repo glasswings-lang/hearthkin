@@ -3,11 +3,12 @@
 
   identity.md  rides every turn, right after the soul; a note asks the kin to
                trim past a short page, and nothing is cut
-  now.md       NOT sent every turn. Each compaction's note is saved there (the
-               one before kept as now.md.previous), and the next compaction
-               request shows it back so the kin updates rather than restarts.
-               All three surfaces that compact (desktop, Telegram, Discord)
-               go through the same two helpers.
+  now.md       the kin's inner state, sent every turn by default since 1 Dec
+               2026 (it can be unticked). Hearthkin never writes it.
+  compaction-note.md  each compaction's note (dated copies of the earlier
+               ones); the next compaction request shows it back so the kin
+               updates rather than restarts. All three surfaces that compact
+               (desktop, Telegram, Discord) go through the same two helpers.
   curious.md   never sent; the heartbeat and shared instructions point to it
   the inbox    its real path is filled in wherever {kin_inbox} appears
 """
@@ -57,38 +58,46 @@ p = prompt()
 check("a long identity.md gets a trim note", "Trim it when you can" in p)
 check("...and is not cut", ("x " * 2000).strip() in p)
 
-# --- now.md stays out of the every-turn prompt
-(kdir / "now.md").write_text("We were mid-way through chapter four.\n",
-                             encoding="utf-8")
-check("now.md is not sent every turn",
-      "chapter four" not in prompt())
+# --- now.md, the kin's inner state, rides every turn (1 Dec 2026)
+(kdir / "now.md").write_text("Quiet and glad.\n", encoding="utf-8")
+check("now.md is sent every turn, under what it's for",
+      "Quiet and glad." in prompt() and "your inner state" in prompt())
+(kdir / "now.md").unlink()
 
-# --- compaction request shows the last now.md
+# --- compaction request shows the last compaction note
+(kdir / "compaction-note.md").write_text(
+    "We were mid-way through chapter four.\n", encoding="utf-8")
+check("the compaction note is NOT sent every turn",
+      "chapter four" not in prompt())
 ask = K.compact_request_text(KIN, "Sam")
 check("the request names the person", "Sam" in ask)
-check("the request shows the last now.md", "chapter four" in ask)
+check("the request shows the last compaction note", "chapter four" in ask)
 # 25 Nov 2026: a clipped note's shorthand carried into the next stretch.
 check("the request asks for full sentences, not shorthand",
       "full sentences" in ask and "not shorthand" in ask)
+(kdir / "compaction-note.md").unlink()
+check("no earlier note, nothing extra",
+      "last compaction note" not in K.compact_request_text(KIN, "Sam"))
+(kdir / "now.md").write_text("Old-style note kept in now.md.\n",
+                             encoding="utf-8")
+check("a kin from before the split is shown its now.md as its last note",
+      "Old-style note" in K.compact_request_text(KIN, "Sam"))
 (kdir / "now.md").unlink()
-check("no now.md, nothing extra",
-      "now.md" not in K.compact_request_text(KIN, "Sam"))
 
 # --- saving the note
-check("a compaction note becomes now.md",
-      K.save_now_note(KIN, "Fresh note.") and
-      (kdir / "now.md").read_text(encoding="utf-8").strip() == "Fresh note.")
-K.save_now_note(KIN, "Newer note.")
-check("the one before is kept",
-      (kdir / "now.md.previous").read_text(encoding="utf-8").strip()
+check("a compaction note goes to compaction-note.md",
+      K.save_compaction_note(KIN, "Fresh note.") and
+      (kdir / "compaction-note.md").read_text(encoding="utf-8").strip()
       == "Fresh note.")
-check("an empty note saves nothing", not K.save_now_note(KIN, "  "))
+check("...and never to now.md", not (kdir / "now.md").exists())
+check("an empty note saves nothing", not K.save_compaction_note(KIN, "  "))
 
 # --- every compacting surface goes through the helpers
 for f in ("frame/file_menu_mixin.py", "telegram_bot.py", "discord_bot.py"):
     src = open(os.path.join(HERE, f), encoding="utf-8").read()
     check(f"{f} asks with compact_request_text", "compact_request_text(" in src)
-    check(f"{f} saves with save_now_note", "save_now_note(" in src)
+    check(f"{f} saves with save_compaction_note",
+          "save_compaction_note(" in src)
     check(f"{f} no longer builds the request by hand",
           'load_app_prompt(\n            "compact_request"' not in src
           and 'load_app_prompt("compact_request"' not in src)

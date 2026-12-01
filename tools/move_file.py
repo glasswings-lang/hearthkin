@@ -24,6 +24,7 @@ from ._io import path_within_kin, resolve_kin_path
 # Files a kin's continuity depends on, by name, at the top of its folder.
 _KEEP_IN_PLACE = {
     "soul.md", "memory.md", "identity.md", "now.md", "practice.md",
+    "compaction-note.md", "user.md",
     "config.json", "tools.json", "conversation.jsonl",
 }
 # Folders a kin must not move wholesale or move things into or out of.

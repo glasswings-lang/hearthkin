@@ -20,6 +20,13 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   then that could be costing me money and they'd feel bad about it. That's
   on the kin." Separate chats, groups, channels and rooms now compact for
   themselves too, note only. The surface map shows no gaps.
+- **now.md is inner state; the compaction note has its own file.** Its
+  person had told Tensor now.md was for his inner state, and saw it used
+  as a practical catch-all. Hearthkin was the cause: every compaction
+  saved its note INTO now.md. "I just don't think that those two things
+  should be serving the same function. It's redundant." Now the note goes
+  to compaction-note.md, now.md is the kin's alone and rides along by
+  default, and the note file doesn't (it would be sent twice).
 - **Kin manual caught up on compaction.** It still said compaction "never
   happens on its own" and that every note becomes now.md. Its file-reach
   section was checked against the code and was right; one line now says

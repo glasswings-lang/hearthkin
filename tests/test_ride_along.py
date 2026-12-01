@@ -82,9 +82,9 @@ from dialogs.ride_along import build_rows, total_line  # noqa: E402
 rows = build_rows(KIN)
 keys = [r[0] for r in rows]
 check("the built-ins come first, ticked",
-      keys[:6] == ["practice.md", "soul.md", "identity.md", "user.md",
-                   "voice anchor", "memory.md"]
-      and all(r[3] for r in rows[:6]))
+      keys[:7] == ["practice.md", "soul.md", "identity.md", "user.md",
+                   "now.md", "voice anchor", "memory.md"]
+      and all(r[3] for r in rows[:7]))
 check("...then every text file, with its words",
       "memory/shorthand.md" in keys and any("memory/shorthand.md, 5 words" == r[1] for r in rows))
 check("copies aren't offered", not any(k.startswith("backups/") for k in keys))

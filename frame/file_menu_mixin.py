@@ -167,8 +167,8 @@ class FileMenuMixin:
         from frame.chat_stream_mixin import put_back_if_unsaved
         if put_back_if_unsaved(self, before, before_file, "compact"):
             return
-        from kin_persistence import save_now_note
-        save_now_note(kin, note)
+        from kin_persistence import save_compaction_note
+        save_compaction_note(kin, note)
         try:
             self._render_conversation()
         except Exception:
