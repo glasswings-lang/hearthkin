@@ -82,6 +82,23 @@ def main():
     eq("non-dict entry", f("09:00"), [])
     eq("empty times list falls through to nothing", f({"times": []}), [])
 
+    # --- am/pm, the way people write times (1 Dec 2026) ---
+    from cron_helpers import _norm_hhmm as n
+    for said, want in (("9pm", "21:00"), ("9 pm", "21:00"), ("9:30pm", "21:30"),
+                       ("9:30 p.m.", "21:30"), ("12am", "00:00"),
+                       ("12pm", "12:00"), ("12:15 AM", "00:15"),
+                       ("1 a.m.", "01:00"), ("21:00", "21:00"), ("9:05", "09:05")):
+        eq(f"{said!r} reads as {want}", n(said), want)
+    for bad in ("13pm", "0am", "25:00", "nine", "9", ""):
+        eq(f"{bad!r} isn't a time", n(bad), None)
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "dialogs", "cron_entry.py"), encoding="utf-8").read()
+    check("the wake-up window reads its times with the same reader",
+          "_norm_hhmm(p)" in src and "9:00 pm" in src)
+    hb = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "dialogs", "heartbeat_settings.py"), encoding="utf-8").read()
+    check("...and so do the heartbeat's hours", hb.count("_norm_hhmm") >= 2)
+
     # --- composite task names (one entry can own several fire-time tasks) ---
     eq("single-time task name (legacy shape)",
        schtasks_task_name("Tarn", 0), "Hearthkin-Tarn-Cron-0")

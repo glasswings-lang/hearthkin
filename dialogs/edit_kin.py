@@ -4951,7 +4951,17 @@ class EditKinDialog(wx.Dialog):
             _own = entry.get("model")
             _on = (f" (on {_own.strip()})"
                    if isinstance(_own, str) and _own.strip() else "")
-            labels.append(f"{marker} {time_str}{_on} — {prompt}")
+            # A wake-up on some days only says which, so it's heard too.
+            _days = entry.get("days")
+            _dl = ""
+            if isinstance(_days, list):
+                _names = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays",
+                          "Fridays", "Saturdays", "Sundays"]
+                _ds = [_names[d] for d in sorted(set(_days))
+                       if isinstance(d, int) and 0 <= d <= 6]
+                if _ds and len(_ds) < 7:
+                    _dl = " " + ", ".join(_ds)
+            labels.append(f"{marker} {time_str}{_dl}{_on} — {prompt}")
         _prev_idx = self.cron_listbox.GetSelection()
         rebuild_listbox(self.cron_listbox, labels, saved_index=_prev_idx)
 

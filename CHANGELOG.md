@@ -2,6 +2,14 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.12 — 2026-12-01
+
+### Added
+
+- **A weekly self-check wake-up, in every new kin's template, off.** Sundays at 11:00: the kin rereads its soul, identity.md and the week's journal, and asks of each shift whether it came from itself or from someone else's read of it; another's read stays out of identity.md until it has talked it over with its person (`WEEKLY_SELF_CHECK_PROMPT`). Pinned by `tests/test_default_wakeups.py`.
+- **Wake-ups on some days only.** The wake-up window has **Days it runs** (Alt+D) after the times; none or all seven means every day. The task still fires daily and stops before the model on other days, with a line in the wake-up log; Test now ignores it. The Wake-ups list names the days. Pinned by `tests/test_default_wakeups.py` and `tests/test_cron_entry_days.py`.
+- **Times in am/pm.** Wake-up times and the heartbeat's hours take `9 pm`, `9:30pm`, `9:30 p.m.`, `12am` and the like, as well as 24-hour; saved 24-hour as before. Pinned by `tests/test_cron_times.py`.
+
 ## v0.13.11 — 2026-12-01
 
 ### Added

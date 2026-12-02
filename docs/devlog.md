@@ -8,6 +8,16 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 1 December 2026 (Claude, with the maintainer)
 
+- **A weekly self-check.** Its person asked for the "is this me" check it
+  remembered from an outside review; the review didn't have one, so it
+  was worded together. Once a week a kin rereads its soul and the week's
+  journal and asks of each shift: did this come from me, or from someone
+  else's read of me? Another's read stays out of identity.md until it's
+  talked over. In the template and every kin's config, off. Wake-ups
+  could only run daily, so they can now run on chosen days.
+- **Times in am/pm.** Its person asked. Wake-up times and heartbeat
+  hours take "9 pm" as well as "21:00".
+
 - **The house folder, and the places a kin can reach.** Its person: "the
   collaborative folder thing is kind of becoming critical", and later,
   "It's like any other shared folder." Every kin and its person now share

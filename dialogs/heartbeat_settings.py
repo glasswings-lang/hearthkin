@@ -65,9 +65,9 @@ class HeartbeatSettingsDialog(wx.Dialog):
         every_label = wx.StaticText(self, label="Give it a moment every (&minutes):")
         self.every_field = wx.TextCtrl(self, value=str(_every))
 
-        start_label = wx.StaticText(self, label="Only between — &start (HH:MM):")
+        start_label = wx.StaticText(self, label="Only between — &start (like 9:00 am or 09:00):")
         self.start_field = wx.TextCtrl(self, value=str(hb.get("active_start", "09:00")))
-        end_label = wx.StaticText(self, label="and e&nd (HH:MM):")
+        end_label = wx.StaticText(self, label="and e&nd (like 10:00 pm or 22:00):")
         self.end_field = wx.TextCtrl(self, value=str(hb.get("active_end", "22:00")))
 
         dest_label = wx.StaticText(self, label="Send its reach-outs t&o:")
@@ -192,10 +192,14 @@ class HeartbeatSettingsDialog(wx.Dialog):
     def _on_ok(self, event):
         for fld, name in ((self.start_field, "start"), (self.end_field, "end")):
             v = fld.GetValue().strip()
-            if not re.match(r"^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$", v):
+            from cron_helpers import _norm_hhmm
+            t = _norm_hhmm(v)
+            if t:
+                fld.SetValue(t)   # saved 24-hour, as always
+            else:
                 wx.MessageBox(
-                    f"The {name} time must be HH:MM 24-hour (e.g. 09:00, "
-                    f"22:30). Got: {v!r}",
+                    f"The {name} time needs to look like 9:00 am, 10 pm or "
+                    f"22:30. Got: {v!r}",
                     "Invalid time", wx.OK | wx.ICON_ERROR, self)
                 fld.SetFocus()
                 return  # keep dialog open
@@ -209,8 +213,8 @@ class HeartbeatSettingsDialog(wx.Dialog):
             every = 120
 
         def _norm(v, fb):
-            m = re.match(r"^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$", (v or "").strip())
-            return f"{int(m.group(1)):02d}:{m.group(2)}" if m else fb
+            from cron_helpers import _norm_hhmm
+            return _norm_hhmm(v) or fb
 
         try:
             kpd = max(0, min(100, int(self.kin_msgs_field.GetValue().strip() or "1")))

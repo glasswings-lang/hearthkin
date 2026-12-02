@@ -229,7 +229,7 @@ One Python function per file; schema auto-derived from signature + docstring; op
 
 ## Cron — scheduled wake-ups
 
-`hearthkin_cron.py` is a standalone subprocess (no wxPython), run by Windows Task Scheduler per enabled entry. Lock present + `cron_inject_when_running=True` → drop a request file in `cron_requests/` and exit; a 5-second `wx.Timer` routes it to `_send_message` (active kin) or `_cron_isolated_worker` (other kin). Lock absent → run the call in the subprocess, append to `conversation.jsonl`, write the journal, post to Telegram if configured. `cron_helpers.py` holds shared primitives. Per-kin `cron_entries` is `{"time", "prompt", "enabled"}`, synced by `schtasks_sync_kin` (idempotent). Non-Windows: registration is a no-op, config still saves. → lessons.md, "Cron — scheduled wake-ups"
+`hearthkin_cron.py` is a standalone subprocess (no wxPython), run by Windows Task Scheduler per enabled entry. Lock present + `cron_inject_when_running=True` → drop a request file in `cron_requests/` and exit; a 5-second `wx.Timer` routes it to `_send_message` (active kin) or `_cron_isolated_worker` (other kin). Lock absent → run the call in the subprocess, append to `conversation.jsonl`, write the journal, post to Telegram if configured. `cron_helpers.py` holds shared primitives. Per-kin `cron_entries` is `{"time", "prompt", "enabled"}` (plus optional `"days"`, Monday 0 to Sunday 6: the task still fires daily and `not_its_day` stops it before the model; `--run-now` ignores it), synced by `schtasks_sync_kin` (idempotent). Times are read by `cron_helpers._norm_hhmm`, which takes am/pm too; saved 24-hour. Non-Windows: registration is a no-op, config still saves. → lessons.md, "Cron — scheduled wake-ups"
 
 ## Connections / API keys
 

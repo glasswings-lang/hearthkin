@@ -43,8 +43,23 @@ class CronEntryDialog(wx.Dialog):
         _fire = cron_entry_fire_times(defaults) if defaults else []
         _times_value = ", ".join(_fire) if _fire else "08:00"
         time_label = wx.StaticText(
-            self, label="&Times (HH:MM; comma-separated for several):")
+            self, label="&Times (like 9:00 pm or 21:00; commas between several):")
         self.times_field = wx.TextCtrl(self, value=_times_value)
+
+        # Which days it runs (1 Dec 2026, for a weekly wake-up). Nothing
+        # ticked, or all seven, is every day. The task still fires daily;
+        # on other days the wake-up stops before the model is called.
+        days_label = wx.StaticText(
+            self, label="&Days it runs (none ticked means every day):")
+        self.days_list = TickList(self, "Days")
+        self.days_list.Set(["Monday", "Tuesday", "Wednesday", "Thursday",
+                            "Friday", "Saturday", "Sunday"])
+        _days = (defaults or {}).get("days")
+        if isinstance(_days, list):
+            for _d in _days:
+                if isinstance(_d, int) and 0 <= _d <= 6:
+                    self.days_list.Check(_d, True)
+        self.days_list.SetMinSize((-1, 150))
 
         # Inline overlap warning, hidden until an overlap is found on OK. A
         # read-only multi-line TextCtrl (not StaticText) so it's tab-reachable
@@ -257,6 +272,9 @@ class CronEntryDialog(wx.Dialog):
             flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
             border=8,
         )
+        sizer.Add(days_label, flag=wx.LEFT | wx.RIGHT, border=8)
+        sizer.Add(self.days_list,
+                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         sizer.Add(
             self.overlap_warning,
             flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8,
@@ -361,19 +379,20 @@ class CronEntryDialog(wx.Dialog):
         raw = self.times_field.GetValue().strip()
         parts = [p.strip() for p in raw.split(",") if p.strip()]
         normed, bad = [], []
+        from cron_helpers import _norm_hhmm
         for p in parts:
-            m = re.match(r"^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$", p)
-            if m:
-                normed.append(f"{int(m.group(1)):02d}:{m.group(2)}")
+            t = _norm_hhmm(p)
+            if t:
+                normed.append(t)
             else:
                 bad.append(p)
         if not normed or bad:
             problem = (f" Couldn't read: {', '.join(repr(b) for b in bad)}."
                        if bad else "")
             wx.MessageBox(
-                "Give one or more times as HH:MM 24-hour (e.g. 08:00, 14:30, "
-                "23:59). Separate several with commas, like "
-                "'09:00, 15:00, 21:00'." + problem,
+                "Give one or more times, like 8:00 am, 2:30 pm or 21:00. "
+                "Separate several with commas, like "
+                "'9 am, 3 pm, 9 pm'." + problem,
                 "Invalid time",
                 wx.OK | wx.ICON_ERROR,
                 self,
@@ -449,6 +468,11 @@ class CronEntryDialog(wx.Dialog):
             "gesture_retry": bool(self.gesture_retry_check.GetValue()),
             "only_if_tending": bool(self.only_if_tending_check.GetValue()),
         })
+        days = [i for i in range(7) if self.days_list.IsChecked(i)]
+        if days and len(days) < 7:
+            out["days"] = days
+        else:
+            out.pop("days", None)
         # Own history keeps ONE name for the job's life, so unticking and
         # ticking again picks the same history back up instead of starting
         # an empty one. An entry set up by hand with a name keeps that name.

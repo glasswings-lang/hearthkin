@@ -29,9 +29,23 @@ from hearthkin_paths import config_dir
 
 
 def _norm_hhmm(t):
-    """Return a canonical 'HH:MM' 24-hour string for t, or None if invalid."""
-    m = re.match(r"^\s*([0-1]?\d|2[0-3]):([0-5]\d)\s*$", str(t or ""))
-    return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
+    """Return a canonical 'HH:MM' 24-hour string for t, or None if invalid.
+
+    Takes 24-hour ("21:00", "9:05") and, since 1 Dec 2026, am/pm the way
+    people write it: "9pm", "9 pm", "9:30pm", "9:30 p.m.", "12am" (midnight),
+    "12pm" (noon)."""
+    s = str(t or "").strip().lower()
+    m = re.match(r"^([0-1]?\d|2[0-3]):([0-5]\d)$", s)
+    if m:
+        return f"{int(m.group(1)):02d}:{m.group(2)}"
+    m = re.match(r"^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?\s*m?\.?$", s)
+    if m:
+        h = int(m.group(1))
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if m.group(3) == "p" else 0)
+        return f"{h:02d}:{m.group(2) or '00'}"
+    return None
 
 
 def cron_entry_fire_times(entry):

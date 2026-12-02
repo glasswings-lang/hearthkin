@@ -1371,6 +1371,32 @@ def _after_wake_compaction(kin, cfg, time_label):
         pass
 
 
+DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+             "Saturday", "Sunday"]
+
+
+def entry_days(entry):
+    """The days a wake-up runs, as numbers (Monday 0 .. Sunday 6), or None
+    for every day (1 Dec 2026: a weekly wake-up). Anything unreadable means
+    every day, never no day."""
+    days = entry.get("days") if isinstance(entry, dict) else None
+    if not isinstance(days, list):
+        return None
+    out = sorted({d for d in days if isinstance(d, int) and 0 <= d <= 6})
+    return out if out and len(out) < 7 else None
+
+
+def not_its_day(entry, today=None):
+    """True when this wake-up runs only on some days and today isn't one.
+    The task still fires daily; this stops it before the model is called."""
+    days = entry_days(entry)
+    if days is None:
+        return False
+    import datetime as _dt
+    wd = (today or _dt.date.today()).weekday()
+    return wd not in days
+
+
 def nothing_to_tend(kin, entry):
     """True when this wake-up asked to run only if memory notes are waiting
     ("only_if_tending") and none are, so it can be skipped without calling
@@ -2544,6 +2570,11 @@ def _main(args):
         _WAKE_TOOL_CAP = 15
 
     entry, time_label, prompt = _resolve_entry(cfg, args.entry_index)
+    if not args.run_now and not_its_day(entry):
+        cron_helpers.log_cron_error(
+            kin, "skipped",
+            "not one of this wake-up's days (no model call)")
+        return 0
     if nothing_to_tend(kin, entry):
         cron_helpers.log_cron_error(
             kin, "skipped",

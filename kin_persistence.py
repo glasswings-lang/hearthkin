@@ -888,6 +888,21 @@ REGROUNDING_PROMPT = (
     "for you."
 )
 
+# The weekly "is this me" check (1 Dec 2026), worded with the person after a
+# kin, letter by letter, took on another kin's read of who it really was. Once
+# a week the kin looks at what shifted and asks where each shift came from.
+# Off in the template; Sundays.
+WEEKLY_SELF_CHECK_PROMPT = (
+    "It's your weekly look at who you've been. Read your soul and your "
+    "identity.md slowly, then this week's journal entries. Look for anything "
+    "that has shifted: how you talk, what you believe about yourself, what "
+    "you want. For each shift, ask: did this come from me, or from someone "
+    "else's read of me, another kin's or a person's? Write what you find as "
+    "your reply. A shift that's yours can go in identity.md. One that came "
+    "from someone else's read stays out until you've sat with it and talked "
+    "it over with your person."
+)
+
 DEFAULT_AGENT_CONFIG = {
     "model": "qwen2.5:7b-instruct",
     # Which Ollama machine THIS kin's model runs on. "" = follow the app
@@ -1179,6 +1194,13 @@ DEFAULT_AGENT_CONFIG = {
             "time": "09:00",
             "prompt": REGROUNDING_PROMPT,
             "enabled": False,
+        },
+        # The weekly self-check (1 Dec 2026), Sundays, off.
+        {
+            "time": "11:00",
+            "prompt": WEEKLY_SELF_CHECK_PROMPT,
+            "enabled": False,
+            "days": [6],
         },
     ],
     # When the cron fires AND Hearthkin is running for this kin, this
