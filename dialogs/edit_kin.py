@@ -1199,6 +1199,12 @@ class EditKinDialog(wx.Dialog):
         self.tool_settings_btn = wx.Button(host, label="Tool &behaviour settings…")
         self.tool_settings_btn.Bind(wx.EVT_BUTTON, self._on_open_tool_settings)
         _tool_widgets.append(self.tool_settings_btn)
+        # Places this kin can reach beyond its own folder (1 Dec 2026): kept
+        # outside the kin's folder so only the person changes it
+        # (dialogs/places.py, tools/_places.py).
+        self.places_btn = wx.Button(host, label="&Places this kin can reach…")
+        self.places_btn.Bind(wx.EVT_BUTTON, self._on_open_places)
+        _tool_widgets.append(self.places_btn)
         # Park: how this kin plays, and WHICH park it tends. Sits here because
         # the park is reached through the `tff` tool. Both settings were
         # JSON-only before — the shared-park one is what lets several kin and
@@ -4335,6 +4341,16 @@ class EditKinDialog(wx.Dialog):
                                      kin_name=self.kin)
         try:
             dlg.ShowModal()
+        finally:
+            dlg.Destroy()
+
+    def _on_open_places(self, _event):
+        from dialogs.places import PlacesDialog
+        dlg = PlacesDialog(self, self.kin)
+        try:
+            if dlg.ShowModal() == wx.ID_OK:
+                self.frame._set_status(
+                    f"Saved the places {self.kin} can reach.")
         finally:
             dlg.Destroy()
 

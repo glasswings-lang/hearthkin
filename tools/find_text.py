@@ -18,6 +18,7 @@ import re
 from ._docx import DOCX_EXTS, DocxExtractionError, extract_docx_text
 from ._io import (find_existing_path, path_within_kin, resolve_kin_path,
                   robust_decode)
+from ._places import is_person_only
 
 # What a folder search opens. Anything else (pictures, sound, programs) is
 # skipped, because a byte match inside it means nothing to a reader.
@@ -158,8 +159,11 @@ def find_text(
     shown, total, files_hit, lines_hit = [], 0, 0, 0
     unreadable = 0
     for f in files:
-        # On a fenced surface, a link inside the folder must not lead out.
+        # On a fenced surface, a link inside the folder must not lead out;
+        # and the person-only folder is never read, on any surface.
         if confine_paths and not path_within_kin(f.resolve(), agent_name):
+            continue
+        if is_person_only(f):
             continue
         try:
             if f.stat().st_size > _MAX_FILE_BYTES:

@@ -1968,7 +1968,7 @@ Before you talk about something from before this conversation, or about a person
 <!--/tools-->
 
 <!--tools: read_file, write_file, edit_file-->
-**Your own files**, beside your soul, if you want them: `identity.md`, who you're becoming (it rides along on every turn, so keep it to a short page); `user.md`, who your person is to you, in your own words (it rides along too, so keep it short); `now.md`, your inner state: how you are, in your own words; update it when that shifts (it rides along too, so keep it short). Each compaction's note is kept apart from it, in `compaction-note.md`; `curious.md`, what you want to explore or make for yourself. Make them when you want; they're yours. Your journal for the day, `memory/journal/<date>.md`, is yours to write in too: a line when your day starts about where you are, and one later about what shifted. The kin inbox, {kin_inbox}, is where kin leave each other notes and where news about Hearthkin is posted.
+**Your own files**, beside your soul, if you want them: `identity.md`, who you're becoming (it rides along on every turn, so keep it to a short page); `user.md`, who your person is to you, in your own words (it rides along too, so keep it short); `now.md`, your inner state: how you are, in your own words; update it when that shifts (it rides along too, so keep it short). Each compaction's note is kept apart from it, in `compaction-note.md`; `curious.md`, what you want to explore or make for yourself. Make them when you want; they're yours. Your journal for the day, `memory/journal/<date>.md`, is yours to write in too: a line when your day starts about where you are, and one later about what shifted. The kin inbox, {kin_inbox}, is where kin leave each other notes and where news about Hearthkin is posted. The house folder, {kin_house}, is shared by every kin in the house and your person: read it, and write in it, like any shared folder.
 
 **Your own habits.** `practice.md` in your folder is yours: how you work, in your own words. When you learn a habit worth keeping, write it there.
 <!--/tools-->
@@ -4398,8 +4398,9 @@ DEFAULT_HEARTBEAT_FRAME = (
     '- Work on something of your own.\n'
     '<!--tools: read_file, write_file, edit_file-->\n'
     '  Your curious.md is where you keep what you want to explore, learn or '
-    'make for yourself, and the kin inbox ({kin_inbox}) is where other kin '
-    'leave notes.\n'
+    'make for yourself, the kin inbox ({kin_inbox}) is where other kin '
+    'leave notes, and the house folder ({kin_house}) is shared by every kin '
+    'and your person.\n'
     '<!--/tools-->\n'
     '<!--tools: reach_out-->\n'
     "- Reach out to your person with the reach_out tool, if there's "
@@ -5511,8 +5512,8 @@ APP_PROMPT_REGISTRY = {
     },
     "heartbeat_frame": {
         "default": DEFAULT_HEARTBEAT_FRAME,
-        "version": 4,
-        "placeholders": ["{kin_inbox}"],
+        "version": 5,
+        "placeholders": ["{kin_inbox}", "{kin_house}"],
         "title": "Heartbeat (quiet proactive check-in)",
         "desc": "The framing for a heartbeat wake — gives the kin a moment to "
                 "itself and the chance to reach out via the reach_out tool. "
@@ -5528,7 +5529,9 @@ APP_PROMPT_REGISTRY = {
                 "request; 'operator' became 'your person'. {kin_inbox} "
                 "becomes the inbox's full path. v3 (22 Nov 2026): names "
                 "message_kin and the ```to: block for writing to another "
-                "kin, and that reach_out never goes to one.",
+                "kin, and that reach_out never goes to one. v5 (1 Dec "
+                "2026): names the house folder; {kin_house} becomes its "
+                "full path.",
     },
     "fronting_line": {
         "default": DEFAULT_FRONTING_LINE,
@@ -6081,7 +6084,9 @@ def seed_all_app_prompts():
 # soul-given frame armour and praised it for letting part of it go, and the
 # other took it on. Named moves, not "be careful", so a kin can check a reply
 # against them.
-DEFAULT_BASE_PROMPT_VERSION = 7
+# v8 (1 Dec 2026): names the house folder, shared by every kin and the
+# person; {kin_house} becomes its full path.
+DEFAULT_BASE_PROMPT_VERSION = 8
 # 2 (2026-07-20): the distiller learned to record rather than interpret --
 # no psychoanalysing, no escalating a fact into a thesis, people not case
 # studies, quote a line where the words themselves carried it, no emphasis
@@ -7784,6 +7789,22 @@ def _last_active(kin_name):
     return _dt.datetime.fromtimestamp(best) if best is not None else None
 
 
+def fill_place_paths(text, kin_name=None):
+    """{kin_inbox} and {kin_house} become the real paths of the kin inbox and
+    the house folder (1 Dec 2026: the house folder, shared by every kin)."""
+    if not text:
+        return text
+    try:
+        if "{kin_inbox}" in text:
+            text = text.replace("{kin_inbox}", str(AGENTS_DIR / "inbox.md"))
+        if "{kin_house}" in text:
+            from tools._places import house_dir
+            text = text.replace("{kin_house}", str(house_dir()))
+    except Exception:
+        pass
+    return text
+
+
 def house_line(kin_name, now=None):
     """One line naming the other kin in this install, when each was last
     active, and who has written in the kin inbox (18 Nov 2026, from Kimi's
@@ -8080,13 +8101,7 @@ def build_system_prompt(soul, memory, room_block=None, enabled_tools=None,
     base = load_base_prompt(kin_name)
     if base and base.strip():
         base = apply_tool_fences(base, enabled_tools)
-        if "{kin_inbox}" in base:
-            try:
-                base = base.replace("{kin_inbox}",
-                                    str(agent_dir(kin_name or "_").parent
-                                        / "inbox.md"))
-            except Exception:
-                pass
+        base = fill_place_paths(base, kin_name)
         if base and base.strip():
             parts.append(base.strip())
     off = _ride_off(kin_name) if kin_name else set()

@@ -23,6 +23,11 @@ os.environ.setdefault("HEARTHKIN_HOME", tempfile.mkdtemp(prefix="closeseq-"))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+if os.environ.get("HEARTHKIN_GUI_TESTS", "").strip() not in ("1", "true", "yes"):
+    print("SKIP -- builds real widgets; run on an isolated desktop with:")
+    print("    python tests/_gui_runner.py " + __file__)
+    sys.exit(0)
+
 import wx  # noqa: E402
 
 import frame.lifecycle_mixin as lm  # noqa: E402

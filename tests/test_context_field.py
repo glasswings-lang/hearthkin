@@ -19,6 +19,11 @@ import sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
+if os.environ.get("HEARTHKIN_GUI_TESTS", "").strip() not in ("1", "true", "yes"):
+    print("SKIP -- builds real widgets; run on an isolated desktop with:")
+    print("    python tests/_gui_runner.py " + __file__)
+    sys.exit(0)
+
 import wx  # noqa: E402
 
 from dialogs._shared import (_ContextField, context_label,  # noqa: E402

@@ -1,8 +1,7 @@
 # Person-only settings, secrets, and the places a kin can reach
 
-**Status:** Design, not built. Written 1 December 2026 from a conversation
-with the person who runs Hearthkin. It will be built once, as a whole, the
-way the outside reviewers clear it; nothing in it is built ahead of that.
+**Status:** Section 4 (the places a kin can reach) and the house folder were built on 1 December 2026, at the person's call: the house folder couldn't wait. The list lives in the person-only folder from the start (`~/.hearthkin/person-only/<kin>.json`), so it is the first piece of the person-only file, not a stopgap. Not yet built: whether a place holds on wake-ups and heartbeats or only in chat (every place holds everywhere for now), fencing the desktop, and everything in sections 2, 3 and 5. Web marking for shared places is built as marking, not blocking; the outside review can still weigh in. The rest is design, not built, and waits for the outside review. Written
+1 December 2026 from a conversation with the person who runs Hearthkin.
 
 **Related, but separate:** `soul-memory-encryption.md` is about a kin
 noticing when its soul was changed. This document is about what a kin may

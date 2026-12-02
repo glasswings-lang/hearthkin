@@ -135,8 +135,11 @@ check("the heartbeat applies the fences with the kin's real tools",
 check("{kin_inbox} is declared for the editing screen",
       "{kin_inbox}" in K.APP_PROMPT_REGISTRY["heartbeat_frame"]["placeholders"])
 cron = open(os.path.join(HERE, "hearthkin_cron.py"), encoding="utf-8").read()
-check("the heartbeat fills in the inbox path",
-      'framed.replace("{kin_inbox}"' in cron)
+_filled = K.fill_place_paths(hb, "Sorrel")
+check("the heartbeat fills in the inbox path (and the house folder's)",
+      "fill_place_paths(framed" in cron
+      and str(kdir.parent / "inbox.md") in _filled
+      and "{kin_inbox}" not in _filled and "{kin_house}" not in _filled)
 
 print()
 if _fails:

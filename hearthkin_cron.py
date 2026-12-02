@@ -2249,9 +2249,8 @@ def run_heartbeat(kin, cfg, should_stop=None):
     try:
         from kin_persistence import load_app_prompt, DEFAULT_HEARTBEAT_FRAME
         framed = load_app_prompt("heartbeat_frame", kin) or DEFAULT_HEARTBEAT_FRAME
-        from kin_persistence import agent_dir as _ad
-        framed = framed.replace("{kin_inbox}",
-                                str(_ad(kin).parent / "inbox.md"))
+        from kin_persistence import fill_place_paths
+        framed = fill_place_paths(framed, kin)
         from kin_persistence import house_line
         _house = house_line(kin)
         # Who was at the front where a reach_out would land (fronting.py).

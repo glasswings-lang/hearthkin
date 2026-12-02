@@ -111,7 +111,8 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
         return ("edit_file: nothing changed -- old_string and new_string are "
                 "identical, so the file was left exactly as it was. To add "
                 "text, put the old text plus your addition in new_string.")
-    p, err = resolve_kin_path(path, agent_name, confine=confine_paths)
+    p, err = resolve_kin_path(path, agent_name, confine=confine_paths,
+                              for_write=True)
     if err:
         return f"edit_file: {err}"
     # Forgiving fallback: the model may have gotten the path ALMOST right (a
@@ -124,7 +125,7 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
         if healed is None:
             return f"edit_file: no file at {p}"
         # Re-assert containment after healing on a confined surface (audit J1).
-        if confine_paths and not path_within_kin(healed, agent_name):
+        if confine_paths and not path_within_kin(healed, agent_name, for_write=True):
             return "edit_file: that path resolves outside your kin folder."
         p = healed
         path_heal_note = f" (matched path {p}, ignoring whitespace/case)"
@@ -135,6 +136,12 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
     refusal = edit_refusal(read_ledger, p)
     if refusal:
         return refusal
+    # Shared places: what this edit adds is marked when this turn read the
+    # web, like letters between kin. tools/_places.py.
+    from ._places import web_mark
+    mark = web_mark(agent_name, read_ledger, p, what="the next part")
+    if mark:
+        new_string = mark + new_string
     try:
         # robust_read_text falls back UTF-8 → cp1252 → UTF-8-with-replace
         # so a Markdown file with Windows smart-character bytes (em-dash

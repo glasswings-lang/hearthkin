@@ -88,10 +88,12 @@ def move_file(source: str, destination: str, agent_name: str = "",
     """
     if not agent_name:
         return "move_file: no kin context (framework bug)."
-    src, err = resolve_kin_path(source, agent_name, confine=confine_paths)
+    src, err = resolve_kin_path(source, agent_name, confine=confine_paths,
+                                for_write=True)
     if err:
         return f"move_file: {err}"
-    dst, err = resolve_kin_path(destination, agent_name, confine=confine_paths)
+    dst, err = resolve_kin_path(destination, agent_name,
+                                confine=confine_paths, for_write=True)
     if err:
         return f"move_file: {err}"
     if not src.exists():
@@ -104,9 +106,20 @@ def move_file(source: str, destination: str, agent_name: str = "",
         why = _protected(p, root)
         if why:
             return f"move_file: can't {which}: {why}"
-    if confine_paths and not (path_within_kin(src, agent_name)
-                              and path_within_kin(dst, agent_name)):
-        return "move_file: both places have to be inside your kin folder here."
+    if confine_paths and not (path_within_kin(src, agent_name, for_write=True)
+                              and path_within_kin(dst, agent_name, for_write=True)):
+        return ("move_file: both places have to be inside your kin folder, "
+                "or in a place your person opened to you to write, here.")
+    # A place itself (the kin inbox, the house folder) stays where it is:
+    # moving it would take it away from every other kin too.
+    from ._places import places as _places_of
+    for proot, _w, _raw in _places_of(agent_name):
+        try:
+            if src.resolve() == proot:
+                return ("move_file: that's a place shared with the other kin; "
+                        "it stays where it is. You can move things inside it.")
+        except OSError:
+            pass
     try:
         if src.resolve() == dst.resolve():
             return "move_file: that's already where it is."

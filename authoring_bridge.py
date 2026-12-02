@@ -352,13 +352,14 @@ def commit_authoring_writes(agent_name, writes, *, max_bytes=512 * 1024,
             # resolve_kin_path returns (Path, None) or (None, error_message):
             # relative → inside the kin dir, absolute → as-is, traversal
             # rejected. atomic_write_text creates missing parent dirs.
-            target, err = resolve_kin_path(w.path, agent_name, confine=confine)
+            target, err = resolve_kin_path(w.path, agent_name, confine=confine,
+                                           for_write=True)
             if err:
                 results.append((w.path, False, err))
                 continue
             # Re-assert containment on a confined surface, as write_file does:
             # a symlink already inside the kin folder could point out of it.
-            if confine and not path_within_kin(target, agent_name):
+            if confine and not path_within_kin(target, agent_name, for_write=True):
                 results.append((w.path, False,
                                 "that path resolves outside your kin folder."))
                 continue

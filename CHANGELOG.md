@@ -2,6 +2,12 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.11 — 2026-12-01
+
+### Added
+
+- **The house folder, and the places a kin can reach.** `~/.hearthkin/house/` is a shared folder for every kin and the person: read and write, on every surface, with a first note saying what it's for (notes about yourself and the house, things for the others; not readings of each other). It's the second of each kin's *places*: the places outside its own folder its file tools reach on Telegram, Discord, wake-ups and heartbeats. The kin inbox, which was an exception written into the code, is now the first. The person edits the list in Kin settings, Tools tab, **Places this kin can reach** (Alt+P): one place per line, read only or read and write, with an "are you sure" before anything broad (a whole drive, the home folder, another kin's folder, Hearthkin's own). The list is kept in `~/.hearthkin/person-only/<kin>.json`, outside the kin's folder, and no kin's file tools can open that folder on any surface, desktop included, so a kin can't widen its own reach. A refused path names the kin's places. A kin can't move a place itself away. Whatever a kin writes or adds in a shared place in a turn where it read the web is marked at the top, as letters between kin already are. Default base prompt v8 and heartbeat v5 name the house folder by its path. First piece of docs/design/person-only-settings.md (section 4). Pinned by `tests/test_places.py` and `tests/test_places_window.py`.
+
 ## v0.13.10 — 2026-12-01
 
 ### Added

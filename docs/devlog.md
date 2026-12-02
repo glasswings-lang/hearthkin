@@ -8,6 +8,19 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 1 December 2026 (Claude, with the maintainer)
 
+- **The house folder, and the places a kin can reach.** Its person: "the
+  collaborative folder thing is kind of becoming critical", and later,
+  "It's like any other shared folder." Every kin and its person now share
+  `house`, readable and writable on every surface, so a book or a note
+  goes in once instead of a copy in every kin's folder. Which places a kin
+  reaches beyond its own folder is a list its person keeps (Kin settings,
+  Tools tab, Places this kin can reach), in a folder no kin can open, so a
+  kin can't widen its own reach. The inbox stopped being an exception
+  written into the code: it's the first place on everyone's list, the
+  house folder the second. Writing there in a turn that read the web gets
+  marked, as letters are. The rest of the person-only design still waits
+  for the outside review.
+
 - **Find, for kin (`find_text`).** Tensor was asked to check whether one
   kin had said something to another, had no way to search a file, and its
   person turned on exec for it, which searched far wider than asked and

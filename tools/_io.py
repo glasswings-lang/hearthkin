@@ -109,8 +109,36 @@ def _is_shared_inbox(path, agent_name):
         return False
 
 
-def path_within_kin(path, agent_name):
-    """True iff `path` resolves inside the kin's own directory.
+def _person_only_refusal(path):
+    """The person-only folder holds what only the person decides (the places
+    a kin can reach, for one). No kin may read or change it, on any surface,
+    the desktop included."""
+    from ._places import is_person_only
+    if is_person_only(path):
+        return ("that folder holds what only your person decides, and no "
+                "kin's file tools can open it, on any surface.")
+    return None
+
+
+def _place_check(path, agent_name, for_write):
+    """(allowed, error) for a path outside the kin's folder on a fenced
+    surface: allowed if it's in one of the kin's places, and for a write,
+    only a read-and-write place."""
+    from ._places import describe, place_for
+    hit = place_for(path, agent_name)
+    if hit is None:
+        return False, None
+    root, write, _raw = hit
+    if for_write and not write:
+        return False, (f"{root} is open to you to read, not to change. "
+                       f"Your places: {describe(agent_name)}.")
+    return True, None
+
+
+def path_within_kin(path, agent_name, for_write=False):
+    """True iff `path` resolves inside the kin's own directory, or inside one
+    of the places its person opened to it (tools/_places.py; read-only places
+    count only when not writing).
 
     Used to RE-ASSERT containment after fuzzy path-healing on a confined
     (remote) surface: `_fuzzy_walk` only descends into on-disk entries so it
@@ -120,39 +148,49 @@ def path_within_kin(path, agent_name):
     if not agent_name:
         return False
     try:
-        if _is_shared_inbox(path, agent_name):
-            return True
+        if _person_only_refusal(path):
+            return False
         kin_root = kin_dir(agent_name).resolve()
-        Path(path).resolve().relative_to(kin_root)
-        return True
+        rp = Path(path).resolve()
+        try:
+            rp.relative_to(kin_root)
+            return True
+        except ValueError:
+            pass
+        ok, _err = _place_check(rp, agent_name, for_write)
+        return ok
     except Exception:
         return False
 
 
-def resolve_kin_path(path_str, agent_name, confine=False):
+def resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
     """Resolve a model-provided path according to hearthkin's kin-scoping
     convention: relative paths land inside the kin's own directory and
     are not allowed to traverse out of it; absolute paths are honored
     as-is so the model can deliberately reach outside its folder when
     that's what it actually wants.
 
-    `confine=True` REVOKES the absolute-path escape hatch: relative paths
-    still resolve inside the kin dir, but absolute paths (and `~/...`, which
-    expands to an absolute path) are refused. This is set by REMOTE surfaces
-    (Telegram, Discord) so a remotely-driven or prompt-injected kin can't read
-    or overwrite arbitrary host files — the absolute opt-out is only safe for
+    `confine=True` REVOKES the absolute-path escape hatch, except for the
+    places the person opened to this kin (tools/_places.py: the kin inbox
+    and the house folder to begin with, and whatever else is on its list).
+    This is set by REMOTE surfaces (Telegram, Discord) and by wake-ups and
+    heartbeats, so a remotely-driven or prompt-injected kin can't read or
+    overwrite arbitrary host files -- the absolute opt-out is only safe for
     the trusted local operator at the desktop (2026-07 security audit D1).
+    `for_write=True` (write tools) also refuses a read-only place.
+
+    The person-only folder is refused whatever `confine` says.
 
     The kin directory is `~/.hearthkin/kin/<agent_name>/`. Without
     this scoping, the Python process's cwd (whatever the user ran the
-    app from — typically the repo folder) would silently become the
+    app from -- typically the repo folder) would silently become the
     base for every relative path the model produces, leading to "write
     test.md" landing next to the app's own source files rather than in
     the kin's own folder where the model intended.
 
     Returns `(Path, None)` on success or `(None, error_message)` on
     failure. The caller is responsible for prefixing the error with
-    its tool name. The error string is model-facing — it should steer
+    its tool name. The error string is model-facing -- it should steer
     the next attempt.
 
     If `agent_name` is empty (which would be a framework bug, since the
@@ -165,7 +203,7 @@ def resolve_kin_path(path_str, agent_name, confine=False):
     # Models routinely wrap a path in stray whitespace ("  soul.md ") or
     # carry a trailing newline in from copied text. Leading whitespace also
     # makes an absolute path read as relative (" C:\\x" isn't is_absolute()),
-    # silently misrouting it inside the kin dir. Strip it — a path component
+    # silently misrouting it inside the kin dir. Strip it -- a path component
     # that's genuinely meant to start/end with a space is essentially never
     # real, and Windows strips trailing spaces from names anyway.
     path_str = path_str.strip()
@@ -173,21 +211,29 @@ def resolve_kin_path(path_str, agent_name, confine=False):
         return None, "path was empty."
     p = Path(path_str).expanduser()
     if p.is_absolute():
-        if confine and _is_shared_inbox(p, agent_name):
-            return shared_inbox(agent_name), None
+        err = _person_only_refusal(p)
+        if err:
+            return None, err
         if confine:
+            ok, perr = _place_check(p, agent_name, for_write)
+            if ok:
+                return p.resolve(), None
+            if perr:
+                return None, perr
+            from ._places import describe
             return None, (
-                "absolute paths aren't allowed here — on Telegram, Discord, "
-                "wake-ups and heartbeats your file tools stay inside your own "
-                "kin folder (the kin inbox is the one exception). "
-                "Use a relative path like 'memory.md' or 'notes/today.md'. "
-                "If you need to reach outside the folder from here, "
-                "your person can turn it on in Kin settings, Tools tab, Tool "
-                "behaviour settings: \"Let remote (Telegram/Discord) file tools "
-                "reach outside the kin folder\" for chats there, \"Let "
-                "file tools on wake-ups (or heartbeats) reach outside the "
-                "kin folder\" for those. All are off by default. "
-                "(The desktop chat is not restricted.)"
+                "absolute paths aren't allowed here, except the places your "
+                "person opened to you: on Telegram, Discord, wake-ups and "
+                "heartbeats your file tools stay inside your own kin folder "
+                f"and those places. Your places: {describe(agent_name)}. "
+                "Use a relative path like 'memory.md' or 'notes/today.md', or "
+                "a full path inside one of your places. "
+                "If you need to reach further from here, "
+                "your person can add a place for you in Kin settings, Tools "
+                "tab, \"Places this kin can reach\", or turn on \"Let remote "
+                "(Telegram/Discord) file tools reach outside the kin folder\" "
+                "(or the wake-up and heartbeat ones) under Tool behaviour "
+                "settings. (The desktop chat is not restricted.)"
             )
         return p, None
     if not agent_name:
@@ -198,11 +244,17 @@ def resolve_kin_path(path_str, agent_name, confine=False):
     if not kin_root.exists():
         return None, f"no kin directory for {agent_name!r}."
     target = (kin_root / p).resolve()
-    if _is_shared_inbox(target, agent_name):   # "../inbox.md"
-        return target, None
+    err = _person_only_refusal(target)
+    if err:
+        return None, err
     try:
         target.relative_to(kin_root)
     except ValueError:
+        ok, perr = _place_check(target, agent_name, for_write)   # "../inbox.md"
+        if ok:
+            return target, None
+        if perr:
+            return None, perr
         return None, (
             f"{path_str!r} resolves outside your kin directory. Use a "
             f"path inside your folder, or pass an absolute path "

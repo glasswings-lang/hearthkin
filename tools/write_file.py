@@ -38,7 +38,8 @@ def write_file(path: str, content: str, agent_name: str = "",
     """
     if not isinstance(content, str):
         return "write_file: content must be a string."
-    p, err = resolve_kin_path(path, agent_name, confine=confine_paths)
+    p, err = resolve_kin_path(path, agent_name, confine=confine_paths,
+                              for_write=True)
     if err:
         return f"write_file: {err}"
     # Forgiving fallback for the PARENT directory only. If the target folder
@@ -54,7 +55,7 @@ def write_file(path: str, content: str, agent_name: str = "",
         if healed is not None:
             # Re-assert containment after healing on a confined surface
             # (audit J1) — a healed parent must not point outside the kin dir.
-            if confine_paths and not path_within_kin(healed, agent_name):
+            if confine_paths and not path_within_kin(healed, agent_name, for_write=True):
                 return "write_file: that path resolves outside your kin folder."
             p = healed
             path_heal_note = (
@@ -77,6 +78,12 @@ def write_file(path: str, content: str, agent_name: str = "",
     refusal = overwrite_refusal(read_ledger, p)
     if refusal:
         return refusal
+    # Shared places (the inbox, the house folder): marked when this turn read
+    # the web, like letters between kin. tools/_places.py.
+    from ._places import web_mark
+    mark = web_mark(agent_name, read_ledger, p)
+    if mark:
+        content = mark + content
     # This tool replaces a file whole, so one call can end a kin's identity
     # with no error and no undo. Copy the soul / memory index aside first --
     # and any other file too, into a short rolling backup.
