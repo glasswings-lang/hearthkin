@@ -1332,6 +1332,9 @@ Willow would end up with 1200 turns in all.</code></pre>
   <dt><code>list_directory</code></dt>
   <dd>List the files and subfolders inside a folder, so the kin can look before guessing a filename. Same path rules as <code>read_file</code>. In the Read tool bucket.</dd>
 
+  <dt><code>find_text</code></dt>
+  <dd>Find, as in a word processor: looks for a word or phrase in one file, or in every text file in a folder, and gives back each match with its line number and the words around it. Same path rules and the same fence as <code>read_file</code>, so it reaches exactly what <code>read_file</code> reaches and nothing more. In a conversation file it says who said each match and when. Options: whole words only, and matching upper and lower case. It only reads. Added so a kin can search a file it's been handed without needing <code>exec</code>, which searches far wider than asked. In the Read tool bucket, and on heartbeats with the kin's other file tools.</dd>
+
   <dt><code>write_file</code></dt>
   <dd>Atomic write. Same path semantics as <code>read_file</code>. Refuses directory targets. <strong>It won't replace a file the kin hasn't read.</strong> If the file already has something in it, the kin must have read all of it earlier in the same turn, and it must not have changed since; otherwise the write is refused, nothing changes, and the kin is pointed to <code>note</code> or <code>edit_file</code> instead. This exists because a scheduled run once used <code>write_file</code> to add one entry to a long journal and erased every earlier entry, though the kin's own notes said not to. A rule is something a model has to remember; a refusal isn't. New files, empty files, and files the kin wrote itself that turn need no read. And every file it does replace is copied first to <code>backups/files/</code> in the kin's folder (the last five copies of each are kept), so a bad write is one copy back.</dd>
 
@@ -1609,7 +1612,7 @@ understood, exactly as it does for you at the console.</p>
   <dd>Chat only. The kin can't use any tools when this user messages.</dd>
 
   <dt><strong>Read</strong></dt>
-  <dd>Read-only tools: <code>memory_search</code>, <code>read_file</code>, <code>list_directory</code>, <code>fetch_url</code>, <code>web_search</code>, <code>list_processes</code>, <code>context_status</code>, <code>recent_thinking</code>, <code>read_staging</code>, <code>analyze_sound</code>, <code>listen</code>, <code>look</code>.</dd>
+  <dd>Read-only tools: <code>memory_search</code>, <code>read_file</code>, <code>list_directory</code>, <code>find_text</code>, <code>fetch_url</code>, <code>web_search</code>, <code>list_processes</code>, <code>context_status</code>, <code>recent_thinking</code>, <code>read_staging</code>, <code>analyze_sound</code>, <code>listen</code>, <code>look</code>.</dd>
 
   <dt><strong>Write</strong></dt>
   <dd>Read tools plus <code>write_file</code>, <code>edit_file</code>, <code>note</code>, <code>use_webcam</code>, <code>archive_staging</code>, and <code>tff</code> (the park game). <code>note</code> is here rather than in Read because it appends to files in the kin's folder (and <code>memory.md</code> rides every turn, so it's a durable write). <code>use_webcam</code> has an extra per-user permission radio in the same dialog — see <a href="#images">Sending images and webcam photos</a> for the Ask / Auto-approve / Always-deny choices.</dd>

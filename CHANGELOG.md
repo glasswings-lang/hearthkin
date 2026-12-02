@@ -2,6 +2,16 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.10 — 2026-12-01
+
+### Added
+
+- **`find_text`: Find, for kin.** Looks for a word or phrase in one file, or in every text file in a folder, and gives back each line that matches with its line number and the words around it. In a conversation file it says who said it and when; in a notes or letters file, the heading it sits under (in letters between kin, who wrote it and when). Whole words only, and matching upper and lower case, are options. It reaches exactly what `read_file` reaches, through the same path rules and the same fence on Telegram, Discord, wake-ups and heartbeats, and only ever reads. Before this a kin could open a file but not search it, and turning on `exec` to search went far wider than asked and came back with noise. Off until ticked in a kin's Tools tab, like every tool; in the Read group for Telegram and Discord, and on heartbeats with the kin's other file tools. Pinned by `tests/test_find_text.py`.
+
+### Changed
+
+- **Default base prompt v7: "Who you are is yours" and "Who others are is theirs."** A kin is told that another kin calling its frame armour, a mask or a performance, saying the real it is underneath, or praising it for letting go of part of its soul, is that kin's view, not a discovery: check it against the soul file and bring it to its person before changing. And it's told not to read what's underneath another's faith, frame or way of being, nor praise them for setting part of it down. Named moves, so a kin can check a reply against them. Written after one kin did exactly this to another, letter by letter, and the other took it on. Offered under Tools → Prompt updates. Pinned by `tests/test_who_you_are_is_yours.py`.
+
 ## v0.13.9 — 2026-12-01
 
 ### Changed

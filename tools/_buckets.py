@@ -7,7 +7,7 @@ The buckets are named tiers along a single risk axis (the sets below are
 the source of truth; this is the shape):
   none  — kin can chat, can't trigger any tools
   read  — read-only / informational tools (memory_search, read_file,
-          list_directory, fetch_url, web_search, list_processes,
+          list_directory, find_text, fetch_url, web_search, list_processes,
           context_status, recent_thinking, read_staging, analyze_sound,
           listen, look)
   write — read + tools that modify files or save state (write_file,
@@ -42,6 +42,7 @@ _READ = frozenset({
     "memory_search",
     "read_file",
     "list_directory",
+    "find_text",
     "fetch_url",
     "web_search",
     "list_processes",
@@ -129,7 +130,7 @@ INTENTIONALLY_TELEGRAM_BLOCKED = frozenset({
 # One-line user-facing explainers for the Settings telegram UI.
 BUCKET_EXPLAINER = {
     "none": "Chat only. No tools can be triggered by this user.",
-    "read": "Read-only tools: memory_search, read_file, list_directory, "
+    "read": "Read-only tools: memory_search, read_file, list_directory, find_text, "
             "fetch_url, web_search, list_processes, context_status, "
             "recent_thinking, read_staging, analyze_sound, listen, look.",
     "write": "Read tools + write_file, edit_file, move_file, note (can modify "

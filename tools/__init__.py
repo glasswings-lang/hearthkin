@@ -36,6 +36,7 @@ from ._read_ledger import ReadLedger
 from .memory_search import memory_search
 from .read_file import read_file
 from .list_directory import list_directory
+from .find_text import find_text
 from .write_file import write_file
 from .edit_file import edit_file
 from .move_file import move_file
@@ -92,6 +93,7 @@ _REGISTRY = {
     "memory_search": memory_search,
     "read_file": read_file,
     "list_directory": list_directory,
+    "find_text": find_text,
     "write_file": write_file,
     "edit_file": edit_file,
     "move_file": move_file,

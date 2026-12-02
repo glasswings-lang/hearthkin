@@ -2203,7 +2203,7 @@ _HEARTBEAT_TOOLS = ["reach_out", "message_kin", "memory_search",
 # you keep it" and names the kin inbox, but gave no way to open either (a
 # friend's review, 23 Nov 2026). The kin's own file tools come along, only the
 # ones it already has in chat, fenced to its own folder by wake_confine.
-_HEARTBEAT_FILE_TOOLS = ["read_file", "list_directory", "write_file",
+_HEARTBEAT_FILE_TOOLS = ["read_file", "list_directory", "find_text", "write_file",
                          "edit_file"]
 
 

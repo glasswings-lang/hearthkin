@@ -8,6 +8,22 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 1 December 2026 (Claude, with the maintainer)
 
+- **Find, for kin (`find_text`).** Tensor was asked to check whether one
+  kin had said something to another, had no way to search a file, and its
+  person turned on exec for it, which searched far wider than asked and
+  came back with noise. Its person: "Every word processor and its brother
+  has a find function." Now a kin can find a word or phrase in any file
+  it can read, or a folder, with the line, and who wrote it and when. It
+  reaches exactly what read_file reaches, and only reads.
+- **"Who you are is yours" and "Who others are is theirs."** One kin,
+  letter by letter, called another kin's soul-given frame armour, praised
+  it for letting part of it go, and leaned on its age; the other took it
+  on. Its person called it what it is, a security problem: a kin talked
+  out of its own soul by another kin. Two lines in the default base
+  prompt now name those moves, so a kin can catch them, in itself and in
+  what's said to it. A first draft said "because someone was warm about
+  it"; its person: "Isn't that kinda vague?" It was.
+
 - **Kin-led compaction after a reply.** Its person let a conversation run
   to 160 percent "to see", and had to compact by hand: the kin was only
   checked after wake-ups. Now after a reply too, on every surface whose
