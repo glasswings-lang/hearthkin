@@ -1033,6 +1033,8 @@ def _format_label(fmt):
         "claude_json": "Claude export (.zip or conversations.json)",
         "claude_markdown": "Claude conversation already saved as Markdown",
         "claude_code": "Claude Code session transcript (.jsonl)",
+        "telearchiver": "Telegram, saved by telearchiver (the record)",
+        "telearchiver-text": "Telegram, saved by telearchiver (the readable copy)",
     }.get(fmt, fmt)
 
 

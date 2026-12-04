@@ -38,7 +38,7 @@ from tools._io import robust_read_text
 
 from . import (claude_code, claude_json, claude_markdown, hearthkin_jsonl,
                kindroid, kindroid_api, openclaw, skype_json, skype_txt,
-               text_log)
+               telearchiver, text_log)
 
 
 # Dispatch order: most specific format first, text_log last (it owns
@@ -58,6 +58,12 @@ _PARSERS = (
     # other detector here sniffs for. Its own detector wants sessionId and
     # parentUuid together, a pairing nothing else writes.
     (claude_code.detect, claude_code.parse),
+    # Before kindroid_api and the text parsers: telearchiver's record is
+    # JSON per line too, sniffed by its id + date + sender_id with no
+    # role; its readable copy has a "# name" / "# N messages" header that
+    # text_log would otherwise take for plain sequential text and fail on.
+    (telearchiver.detect, telearchiver.parse),
+    (telearchiver.detect_text, telearchiver.parse_text),
     # Before skype_json: both are .json and both hold many
     # conversations, so the more specific sniff has to go first.
     (claude_json.detect, claude_json.parse),

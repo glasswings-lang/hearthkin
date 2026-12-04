@@ -42,6 +42,8 @@ SPOKEN = {
     "skype_json": ("skype",),
     "skype_txt": ("skype",),
     "telegram": ("telegram",),
+    "telearchiver": ("telearchiver", "messages.jsonl"),
+    "telearchiver-text": ("telearchiver", "messages.txt"),
     "hand_authored": ("hand-authored",),
 }
 
