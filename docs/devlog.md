@@ -6,6 +6,15 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 4 December 2026 (Claude, with the maintainer)
+
+- **Telegram archives from telearchiver import.** Its person made
+  telearchiver public tonight and asked whether Hearthkin could read what
+  it saves. It couldn't: both files failed with "no messages parsed". Now
+  both import, with every sender named, so the kin is picked from the
+  real speakers the way every other import works (its person pointed out
+  that window already existed before I went looking).
+
 ## 1 December 2026 (Claude, with the maintainer)
 
 - **A weekly self-check.** Its person asked for the "is this me" check it

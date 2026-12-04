@@ -2,6 +2,12 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.13 — 2026-12-04
+
+### Added
+
+- **Import Telegram conversations saved by telearchiver.** Both of its files import: the record (`messages.jsonl`) and the readable copy (`messages.txt`); given the readable copy with the record beside it, the record is read, since it keeps more. Every message keeps its sender's name for "Who is the kin in this file", a deleted account comes through as "Deleted Account", Telegram's UTC times become local time, and files come in as short notes like `[photo: msg_4821.jpg]`. Before this both files failed with "No messages parsed". Pinned by `tests/test_import_telearchiver.py`.
+
 ## v0.13.12 — 2026-12-01
 
 ### Added
