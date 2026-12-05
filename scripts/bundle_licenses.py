@@ -46,6 +46,8 @@ WANTED = {
     "packaging",
     "setuptools",
     "pillow",
+    # Reading PDFs (tools/_documents.py), 4 Dec 2026. BSD licence.
+    "pypdf",
     # Voice: microphone capture, and text-to-speech playback:
     "sounddevice",
     "numpy",
