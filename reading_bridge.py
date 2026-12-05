@@ -15,11 +15,11 @@ Two mechanisms, both pure + testable here; the glue lives in the surfaces:
   TEXT (size-capped, tolerant decode) so the harness can place the content in
   front of the kin with no read_file call at all. Text — not an image_url —
   because the kin most in need of this is one on a non-vision model;
-  an image-only attach could never work for it. ``.docx`` files (here and in
-  the attachment path below) go through ``tools/_docx.py``'s zip/XML
-  extraction instead of the plain-text decoder — before that existed, a
-  shared or uploaded Word document silently "worked" while actually handing
-  the kin the file's raw zip bytes decoded as if they were text.
+  an image-only attach could never work for it. Documents (here and in the
+  attachment path below) go through ``tools/_documents.py`` instead of the
+  plain-text decoder — before that existed, a shared or uploaded Word
+  document silently "worked" while actually handing the kin the file's raw
+  zip bytes decoded as if they were text.
 
 - **Nudge, not scold.** ``looks_like_read_gesture(reply)`` spots a content-reach
   (``*reads through it*``) that names something other than the operator's
@@ -102,27 +102,46 @@ def read_shared_files(paths, *, max_bytes=256 * 1024):
     decoder the file tools use (UTF-8 → cp1252 → replace) so a Windows-edited
     file with smart quotes doesn't blow up.
 
-    A `.docx` path goes through extract_docx_text instead of the tolerant
-    decoder — before this branch existed, a shared .docx silently "worked"
-    (no error, no crash) while actually returning the zip's raw bytes
-    decoded as if they were text: unreadable garbage that looked enough
-    like output that the failure could go unnoticed."""
+    A document (Word, Excel, PowerPoint, LibreOffice, EPUB, RTF, PDF) goes
+    through tools/_documents.py instead of the tolerant decoder -- before
+    that, a shared .docx silently "worked" (no error, no crash) while
+    actually returning the zip's raw bytes decoded as if they were text:
+    unreadable garbage that looked enough like output that the failure could
+    go unnoticed."""
     out = []
     for p in paths:
         try:
             size = os.path.getsize(p)
+            ext = os.path.splitext(p)[1].lower()
+            # A document is read for its words (4 Dec 2026: Word, Excel,
+            # PowerPoint, LibreOffice, EPUB, RTF -- including a braille notetaker's
+            # RTF saved as ".doc" -- and PDF). Its file can be far bigger
+            # than its words, so the cap applies to the words.
+            if ext in DOCUMENT_EXTS:
+                if size > MAX_DOCUMENT_ATTACHMENT_BYTES:
+                    out.append((p, False,
+                                f"file is {size // (1024 * 1024)} MB, too big to "
+                                f"open here; read it with read_file instead"))
+                    continue
+                try:
+                    with open(p, "rb") as f:
+                        kind, content = extract_text(f.read(), p)
+                except DocumentError as e:
+                    out.append((p, False, str(e)))
+                    continue
+                if len(content.encode("utf-8")) > max_bytes:
+                    out.append((p, False,
+                                f"its words come to more than the "
+                                f"{max_bytes // 1024} KB that fit here; read "
+                                f"it with read_file, which can go through it "
+                                f"a part at a time"))
+                    continue
+                out.append((p, True, content))
+                continue
             if size > max_bytes:
                 out.append((p, False,
                             f"file is {size} bytes (over the {max_bytes}-byte "
                             f"inline cap); read it with read_file if you need it"))
-                continue
-            ext = os.path.splitext(p)[1].lower()
-            if ext in DOCX_EXTS:
-                try:
-                    content = extract_docx_text(p)
-                    out.append((p, True, content))
-                except DocxExtractionError as e:
-                    out.append((p, False, str(e)))
                 continue
             try:
                 from tools._io import robust_read_text
@@ -156,63 +175,98 @@ TEXT_ATTACHMENT_EXTS = frozenset((
     ".java", ".rb", ".lua", ".jsx", ".tsx", ".srt", ".vtt",
 ))
 
-# .docx isn't text on disk (it's a zip), but it IS extractable to text —
-# see tools/_docx.py. Kept as a separate set from TEXT_ATTACHMENT_EXTS
-# because it needs a different decode path (extraction, not robust_decode),
-# not because it's gated differently: is_text_attachment below treats the
-# two sets as one "can we get readable text out of this" question, which is
-# the thing both bot surfaces actually care about when deciding whether to
-# bother downloading a non-image attachment at all.
-from tools._docx import DOCX_EXTS, DocxExtractionError, extract_docx_text
+# Documents aren't text on disk, but their words can be taken out: Word,
+# Excel, PowerPoint, LibreOffice, EPUB, RTF and PDF (tools/_documents.py,
+# shared with read_file and find_text). Kept as a separate set from
+# TEXT_ATTACHMENT_EXTS because they take a different path (extraction, not
+# decoding), not because they're gated differently: is_text_attachment treats
+# the two sets as one "can we get readable words out of this" question.
+from tools._documents import DOCUMENT_EXTS, DocumentError, extract_text, kind_of
 
-# Per-file cap. Big enough for a long letter or a source file, small enough
-# that one upload can't blow a local kin's context window on its own. Note
-# this applies pre-extraction to a .docx's raw (zip-compressed) bytes, which
-# run smaller than the eventual plain text — a docx that trips this limit is
-# a genuinely large document, not a false positive from formatting overhead.
+# Per-file cap on the WORDS placed in front of the kin. Big enough for a long
+# letter or a source file, small enough that one upload can't blow a local
+# kin's context window on its own.
 MAX_TEXT_ATTACHMENT_BYTES = 256 * 1024
+# A document's file can be far bigger than its words (a PDF with pictures, a
+# book). 20 MB is also the most a Telegram bot is allowed to download.
+MAX_DOCUMENT_ATTACHMENT_BYTES = 20 * 1024 * 1024
+# How much of an upload too long to show whole is shown before the note
+# saying where the whole thing was saved.
+_UPLOAD_PREVIEW_BYTES = 24 * 1024
 
 
 def is_text_attachment(filename, mime=""):
-    """Would we get readable text out of this uploaded file — either because
-    it already IS text, or because we can extract text from it (.docx)?
-    Extension first (most reliable across surfaces), mime as a fallback for
-    extensionless files that are plain text."""
+    """Would we get readable words out of this uploaded file -- because it
+    already IS text, or because it's a document we can read? Extension first
+    (most reliable across surfaces), mime as a fallback for extensionless
+    files that are plain text."""
     ext = os.path.splitext(filename or "")[1].lower()
-    if ext in TEXT_ATTACHMENT_EXTS or ext in DOCX_EXTS:
+    if ext in TEXT_ATTACHMENT_EXTS or ext in DOCUMENT_EXTS:
         return True
     m = (mime or "").lower()
-    return m.startswith("text/") or m in ("application/json", "application/xml")
+    return (m.startswith("text/") or m in ("application/json", "application/xml",
+                                            "application/pdf", "application/rtf",
+                                            "application/epub+zip"))
+
+
+def attachment_byte_cap(filename, mime=""):
+    """How big an upload may be to download at all: a document's file is
+    allowed to be much bigger than plain text, because its words are what
+    gets capped."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    m = (mime or "").lower()
+    if ext in DOCUMENT_EXTS or m in ("application/pdf", "application/rtf",
+                                     "application/epub+zip"):
+        return MAX_DOCUMENT_ATTACHMENT_BYTES
+    return MAX_TEXT_ATTACHMENT_BYTES
 
 
 def decode_attachment(data, filename=""):
-    """Bytes -> text. A .docx (by filename extension) goes through
-    extract_docx_text; everything else uses the same tolerant chain as
-    every other file we read (UTF-8 -> cp1252 -> UTF-8 with replace).
-    Returns (ok, text_or_error).
-
-    `filename` defaults to "" so any existing caller that only ever passed
-    plain-text bytes keeps working unchanged — it just never hits the docx
-    branch, which is exactly the old behavior."""
+    """Bytes -> words. What the file really is is decided by its bytes (a
+    braille notetaker's ".doc" is RTF), so a document is read for its words and
+    plain text is decoded with the same tolerant chain as every other file
+    (UTF-8 -> cp1252 -> UTF-8 with replace). Returns (ok, text_or_error)."""
     if not data:
         return False, "file was empty"
-    if len(data) > MAX_TEXT_ATTACHMENT_BYTES:
+    if len(data) > MAX_DOCUMENT_ATTACHMENT_BYTES:
+        return False, (f"file is {len(data) // (1024 * 1024)} MB, over the "
+                       f"{MAX_DOCUMENT_ATTACHMENT_BYTES // (1024 * 1024)} MB limit")
+    # Plain text is its own words, so its file size is its words' size: the
+    # text limit applies as before. Only a document's file may be bigger.
+    if (len(data) > MAX_TEXT_ATTACHMENT_BYTES
+            and kind_of(bytes(data), filename or "") in ("text", "html")):
         return False, (f"file is {len(data) // 1024} KB, over the "
                        f"{MAX_TEXT_ATTACHMENT_BYTES // 1024} KB limit")
-    ext = os.path.splitext(filename or "")[1].lower()
-    if ext in DOCX_EXTS:
-        try:
-            return True, extract_docx_text(bytes(data))
-        except DocxExtractionError as e:
-            return False, str(e)
     try:
-        from tools._io import robust_decode
-        return True, robust_decode(data)
+        _kind, text = extract_text(bytes(data), filename or "")
+        return True, text
+    except DocumentError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, f"could not read: {e}"
+
+
+def _save_upload(kin_name, filename, data):
+    """Keep an upload too long to show whole in the kin's attachments
+    folder, so it can read the rest with read_file. Returns the path, or
+    None if it couldn't be saved."""
+    try:
+        from hearthkin_paths import kin_dir
+        folder = kin_dir(kin_name) / "attachments"
+        folder.mkdir(parents=True, exist_ok=True)
+        base = os.path.basename(filename or "attachment") or "attachment"
+        stem, ext = os.path.splitext(base)
+        path = folder / base
+        n = 2
+        while path.exists():
+            if path.read_bytes() == bytes(data):
+                return path
+            path = folder / f"{stem} ({n}){ext}"
+            n += 1
+        path.write_bytes(bytes(data))
+        return path
     except Exception:
-        try:
-            return True, data.decode("utf-8", errors="replace")
-        except Exception as e:
-            return False, f"could not decode: {e}"
+        return None
 
 
 def build_attachment_context_block(named_bytes, kin_name=None):
@@ -222,10 +276,25 @@ def build_attachment_context_block(named_bytes, kin_name=None):
 
     Failures are INCLUDED in the block rather than dropped — a kin that can't
     read the file should know a file was sent and that it couldn't be read,
-    which is the whole failure this fixes."""
+    which is the whole failure this fixes.
+
+    An upload whose words are too long to show whole (a book, a long PDF) is
+    saved in the kin's attachments folder; the kin gets the beginning and the
+    path, and reads on with read_file."""
     results = []
     for name, data in (named_bytes or []):
         ok, payload = decode_attachment(data, name)
+        if ok and len(payload.encode("utf-8")) > MAX_TEXT_ATTACHMENT_BYTES:
+            saved = _save_upload(kin_name, name, data) if kin_name else None
+            head = payload.encode("utf-8")[:_UPLOAD_PREVIEW_BYTES].decode(
+                "utf-8", "ignore")
+            if saved:
+                payload = (f"{head}\n\n[That's the beginning. The whole file is "
+                           f"saved at {saved}; read the rest with read_file, a "
+                           f"part at a time (start_line and line_count).]")
+            else:
+                payload = (f"{head}\n\n[That's the beginning; the rest was too "
+                           f"long to show here and couldn't be saved.]")
         results.append((name, ok, payload))
     return build_shared_context_block(results, kin_name)
 

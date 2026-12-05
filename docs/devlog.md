@@ -8,6 +8,17 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 4 December 2026 (Claude, with the maintainer)
 
+- **Kin can read, write and change documents.** A kin tried to open an EPUB
+  from its person's book collection and got binary garbage; only plain text
+  and Word files had ever worked. Its person asked for the lot, reading and
+  writing both. Now books, PDFs, spreadsheets, slides, LibreOffice files
+  and RTF all read as their words; kin can make Word, LibreOffice, RTF,
+  EPUB, slide and spreadsheet files with real headings a screen reader can
+  jump between; and they can change words inside a document without
+  disturbing anything else in it. Its person's braille notetaker writing, which
+  is RTF saved under a ".doc" name, reads properly now: all 113 files in
+  one of its writing folders came through clean. A book sent on Telegram
+  is kept so the kin can read on. No exec needed for any of it.
 - **Telegram archives from telearchiver import.** Its person made
   telearchiver public tonight and asked whether Hearthkin could read what
   it saves. It couldn't: both files failed with "no messages parsed". Now

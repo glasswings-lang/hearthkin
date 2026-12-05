@@ -15,17 +15,25 @@ import json
 import os
 import re
 
-from ._docx import DOCX_EXTS, DocxExtractionError, extract_docx_text
+from ._documents import DOCUMENT_EXTS, DocumentError, extract_text, kind_of
 from ._io import (find_existing_path, path_within_kin, resolve_kin_path,
                   robust_decode)
 from ._places import is_person_only
 
 # What a folder search opens. Anything else (pictures, sound, programs) is
 # skipped, because a byte match inside it means nothing to a reader.
+#
+# The same list of text kinds a shared or uploaded file is read as
+# (reading_bridge.TEXT_ATTACHMENT_EXTS), plus documents, which are searched
+# by their words (4 Dec 2026). Before, search knew fewer text kinds than
+# reading did, and skipped every document but Word's.
 _TEXT_EXTS = {".md", ".txt", ".jsonl", ".json", ".csv", ".log", ".py",
               ".html", ".htm", ".xml", ".yaml", ".yml", ".ini", ".cfg",
-              ".toml", ".js", ".css", ".srt", ".vtt", ".rtf", ".tsv"}
-_TEXT_EXTS |= set(DOCX_EXTS)
+              ".toml", ".js", ".css", ".srt", ".vtt", ".rtf", ".tsv",
+              ".markdown", ".rst", ".conf", ".pyw", ".ts", ".sh", ".bat",
+              ".ps1", ".sql", ".c", ".h", ".cpp", ".rs", ".go", ".java",
+              ".rb", ".lua", ".jsx", ".tsx", ".xhtml"}
+_TEXT_EXTS |= set(DOCUMENT_EXTS)
 
 _DEFAULT_RESULTS = 30
 _MAX_RESULTS = 200
@@ -66,9 +74,12 @@ def _snippet(text, start, end):
 
 
 def _read_text(p):
-    if p.suffix.lower() in DOCX_EXTS:
-        return extract_docx_text(p)
-    return robust_decode(p.read_bytes())
+    """A file's words: a document's (by what's inside it, so a braille notetaker's
+    RTF named ".doc" is found), or a text file as it is."""
+    data = p.read_bytes()
+    if kind_of(data, p.name) in ("text", "html"):
+        return robust_decode(data)
+    return extract_text(data, p.name)[1]
 
 
 def find_text(
@@ -87,9 +98,10 @@ def find_text(
     - `path`: a file or a folder. Same rules as read_file: a relative
       path is inside your own kin folder, an absolute path goes where
       it points. "." (the default) searches your whole kin folder.
-      A folder is searched with everything inside it, text files only
-      (notes, .txt, .jsonl, .docx and the like; pictures and sound are
-      skipped).
+      A folder is searched with everything inside it: text files (notes,
+      .txt, .jsonl and the like) and documents, by their words (Word,
+      Excel, PowerPoint, LibreOffice, EPUB, RTF, PDF). Pictures and sound
+      are skipped.
     - `whole_word`: True finds "age" but not "message" or "page".
     - `match_case`: True makes "Rose" and "rose" different. Off by
       default.
@@ -170,7 +182,7 @@ def find_text(
                 unreadable += 1
                 continue
             content = _read_text(f)
-        except (OSError, DocxExtractionError):
+        except (OSError, DocumentError):
             unreadable += 1
             continue
         try:
@@ -178,7 +190,9 @@ def find_text(
         except ValueError:
             rel = str(f)
         is_conv = f.suffix.lower() == ".jsonl"
-        is_md = f.suffix.lower() == ".md"
+        # A document's words come back with "# " headings too, so a match in
+        # one is labelled with the heading it sits under, like in notes.
+        is_md = f.suffix.lower() == ".md" or f.suffix.lower() in DOCUMENT_EXTS
         hit_here = False
         heading = None
         for lineno, line in enumerate(content.splitlines(), 1):

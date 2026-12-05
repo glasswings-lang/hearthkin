@@ -31,6 +31,12 @@ soundfile>=0.12
 # bundle impact. discord_bot.py still lazy-imports it and degrades
 # gracefully (logged reason) if it is somehow missing at runtime.
 discord.py>=2.3
+# Reading PDFs (tools/_documents.py): a kin's read_file, find_text and the
+# shared/uploaded-file path take a PDF's words out with pypdf. Pure Python,
+# BSD licence, about 2 MB bundled. Every other document kind (Word, Excel,
+# PowerPoint, LibreOffice, EPUB, RTF) is read and written with the standard
+# library alone. Lazy-imported: without it, a PDF gets a plain "needs pypdf".
+pypdf>=5.0
 
 # Dictation — speaking a message instead of typing it. sounddevice
 # (above) captures the microphone; faster-whisper turns it into text on

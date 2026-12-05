@@ -14,7 +14,51 @@ from ._io import (
     resolve_kin_path,
     robust_read_text,
 )
+from ._documents import (EDITABLE_KINDS, DocumentError, describe,
+                         edit_document, kind_of)
+from ._io import atomic_write_bytes
 from ._read_ledger import edit_refusal
+
+
+def _edit_document(p, raw, kind, old_string, new_string, agent_name,
+                   read_ledger, path_heal_note):
+    """edit_file for a document: change the words, keep everything else."""
+    if kind not in EDITABLE_KINDS:
+        what = describe(kind) if kind not in ("binary", "zip", "legacy-office",
+                                              "damaged") else "file like this"
+        return (f"edit_file: the words inside a {what} can't be changed by "
+                f"Hearthkin. Nothing was changed.")
+    try:
+        new_raw, count = edit_document(raw, kind, old_string, new_string)
+    except DocumentError as e:
+        return f"edit_file: {e}"
+    except Exception as e:
+        return (f"edit_file: couldn't change {p.name} ({e}); it may be "
+                f"damaged. Nothing was changed.")
+    if count == 0:
+        return (f"edit_file: {old_string!r} not found in {p}. In a "
+                f"{describe(kind)}, old_string has to sit inside one "
+                f"paragraph (or one spreadsheet cell); read_file shows the "
+                f"words as they are. Nothing was changed.")
+    if count > 1:
+        return (f"edit_file: {old_string!r} appears {count}x in {p}; add more "
+                f"of the words around it to make it unique. Nothing was "
+                f"changed.")
+    # A document is copied aside before every change: one wrong edit could
+    # cost formatting the kin can't see, and an undo is cheap.
+    backup_note = backup_file_before_change(p, agent_name)
+    try:
+        atomic_write_bytes(p, new_raw)
+    except Exception as e:
+        return f"edit_file: could not write {p}: {e}"
+    if read_ledger is not None:
+        read_ledger.record_write(p, whole=False)
+    lines = new_string.count("\n")
+    more = (f"; the new words make {lines + 1} paragraphs"
+            if lines and kind != "xlsx" else "")
+    return (f"edit_file: changed the words in the {describe(kind)} {p}{more}"
+            f" (everything else in it left as it was){path_heal_note}"
+            f"{backup_note}")
 
 
 # Several tools append an out-of-band marker onto the content they return,
@@ -93,6 +137,17 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
     path to escape your folder — use an absolute path if that's really
     what you want.
 
+    Documents work too: Word (.docx), Excel (.xlsx), PowerPoint (.pptx),
+    LibreOffice (.odt, .ods, .odp), EPUB and RTF. The words change where
+    they sit and everything else (fonts, bold, tables, pictures) stays as
+    it was. In a document, `old_string` has to be inside ONE paragraph (or
+    one spreadsheet cell) -- copy it from what read_file shows; the "# "
+    and "- " read_file puts on headings and list items can be left in or
+    out. `new_string` may have line breaks: each line becomes its own
+    paragraph, looking like the one you changed. A spreadsheet's numbers
+    and PDFs can't be changed this way. A copy of the document goes to your
+    backups folder first.
+
     Atomic: either the whole edit lands or the original file is untouched.
     Returns a confirmation string when the edit succeeds, or a clear
     error string (no exception) when it doesn't. Use this for targeted
@@ -142,6 +197,18 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
     mark = web_mark(agent_name, read_ledger, p, what="the next part")
     if mark:
         new_string = mark + new_string
+    # Documents (4 Dec 2026): the words inside a Word, Excel, PowerPoint,
+    # LibreOffice, EPUB or RTF file are changed where they sit, and nothing
+    # else in the file is touched. Before, this would have read the file's
+    # zip bytes as text and either missed or wrecked it.
+    try:
+        raw = p.read_bytes()
+    except Exception as e:
+        return f"edit_file: could not read {p}: {e}"
+    kind = kind_of(raw, p.name)
+    if kind not in ("text", "html"):
+        return _edit_document(p, raw, kind, old_string, new_string,
+                              agent_name, read_ledger, path_heal_note)
     try:
         # robust_read_text falls back UTF-8 → cp1252 → UTF-8-with-replace
         # so a Markdown file with Windows smart-character bytes (em-dash

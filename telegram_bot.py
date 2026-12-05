@@ -241,6 +241,14 @@ def _telegram_file_url(token, file_path):
     return f"https://api.telegram.org/file/bot{token}/{file_path}"
 
 
+def _size_words(n):
+    """A size in words a person reads: "256 KB", "20 MB". (The old message
+    said a 256 KB limit was a "0 MB cap".)"""
+    if n < 1024 * 1024:
+        return f"{max(1, round(n / 1024))} KB"
+    return f"{n / (1024 * 1024):.1f}".rstrip("0").rstrip(".") + " MB"
+
+
 def _download_telegram_file(token, file_id, timeout=30, max_bytes=8 * 1024 * 1024):
     """Resolve a Telegram file_id to its downloadable URL via getFile,
     then download the bytes. Returns (bytes, error_message). Either
@@ -265,9 +273,8 @@ def _download_telegram_file(token, file_id, timeout=30, max_bytes=8 * 1024 * 102
         return None, "Telegram returned no file_path"
     declared_size = result.get("file_size")
     if isinstance(declared_size, int) and declared_size > max_bytes:
-        mb = declared_size / (1024 * 1024)
-        return None, (f"file is {mb:.1f} MB — over the "
-                      f"{max_bytes // (1024 * 1024)} MB cap")
+        return None, (f"file is {_size_words(declared_size)}, over the "
+                      f"{_size_words(max_bytes)} limit")
     url = _telegram_file_url(token, file_path)
     try:
         req = urllib.request.Request(url)
@@ -281,9 +288,7 @@ def _download_telegram_file(token, file_id, timeout=30, max_bytes=8 * 1024 * 102
         # the failure-log entry stays safe.
         return None, _redact_bot_token(f"download failed: {e}")
     if len(data) > max_bytes:
-        mb = len(data) / (1024 * 1024)
-        return None, (f"file is over the {max_bytes // (1024 * 1024)} "
-                      f"MB cap (got {mb:.1f} MB)")
+        return None, f"file is over the {_size_words(max_bytes)} limit"
     if not data:
         return None, "downloaded empty file"
     return data, None
@@ -1614,7 +1619,8 @@ class TelegramBot:
             import reading_bridge
             data, err = _download_telegram_file(
                 self.token, doc.get("file_id"),
-                max_bytes=reading_bridge.MAX_TEXT_ATTACHMENT_BYTES)
+                max_bytes=reading_bridge.attachment_byte_cap(
+                    name, doc.get("mime_type") or ""))
         except Exception as e:
             data, err = None, str(e)
         if data is None:

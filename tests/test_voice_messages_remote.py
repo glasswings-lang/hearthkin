@@ -171,9 +171,21 @@ b.token = "T"
 b._handle_update(file_update(
     "document", {"file_id": "P1", "file_name": "report.pdf",
                  "mime_type": "application/pdf"}))
-got = b.normal[0] if b.normal else ""
-check("a PDF with no caption still reaches the kin, said to be unreadable",
-      "a PDF, report.pdf" in got and "can't open" in got)
+# Since 4 Dec 2026 a PDF is READ: it goes the way a text document goes (its
+# words are placed in front of the kin for the turn, by the shared-files
+# block, which this stubbed handler doesn't build), not the "a file came
+# that I can't open" note. So: it still starts a turn with no caption, it's
+# taken as a document, and what the kin would get names the file.
+check("a PDF with no caption still starts a turn for the kin", len(b.normal) == 1)
+_pdf_msg = file_update("document", {"file_id": "P1", "file_name": "report.pdf",
+                                    "mime_type": "application/pdf"})["message"]
+check("...as a document whose words are read, not as a file it can't open",
+      b._text_document_of(_pdf_msg) is not None
+      and "can't open" not in (b.normal[0] if b.normal else ""))
+import reading_bridge  # noqa: E402
+_blk = reading_bridge.build_attachment_context_block([("report.pdf", b"OGG")], "Tensor")
+check("...and a PDF that won't open still reaches the kin, said why",
+      "report.pdf" in _blk and "not a valid .pdf" in _blk)
 
 b = tg_bot()
 heard_calls.clear()

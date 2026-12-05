@@ -2,7 +2,9 @@
 
 """Write text to a file atomically, creating it if missing."""
 
-from ._io import (atomic_write_text, backup_file_before_change,
+from ._documents import (DOCUMENT_EXTS, WRITABLE_EXTS, DocumentError,
+                         build_document, describe, is_document, kind_of)
+from ._io import (atomic_write_bytes, atomic_write_text, backup_file_before_change,
                   backup_identity_file, heal_parent_dirs,
                   identity_misplacement_note, path_within_kin,
                   resolve_kin_path)
@@ -30,6 +32,26 @@ def write_file(path: str, content: str, agent_name: str = "",
     didn't know was there. Creating a new file, or writing a file you
     already wrote this turn, needs no read. The previous version of any
     file you replace is kept in your backups folder.
+
+    Documents: a path ending in .docx (Word), .odt (LibreOffice), .rtf,
+    .epub (a book), .pptx (slides) or .xlsx (a spreadsheet) makes a real
+    document of that kind from what you write. Write it the way you write
+    notes, and every line becomes its own paragraph, so a poem keeps its
+    line breaks and blank lines:
+      - "# Title", "## Smaller heading" (up to ######) make real headings
+        a screen reader can jump between.
+      - "- item" makes a bulleted list, "1. item" a numbered one.
+      - **bold** and *italics* work inside a line.
+      - .pptx: each "# " heading starts a new slide; the lines under it
+        are that slide's points.
+      - .epub: each "# " heading starts a new chapter.
+      - .xlsx: write rows as CSV ("Name,Amount" then "Rent,359"); a line
+        "# Sheet: Name" starts another sheet. Numbers become real
+        numbers; quote a cell that has a comma in it.
+    An existing document can't be replaced whole: it may hold formatting,
+    pictures or tables you never saw as words. Change parts of it with
+    edit_file, or write to a new name. PDF and old .doc/.xls/.ppt can't be
+    written; make a .docx or .epub instead.
 
     The write is atomic: it goes to a temp file first, then renames over
     the destination. If anything fails partway through, the original
@@ -72,6 +94,34 @@ def write_file(path: str, content: str, agent_name: str = "",
         return (f"write_file: {p} is a directory, not a file. "
                 f"Pass a file path that includes a filename, "
                 f"e.g. {p / 'note.md'}.")
+    # Documents (4 Dec 2026). A name this tool can't make a real document
+    # of is refused rather than filled with plain text under that name:
+    # "letter.docx" used to be a text file Word called damaged.
+    ext = p.suffix.lower()
+    as_document = ext in WRITABLE_EXTS
+    if ext in DOCUMENT_EXTS and not as_document:
+        return (f"write_file: Hearthkin can't make a {ext} file. Write a .docx "
+                f"(Word) or .epub (a book) or .rtf instead -- each opens in "
+                f"the usual programs. Nothing was written.")
+    # An existing document is never replaced whole by a kin: reading one
+    # shows its words, never all of it (formatting, pictures, tables), so
+    # there is no "read it all first" that would make this safe. A document
+    # the kin wrote itself this turn can be written again.
+    if read_ledger is not None and p.is_file():
+        try:
+            existing_kind = kind_of(p.read_bytes(), p.name)
+        except OSError:
+            existing_kind = "text"
+        mine = read_ledger.entry(p)
+        if (is_document(existing_kind) and existing_kind != "html"
+                and not (mine and mine["whole"]
+                         and not read_ledger.changed_since_seen(p))):
+            return (f"write_file: refused -- {p.name} is a "
+                    f"{describe(existing_kind)} that's already there, and "
+                    f"replacing it whole would lose anything in it that isn't "
+                    f"words (formatting, pictures, tables). Change parts of it "
+                    f"with edit_file, or write your version to a new file "
+                    f"name. Nothing was changed.")
     # Refuse to replace what the kin hasn't seen. See tools/_read_ledger.py
     # for the incident this exists for. `read_ledger` is None outside a kin's
     # turn (scripts, tests, the app), which leaves those callers unguarded.
@@ -89,6 +139,18 @@ def write_file(path: str, content: str, agent_name: str = "",
     # and any other file too, into a short rolling backup.
     backup_note = (backup_identity_file(p, agent_name)
                    or backup_file_before_change(p, agent_name))
+    if as_document:
+        try:
+            data = build_document(p, content)
+            atomic_write_bytes(p, data)
+        except DocumentError as e:
+            return f"write_file: {e} Nothing was written."
+        except Exception as e:
+            return f"write_file: could not write {p}: {e}"
+        if read_ledger is not None:
+            read_ledger.record_write(p, whole=True)
+        return (f"write_file: made a {describe(ext.lstrip('.'))} "
+                f"({len(data):,} bytes) at {p}{path_heal_note}{backup_note}")
     try:
         atomic_write_text(p, content)
     except Exception as e:

@@ -218,8 +218,20 @@ def _make_docx_bytes(paragraphs):
 
 check(is_text_attachment("letter.docx"),
       "docx: is_text_attachment true by extension alone")
-check(not is_text_attachment("legacy.doc"),
-      "docx: legacy .doc is NOT claimed as readable (no stdlib path to it)")
+# A ".doc" IS worth downloading now (4 Dec 2026): a braille notetaker saves RTF
+# under that name (all 89 in the person's 2013-2015 folder were), and RTF
+# reads. A true pre-2007 Word file still isn't readable -- it gets a clear
+# reason once its bytes are seen, never garbage.
+check(is_text_attachment("notetaker.doc"),
+      "a .doc is downloaded: it may be a braille notetaker's RTF")
+_legacy = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 600
+_ok, _err = decode_attachment(_legacy, "legacy.doc")
+check(not _ok and "before 2007" in _err,
+      "a real pre-2007 .doc gets a clear reason, not garbage")
+_ok, _txt = decode_attachment(b"{\\rtf1\\ansi Hello from a braille notetaker.\\par}",
+                              "poem.doc")
+check(_ok and _txt == "Hello from a braille notetaker.",
+      "a braille notetaker's RTF named .doc reads as its words")
 
 _docx_bytes = _make_docx_bytes(["First paragraph.", "Second one, with an & in it."])
 _ok, _txt = decode_attachment(_docx_bytes, "letter.docx")

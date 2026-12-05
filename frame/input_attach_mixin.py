@@ -334,7 +334,8 @@ class InputAttachMixin:
             return
         dlg = wx.FileDialog(
             self, message="Pick a document or text file to share",
-            wildcard=("Text and documents|*.txt;*.md;*.docx;*.json;*.csv;"
+            wildcard=("Text and documents|*.txt;*.md;*.docx;*.doc;*.rtf;*.odt;"
+                      "*.xlsx;*.ods;*.pptx;*.odp;*.epub;*.pdf;*.json;*.csv;"
                       "*.log;*.py;*.html;*.xml;*.yaml;*.yml;*.ini"
                       "|All files (*.*)|*.*"),
             style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)

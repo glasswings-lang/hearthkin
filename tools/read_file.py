@@ -2,7 +2,7 @@
 
 """Read a text file from disk and return its contents."""
 
-from ._docx import DOCX_EXTS, DocxExtractionError, extract_docx_text
+from ._documents import DocumentError, describe, extract_text, kind_of
 from ._io import (find_existing_path, path_within_kin, resolve_kin_path,
                   robust_decode)
 
@@ -79,12 +79,18 @@ def read_file(
     when you need to see what's actually in a file before reasoning
     about it — don't claim a file's contents without reading them.
 
-    Word documents (`.docx`) are supported too — you'll get the real
-    document text (paragraphs, not markup), not the file's raw zip
-    bytes. There's no need to reach for a shell command to unzip or
-    convert one first; pass the `.docx` path straight to this tool.
-    Legacy `.doc` (pre-2007 binary format) is not supported — you'll
-    get a clear error, not garbage.
+    Documents are read for their words: Word (.docx), Excel (.xlsx),
+    PowerPoint (.pptx), LibreOffice (.odt, .ods, .odp), EPUB books, RTF,
+    and PDF. Headings come back as "# ", list items as "- ", each
+    spreadsheet sheet as "# Sheet: name" followed by its rows as CSV, each
+    slide as "# Slide n", each PDF page as "# Page n". There's no need to
+    unzip or convert anything first; pass the path straight to this tool.
+    A file is recognised by what's inside it, not its name, so an RTF saved
+    as ".doc" (braille notetakers do this) reads fine. What can't be read gets a
+    clear reason, not garbage: an old pre-2007 Office file (a real .doc,
+    .xls or .ppt), a scanned PDF with no words in it, a copy-protected
+    book, a picture or a program. A long book is long: read it a part at a
+    time with start_line and line_count.
 
     Paths: a relative path like `memory.md` or `notes/today.md` is read
     from inside your own kin directory (`~/.hearthkin/kin/<your
@@ -147,32 +153,34 @@ def read_file(
     if not p.is_file():
         return f"read_file: {p} is not a regular file."
 
-    # A .docx is a zip archive, not text — the plain-text decoder below would
-    # turn its raw bytes into unreadable garbage that *looks* like a read
-    # rather than announcing itself as one. Route it through the same
-    # extractor reading_bridge.py uses for a shared/uploaded .docx, so a kin
-    # calling read_file on its own initiative gets the same real text a
-    # human-named or uploaded .docx already gets, not raw zip bytes.
-    if p.suffix.lower() in DOCX_EXTS:
-        try:
-            text = extract_docx_text(p)
-        except DocxExtractionError as e:
-            return f"read_file: {e}"
-        total_bytes = len(text.encode("utf-8"))
-        if read_ledger is not None:
-            # What the kin saw is extracted text, not the file. It must never
-            # count as having seen the file whole -- writing that text back
-            # with write_file would turn a Word document into plain text.
-            read_ledger.record_read(p, whole=False)
-        return _sliced_result(text, total_bytes, start_line, line_count,
-                              "bytes of extracted text (the .docx itself is "
-                              "smaller on disk, it's a compressed zip)",
-                              heal_note)
-
     try:
         data = p.read_bytes()
     except Exception as e:
         return f"read_file: could not read {p}: {e}"
+
+    # A document (Word, Excel, PowerPoint, LibreOffice, EPUB, RTF, PDF) is
+    # not text: the plain-text decoder below would turn its bytes into
+    # unreadable garbage that *looks* like a read rather than announcing
+    # itself as one. What a file is comes from its bytes, not its name (a
+    # braille notetaker saves RTF as ".doc"). Same reader as a shared or uploaded
+    # file (tools/_documents.py). A picture, a program, an old pre-2007
+    # Office file: a clear "no words here", not garbage.
+    kind = kind_of(data, p.name)
+    if kind not in ("text", "html"):
+        try:
+            kind, text = extract_text(data, p.name)
+        except DocumentError as e:
+            return f"read_file: {p.name}: {e}"
+        total_bytes = len(text.encode("utf-8"))
+        if read_ledger is not None:
+            # What the kin saw is the document's words, not the file. It must
+            # never count as having seen the file whole -- writing those words
+            # back with write_file would lose everything else in it.
+            read_ledger.record_read(p, whole=False)
+        return _sliced_result(text, total_bytes, start_line, line_count,
+                              f"bytes of extracted text, the words taken "
+                              f"from this {describe(kind)}",
+                              heal_note)
 
     total_bytes = len(data)
 

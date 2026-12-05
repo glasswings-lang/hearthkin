@@ -64,6 +64,25 @@ def robust_read_text(path):
     return robust_decode(Path(path).read_bytes())
 
 
+def atomic_write_bytes(path, data):
+    """atomic_write_text for a file that isn't text (a document): written to
+    a temp file beside it, then renamed over, so the original is never left
+    half-written."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, str(path))
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def atomic_write_text(path, content):
     """Write `content` to `path` atomically. Creates parent directories
     if missing. On any error during the write, the temp file is cleaned

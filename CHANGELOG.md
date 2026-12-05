@@ -2,6 +2,19 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.14 — 2026-12-04
+
+### Added
+
+- **Kin read, write and change documents.** One reader and writer, `tools/_documents.py`, behind `read_file`, `write_file`, `edit_file`, `find_text`, a file named in a message, and a file sent on Telegram or Discord.
+  - **Reading:** Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt, .ods, .odp), EPUB, RTF and PDF come back as their words: headings as `# `, list items as `- `, sheets as CSV under `# Sheet: name`, slides as `# Slide n`, PDF pages as `# Page n`. What a file is comes from its bytes, not its name, so a braille notetaker's RTF saved as `.doc` reads (all 113 files in a real 2013-2015 writing folder did, 89 of them RTF named .doc). A real pre-2007 Office file, a damaged or renamed document, a scanned PDF, a copy-protected EPUB, a picture or a program gets a plain reason instead of garbage. Before, only text and .docx gave words; an EPUB came back as binary garbage.
+  - **Search:** `find_text` looks inside every one of those, by their words, and knows every text kind the shared-file path knows (it knew fewer before).
+  - **Writing:** `write_file` to a path ending in .docx, .odt, .rtf, .epub, .pptx or .xlsx makes a real document from the kin's note-style text: `#` lines become real headings (a screen reader can jump between them), `-` and `1.` lines lists, `**bold**` and `*italics*`; every line is its own paragraph, so a poem keeps its shape. Slides start at each heading, EPUB chapters at each top heading, spreadsheets are CSV rows with `# Sheet:` lines between sheets. An existing document is never replaced whole by a kin (one it made that turn can be); PDF and the old .doc/.xls/.ppt are refused with what to make instead. Before, "letter.docx" was a text file Word called damaged.
+  - **Editing:** `edit_file` changes words inside Word, Excel, PowerPoint, LibreOffice, EPUB and RTF files where they sit. Only the runs of words that change are touched; every other part of the file stays byte for byte, so formatting, tables and pictures survive. One paragraph or cell at a time; new lines in the replacement become new paragraphs copied from the one changed. A document is backed up before every change.
+  - **Uploads:** a document sent on Telegram or Discord may be up to 20 MB (text stays at 256 KB). One whose words are too long to show whole, like a book, is saved in the kin's `attachments` folder and the kin gets its beginning and where to read on.
+  - The desktop's Share a document picker lists the new kinds. The Telegram download-limit message said a 256 KB limit was a "0 MB cap"; it now says "256 KB".
+  - Written files open in LibreOffice (checked headless during development). Pinned by `tests/test_documents.py` (55 checks, including one that fails if an edit changes any other part of a file); `tests/test_reading_bridge.py` now pins that a `.doc` is downloaded and read for what it really is. New dependency: `pypdf` (BSD).
+
 ## v0.13.13 — 2026-12-04
 
 ### Added
