@@ -322,6 +322,13 @@ class ChatSendMixin:
             persisted_user_msg["attachments"] = attachment_refs
         import fronting as _fr
         _fr.stamp(persisted_user_msg, self.current_agent, "desktop")
+        # When the person last spoke to this kin, for a heartbeat that
+        # waits until they've been quiet (heartbeat_clock.py).
+        try:
+            import heartbeat_clock
+            heartbeat_clock.note_person_spoke(self.current_agent)
+        except Exception:
+            pass
         self.conversation.append(persisted_user_msg)
         self._user_turn_persisted = True
         try:

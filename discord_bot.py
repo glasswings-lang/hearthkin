@@ -1629,6 +1629,8 @@ class DiscordBot:
                         getattr(message.author, "display_name", None)
                         or message.author.name)}
         if self._is_me(author_id):
+            import heartbeat_clock
+            heartbeat_clock.note_person_spoke(self.agent_name)
             import fronting
             fronting.stamp(_speaker, self.agent_name, f"discord:{channel_id}")
         _ts = _dt.datetime.now().isoformat(timespec="seconds")

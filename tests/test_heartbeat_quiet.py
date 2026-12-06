@@ -34,8 +34,12 @@ July. Pinned now:
 
 import os
 import sys
+import tempfile
 import time
 
+# The heartbeat clock is kept on disk now (heartbeat_clock.py): a scratch
+# home, so this test never writes into the person's own.
+os.environ["HEARTHKIN_HOME"] = tempfile.mkdtemp(prefix="hb-quiet-")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from frame.cron_exec_mixin import CronExecMixin  # noqa: E402
@@ -66,6 +70,9 @@ class Frame:
         self._closing = False
         self._heartbeat_last_scan = 0        # 0 = a scan is due
         self._heartbeat_last = {}
+        # This test is about busy machines, not about opening Hearthkin:
+        # skip the start-of-app clock (tests/test_heartbeat_clock.py has it).
+        self._heartbeat_clock_started = True
         self._heartbeat_workers = set()
         self._busy = list(busy)
         self._raises = raises

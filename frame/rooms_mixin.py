@@ -539,6 +539,16 @@ class RoomsMixin:
         # conversation of its own.
         import fronting
         fronting.stamp(row, self.current_room, "room")
+        # Writing in a room is speaking to every kin in it, for a heartbeat
+        # that waits until the person has been quiet (heartbeat_clock.py).
+        try:
+            import heartbeat_clock
+            for _m in (getattr(self, "room_cfg", None) or {}).get("members", []) or []:
+                _name = _m.get("name") if isinstance(_m, dict) else _m
+                if _name:
+                    heartbeat_clock.note_person_spoke(_name)
+        except Exception:
+            pass
         self.room_conversation.append(row)
         self._room_share_out(row)
         try:

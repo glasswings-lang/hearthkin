@@ -449,6 +449,24 @@ class CronExecMixin:
             names = list_agents()
         except Exception:
             return
+        import heartbeat_clock
+        # The clock is kept on disk (6 Dec 2026): read once per run of the
+        # app, so opening Hearthkin doesn't make every kin overdue at once.
+        if not getattr(self, "_heartbeat_clock_started", False):
+            self._heartbeat_clock_started = True
+
+            def _every_of(k):
+                try:
+                    return ((load_agent_config(k) or {}).get("heartbeat")
+                            or {}).get("every_minutes", 120)
+                except Exception:
+                    return 120
+            try:
+                started = heartbeat_clock.starting_clock(names, _every_of, now)
+                for k, t in started.items():
+                    self._heartbeat_last.setdefault(k, t)
+            except Exception:
+                pass
         due = []
         for kin in names:
             try:
@@ -467,6 +485,13 @@ class CronExecMixin:
                 continue
             if not self._within_active_hours(hb):
                 continue
+            # The person's own setting: wait until they've been quiet with
+            # this kin for `quiet_minutes`. Stays due meanwhile.
+            try:
+                if heartbeat_clock.quiet_wait_left(kin, hb, now) > 0:
+                    continue
+            except Exception:
+                pass
             due.append((last, kin, cfg))
         held = []
         for last, kin, cfg in sorted(due, key=lambda d: d[0]):
@@ -475,6 +500,10 @@ class CronExecMixin:
                 held.append((kin, why))
                 continue
             self._heartbeat_last[kin] = now
+            try:
+                heartbeat_clock.note_heartbeat(kin, now)
+            except Exception:
+                pass
             # Started now: later kins in this same scan see it.
             busy.append((kin, f"{kin} is deciding whether to reach out"))
             threading.Thread(
@@ -630,6 +659,11 @@ class CronExecMixin:
             # Held after all: give the turn back, so it stays due.
             if last is not None:
                 self._heartbeat_last[kin] = last
+                try:
+                    import heartbeat_clock
+                    heartbeat_clock.note_heartbeat(kin, last)
+                except Exception:
+                    pass
             self._log_heartbeat_deferred([f"{kin}: {'; '.join(why)}"])
             return
         stop_event = threading.Event()

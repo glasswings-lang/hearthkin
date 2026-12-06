@@ -5649,6 +5649,8 @@ class TelegramBot:
             if sender_name:
                 persisted_user_turn["sender_name"] = sender_name
             if self._user_is_me(user_id):
+                import heartbeat_clock
+                heartbeat_clock.note_person_spoke(self.agent_name)
                 import fronting
                 fronting.stamp(persisted_user_turn, self.agent_name,
                                f"telegram:{chat_id}")
@@ -6654,6 +6656,8 @@ class TelegramBot:
             if attachments:
                 persisted_user_turn["attachments"] = list(attachments)
             if self._user_is_me(user_id):
+                import heartbeat_clock
+                heartbeat_clock.note_person_spoke(self.agent_name)
                 import fronting
                 fronting.stamp(persisted_user_turn, self.agent_name,
                                f"telegram:group:{chat_id}")

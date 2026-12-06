@@ -4844,10 +4844,16 @@ class EditKinDialog(wx.Dialog):
             surf = dest.get("surface", "desktop")
             where = ("desktop chat" if surf == "desktop"
                      else f"{surf.replace('_', ' ')} {dest.get('id', '')}".strip())
+            try:
+                quiet = int(hb.get("quiet_minutes", 0) or 0)
+            except (TypeError, ValueError):
+                quiet = 0
+            wait = (f", only after you've been quiet with it {quiet} min"
+                    if quiet > 0 else "")
             txt = (
                 f"Proactive heartbeat: ON — every {hb.get('every_minutes', 120)} "
                 f"min, {hb.get('active_start', '09:00')}–"
-                f"{hb.get('active_end', '22:00')}, reach-outs to {where}."
+                f"{hb.get('active_end', '22:00')}{wait}, reach-outs to {where}."
             )
         try:
             self._heartbeat_note.SetValue(txt)

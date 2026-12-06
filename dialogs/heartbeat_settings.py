@@ -41,6 +41,11 @@ class HeartbeatSettingsDialog(wx.Dialog):
                 "is respected. Words it was never asked about are kept in "
                 "logs\\heartbeat_unsent.log so they aren't lost. It only runs "
                 "while Hearthkin is open.\n\n"
+                "When: every so many minutes, counted from its last heartbeat, "
+                "inside the hours you set. Opening Hearthkin doesn't set one "
+                "off. It can also wait until you've been quiet with this kin "
+                "for a while (your last message to it on the desktop, "
+                "Telegram, Discord or in a room); 0 means it doesn't wait.\n\n"
                 "Turning it on here is all it takes — the kin's ability to "
                 "reach out is part of this feature; there's no separate tool "
                 "to enable.\n\n"
@@ -69,6 +74,22 @@ class HeartbeatSettingsDialog(wx.Dialog):
         self.start_field = wx.TextCtrl(self, value=str(hb.get("active_start", "09:00")))
         end_label = wx.StaticText(self, label="and e&nd (like 10:00 pm or 22:00):")
         self.end_field = wx.TextCtrl(self, value=str(hb.get("active_end", "22:00")))
+
+        # Wait until the person has been quiet with this kin (6 Dec 2026).
+        # Before, nothing looked: a heartbeat could come two minutes after a
+        # conversation ended. heartbeat_clock.py.
+        try:
+            _quiet = max(0, int(hb.get("quiet_minutes", 0) or 0))
+        except (TypeError, ValueError):
+            _quiet = 0
+        quiet_label = wx.StaticText(
+            self, label="Wait until I've been &quiet with this kin for "
+                        "(minutes, 0 = don't wait):")
+        self.quiet_field = wx.TextCtrl(self, value=str(_quiet))
+        self.quiet_field.SetName(
+            "Wait until I've been quiet with this kin for (minutes, 0 = "
+            "don't wait). Counts from your last message to it anywhere: "
+            "desktop, Telegram, Discord or a room it's in.")
 
         dest_label = wx.StaticText(self, label="Send its reach-outs t&o:")
         # Parallel to the Choice: (surface, id).
@@ -168,7 +189,8 @@ class HeartbeatSettingsDialog(wx.Dialog):
         sizer.Add(self.enable_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         for lab, fld in ((every_label, self.every_field),
                          (start_label, self.start_field),
-                         (end_label, self.end_field)):
+                         (end_label, self.end_field),
+                         (quiet_label, self.quiet_field)):
             sizer.Add(lab, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
             sizer.Add(fld, flag=wx.EXPAND | wx.LEFT | wx.RIGHT, border=8)
         sizer.Add(dest_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
@@ -220,6 +242,10 @@ class HeartbeatSettingsDialog(wx.Dialog):
             kpd = max(0, min(100, int(self.kin_msgs_field.GetValue().strip() or "1")))
         except (TypeError, ValueError):
             kpd = 1
+        try:
+            quiet = max(0, min(1440, int(self.quiet_field.GetValue().strip() or "0")))
+        except (TypeError, ValueError):
+            quiet = 0
         surface, rid = self._dest_rows[max(0, self.dest_choice.GetSelection())]
         dest = {"surface": surface}
         if surface != "desktop" and rid:
@@ -243,5 +269,6 @@ class HeartbeatSettingsDialog(wx.Dialog):
             "destination": dest,
             "allowed_destinations": allowed,
             "kin_messages_per_day": kpd,
+            "quiet_minutes": quiet,
         })
         return out

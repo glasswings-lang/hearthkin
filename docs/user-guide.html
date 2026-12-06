@@ -2094,8 +2094,9 @@ understood, exactly as it does for you at the console.</p>
 <p>Turn it on under <strong>Settings → Wake-ups → "Proactive heartbeat…"</strong>. The dialog has:</p>
 <ul>
   <li><strong>Enable proactive heartbeat for this kin</strong> — off by default.</li>
-  <li><strong>Give it a moment every (minutes)</strong> — how often the kin gets a quiet moment. Default 120; anything from 5 to 1440.</li>
+  <li><strong>Give it a moment every (minutes)</strong> — how often the kin gets a quiet moment, counted from its last heartbeat. Default 120; anything from 5 to 1440. Opening Hearthkin never sets one off: the clock is remembered between runs, and a kin that has been waiting longer than its interval gets its first one an interval after Hearthkin opens.</li>
   <li><strong>Only between</strong> a start and an end time — default 09:00 to 22:00, so overnight stays quiet. Either clock works: <code>9:00 am</code> or <code>09:00</code>.</li>
+  <li><strong>Wait until I've been quiet with this kin for (minutes)</strong> — a heartbeat holds off until that long after your last message to this kin, anywhere: the desktop, your own Telegram or Discord account, or a room it's in. It stays due meanwhile and goes once you've been quiet. 0, the default, doesn't wait (before 6 December 2026 nothing waited at all).</li>
   <li><strong>Send its reach-outs to</strong> — the kin's own desktop chat (you see it next time you open it), or a Telegram DM or group, or a Discord person or channel, that you choose.</li>
   <li><strong>Other places it may write to</strong> — a checklist of Telegram DMs and groups and Discord people and channels, with nothing ticked. Space ticks and unticks. If two places share a name, such as a Wren on Telegram and a Wren on Discord, the kin is shown them as "Wren on Telegram" and "Wren on Discord", so it can tell them apart.</li>
 </ul>

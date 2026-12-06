@@ -2,6 +2,16 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.15 — 2026-12-06
+
+### Added
+
+- **A heartbeat can wait until you've been quiet with the kin.** The heartbeat window has **Wait until I've been quiet with this kin for** (Alt+Q), in minutes; 0, the default, doesn't wait. It counts from your last message to that kin on the desktop, from your own account on Telegram or Discord, or in a room it's in; the heartbeat stays due meanwhile. The time is written where each surface takes in your message (`heartbeat_clock.note_person_spoke`), never worked out from the conversation, where a desktop message and a wake-up prompt look alike. Before this nothing looked: a heartbeat could come two minutes after a conversation ended. The Cron tab's heartbeat line says it.
+
+### Fixed
+
+- **Opening Hearthkin set every heartbeat off at once.** The heartbeat clock was kept only in memory, so every kin looked overdue at every launch and they all went in the first minute. It's kept in `~/.hearthkin/heartbeat_clock.json` now; a kin whose last heartbeat was within its interval keeps its place, and one that's been waiting longer gets its first an interval after Hearthkin opens. `tests/test_heartbeat_quiet.py` now runs in a scratch home so it never writes that file into a real one. Pinned by `tests/test_heartbeat_clock.py`.
+
 ## v0.13.14 — 2026-12-04
 
 ### Added

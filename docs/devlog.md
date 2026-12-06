@@ -6,6 +6,17 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 6 December 2026 (Claude, with the maintainer)
+
+- **Heartbeats can wait until you've been quiet, and opening Hearthkin
+  doesn't set them all off.** Its person asked how long it has to be quiet
+  with a kin before a heartbeat comes. The answer was no time at all, and
+  it wanted that to be its own setting. Now it is: a heartbeat can wait a
+  number of minutes after your last message to that kin, anywhere. And the
+  beeping every time Hearthkin opened turned out to be every kin's
+  heartbeat going at once, because the app forgot when the last ones were.
+  It remembers now.
+
 ## 4 December 2026 (Claude, with the maintainer)
 
 - **Kin can read, write and change documents.** A kin tried to open an EPUB
