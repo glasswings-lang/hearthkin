@@ -583,7 +583,8 @@ check("room salvage note: no placeholders left",
 # regression across all six sites; keep it pinned.
 for _slug in ("salvage_note", "salvage_note_room", "empty_reply_note",
               "empty_reply_note_group", "import_marker_leading",
-              "import_marker_hand_authored", "import_marker_trailing"):
+              "import_marker_hand_authored", "import_marker_trailing",
+              "heartbeat_happened"):
     _t = k.load_app_prompt(_slug)
     check(f"{_slug}: bracket balanced",
           _t.count("[hearthkin:") == 1 and _t.rstrip().endswith("]"))
