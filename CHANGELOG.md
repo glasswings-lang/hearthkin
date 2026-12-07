@@ -2,6 +2,15 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.17 — 2026-12-07
+
+### Fixed
+
+- **A kin had no record of its own heartbeats.** A heartbeat left nothing in the kin's history but the messages it sent, so asked whether its heartbeats had happened, a kin honestly found none: Tensor told its person they hadn't fired, the morning after two had. Every heartbeat now leaves one line in the kin's own history (`source: "heartbeat"`, the editable `heartbeat_happened` prompt): when it woke, and what it did with it, from what actually fired: reached out to its person, wrote to another kin, worked on something of its own, stayed quiet, was cut short, or broke partway. The words of a quiet heartbeat are still not kept. It reaches the desktop and the shared Telegram conversation like any private row.
+- **The heartbeat log called a message to another kin "reached-out".** `reached-out` now means the person was written to; a heartbeat that wrote only to other kin is `messaged-kin`. The morning this was found, the log said four kin had reached out and none had written to the person.
+- **"Recent conversation it brings" was a plain typing box,** in both the heartbeat and the wake-up windows, where every other size in Hearthkin is the context window's combo box. Both are that combo box now (`_shared._HistoryField`, a `_ContextField` with its own list): arrow through **All that fits** and 1K to 128K, or type any size. A size typed earlier that isn't in the list (2500, the heartbeat's old default) is added in its place, so the list always points at the size shown. Arrowing sets the size, as in every other box.
+- Pinned by `tests/test_heartbeat_remembered.py`, which runs heartbeats with a stand-in model, and `tests/test_heartbeat_times_windows.py`.
+
 ## v0.13.16 — 2026-12-06
 
 ### Added

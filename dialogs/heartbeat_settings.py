@@ -12,7 +12,7 @@ get_heartbeat(); the caller persists it with the parent's _save_param."""
 import re
 
 import wx
-from ._shared import TickList
+from ._shared import TickList, _HistoryField
 
 
 class HeartbeatSettingsDialog(wx.Dialog):
@@ -98,13 +98,13 @@ class HeartbeatSettingsDialog(wx.Dialog):
         except (TypeError, ValueError):
             _hist = 2500
         hist_label = wx.StaticText(
-            self, label="Recent conversation it &brings, in tokens (2500 is "
-                        "about 1,900 words; 0 = all that fits):")
-        self.hist_field = wx.TextCtrl(self, value=str(_hist))
+            self, label="Recent conversation it &brings, in tokens (2K is "
+                        "about 1,500 words):")
+        self.hist_field = _HistoryField(self, value=_hist)
         self.hist_field.SetName(
-            "Recent conversation it brings, in tokens. 2500 is about 1,900 "
-            "words. 0 means all of it that fits. More costs more on every "
-            "heartbeat.")
+            "Recent conversation it brings, in tokens. Arrow through the "
+            "sizes or type one. 2K is about 1,500 words. All that fits brings "
+            "as much as the kin can hold. More costs more on every heartbeat.")
 
         # Wait until the person has been quiet with this kin (6 Dec 2026).
         # Before, nothing looked: a heartbeat could come two minutes after a
@@ -303,11 +303,8 @@ class HeartbeatSettingsDialog(wx.Dialog):
             quiet = max(0, min(1440, int(self.quiet_field.GetValue().strip() or "0")))
         except (TypeError, ValueError):
             quiet = 0
-        try:
-            hist = max(0, int(self.hist_field.GetValue().strip().replace(",", "")
-                              or "2500"))
-        except (TypeError, ValueError):
-            hist = 2500
+        self.hist_field._commit(None)   # a size typed, then OK at once
+        hist = self.hist_field.GetIntValue()
         times, _bad = self._read_times()
         surface, rid = self._dest_rows[max(0, self.dest_choice.GetSelection())]
         dest = {"surface": surface}

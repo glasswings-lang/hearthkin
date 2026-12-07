@@ -10,8 +10,11 @@ brings: "the less I can see, the shittier it is." Through the real windows:
   * typing "9 am, 1 pm, 5 pm, 9 pm" saves four clock times;
   * a time it can't read is refused, with the window kept open;
   * emptying the times goes back to every-so-many-minutes;
-  * the wake-up window's size box saves a size, and 0 saves none (all that
-    fits, as wake-ups always did).
+  * the wake-up window's size box saves a size, and All that fits saves none
+    (as wake-ups always did);
+  * both size boxes are the context window's combo box (7 Dec 2026): the
+    list points at the size shown, even one typed earlier that isn't a
+    doubling, and arrowing to a size sets it.
 
 Builds real widgets, so it runs only on an isolated desktop:
     python tests/_gui_runner.py tests/test_heartbeat_times_windows.py
@@ -54,6 +57,17 @@ d = HeartbeatSettingsDialog(frame, "Thistle", {
 check("the window shows the saved times, in order",
       d.times_field.GetValue() == "09:00, 21:00", d.times_field.GetValue())
 check("...and the conversation size", d.hist_field.GetValue() == "4000")
+check("the size box is a combo box, like the context window's",
+      isinstance(d.hist_field, wx.ComboBox))
+check("...its list points at the size shown, even one that isn't a doubling",
+      d.hist_field.GetSelection() != wx.NOT_FOUND
+      and d.hist_field.GetString(d.hist_field.GetSelection()) == "4000",
+      d.hist_field.GetSelection())
+check("...and offers All that fits first", d.hist_field.GetString(0) == "All that fits")
+_i = d.hist_field.FindString("8K (8,192)")
+d.hist_field.SetSelection(_i)
+d.hist_field.ProcessEvent(wx.CommandEvent(wx.wxEVT_COMBOBOX, d.hist_field.GetId()))
+check("arrowing to 8K sets 8K", d.get_heartbeat()["history_tokens"] == 8192)
 check("both are named for the screen reader",
       "instead" in d.times_field.GetName() and "tokens" in d.hist_field.GetName())
 
@@ -85,11 +99,15 @@ d.Destroy()
 
 w = CronEntryDialog(frame, "Thistle", {"times": ["09:00"], "prompt": "Tend.",
                                        "enabled": True})
-check("a wake-up starts at 0: all that fits, as always",
-      w.hist_field.GetValue() == "0")
+check("a wake-up starts at All that fits, as always",
+      w.hist_field.GetValue() == "All that fits", w.hist_field.GetValue())
 check("...and saves no size", "history_tokens" not in w.get_entry())
 w.hist_field.SetValue("6000")
 check("a size typed in is saved", w.get_entry().get("history_tokens") == 6000)
+check("...and is in the list after", w.hist_field.FindString("6000") != wx.NOT_FOUND)
+w.hist_field.SetValue("all")
+check("typing all goes back to all that fits",
+      "history_tokens" not in w.get_entry())
 w.Destroy()
 
 frame.Destroy()

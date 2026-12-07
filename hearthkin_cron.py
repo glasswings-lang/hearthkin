@@ -2288,6 +2288,7 @@ def run_heartbeat(kin, cfg, should_stop=None):
     this so a heartbeat that's already running backs off once something
     that actually matters (a distillation, at minimum) needs the model,
     rather than contending with it for the rest of its run."""
+    woke = datetime.datetime.now()
     model = (cfg.get("model") or "").strip()
     if not model:
         _log_heartbeat(kin, "skipped=no-model")
@@ -2422,15 +2423,22 @@ def run_heartbeat(kin, cfg, should_stop=None):
         )
     except Exception as e:
         _log_heartbeat(kin, f"error={type(e).__name__}:{e}")
+        _note_heartbeat_in_history(
+            kin, woke, ["it stopped partway, because something went wrong, "
+                        "so nothing came of it"])
         return False
     # Did the kin reach out? Ground truth from the tool-loop's round-trips.
     fired = False
     worked = False
+    to_person = False
+    to_kin = False
     try:
         from chat_helpers import scan_intermediate_tool_content
         _, names_fired = scan_intermediate_tool_content(
             getattr(result, "messages_added", None) or [])
         fired = bool({"reach_out", "message_kin"} & set(names_fired))
+        to_person = "reach_out" in names_fired
+        to_kin = "message_kin" in names_fired
         # Writing in its own files IS one of the heartbeat's three choices
         # ("work on something of your own"), so it is not asked afterwards
         # whether it meant to send something (23 Nov 2026).
@@ -2450,6 +2458,7 @@ def run_heartbeat(kin, cfg, should_stop=None):
                 "ts": datetime.datetime.now().isoformat(timespec="seconds")})
         if _mail_sent:
             fired = True
+            to_kin = True
     except Exception as e:
         _log_heartbeat(kin, f"kin-message-failed={type(e).__name__}:{e}")
     # The kin wrote something and never sent it.
@@ -2497,6 +2506,8 @@ def run_heartbeat(kin, cfg, should_stop=None):
                 _, after = scan_intermediate_tool_content(
                     getattr(second, "messages_added", None) or [])
                 fired = bool({"reach_out", "message_kin"} & set(after))
+                to_person = to_person or "reach_out" in after
+                to_kin = to_kin or "message_kin" in after
                 # Only NOW has the kin actually been asked. Setting this
                 # before the call looks equivalent and is not: a nudge that
                 # raises would file the kin's words as a decision it never
@@ -2520,13 +2531,55 @@ def run_heartbeat(kin, cfg, should_stop=None):
             asked=asked, delivered=fired)
     except Exception:
         pass
-    if fired:
+    # "reached-out" means the person was written to. Writing only to other
+    # kin was logged the same way until 7 Dec 2026, which made a morning
+    # where nobody wrote to the person look like everyone had.
+    if to_person:
         _log_heartbeat(kin, "reached-out-after-nudge" if asked else "reached-out")
+    elif fired:
+        _log_heartbeat(kin, "messaged-kin")
     elif worked:
         _log_heartbeat(kin, "worked-on-own")
     else:
         _log_heartbeat(kin, "silent-declined" if asked else "silent")
+    what = []
+    if to_person:
+        what.append("you reached out to your person")
+    if to_kin or (fired and not to_person):
+        what.append("you wrote to another kin")
+    if worked:
+        what.append("you worked on something of your own")
+    if not what:
+        what.append("you were cut short, because the model was needed "
+                    "for something else"
+                    if getattr(result, "stopped", False)
+                    else "you stayed quiet")
+    _note_heartbeat_in_history(kin, woke, what)
     return fired
+
+
+def _note_heartbeat_in_history(kin, woke, what):
+    """One line in the kin's own history saying a heartbeat happened and what
+    it did with it (the editable heartbeat_happened prompt). Without it the
+    kin had no record of its heartbeats at all, only of messages it sent, and
+    told its person they had never fired (7 Dec 2026). The words of a quiet
+    heartbeat are still not kept. Never raises."""
+    try:
+        from kin_persistence import load_app_prompt
+        if len(what) > 1:
+            said = ", ".join(what[:-1]) + " and " + what[-1]
+        else:
+            said = what[0] if what else "you stayed quiet"
+        text = (load_app_prompt("heartbeat_happened", kin)
+                .replace("{time}", woke.strftime("%H:%M"))
+                .replace("{day}", woke.strftime("%A, %B %d, %Y"))
+                .replace("{what}", said))
+        append_agent_conversation_turn(kin, {
+            "role": "system", "content": text,
+            "ts": datetime.datetime.now().isoformat(timespec="seconds"),
+            "source": "heartbeat"})
+    except Exception:
+        pass
 
 
 def main(argv=None):

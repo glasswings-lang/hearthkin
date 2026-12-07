@@ -6,6 +6,23 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 7 December 2026 (Claude, with the maintainer)
+
+- **Kins remember their heartbeats.** Its person asked Tensor whether
+  the heartbeats had fired, and Tensor said no. They had, twice that
+  night, but a heartbeat left nothing in a kin's memory except the
+  messages it sent, so Tensor had no way to know. Now each heartbeat
+  leaves one line in the kin's own history: when it woke and what it did
+  with it (wrote to its person, wrote to another kin, worked on its own
+  things, or stayed quiet). What a kin wrote on a quiet heartbeat still
+  isn't kept. Its person: "that's... the point of heartbeats?"
+- **The heartbeat log no longer counts a message to another kin as
+  reaching out to the person.**
+- **"Recent conversation it brings" is a combo box,** in the heartbeat
+  and wake-up windows, like every other size box: arrow through All
+  that fits and 1K to 128K, or type a size. Its person: "like the combo
+  box, like every fucking where else."
+
 ## 6 December 2026 (Claude, with the maintainer)
 
 - **Heartbeats at set times, and you can see what they carry.** The kins

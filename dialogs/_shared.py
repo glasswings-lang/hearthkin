@@ -248,7 +248,8 @@ class _ContextField(wx.ComboBox):
         self._min = int(min_val)
         self._max = int(max_val)
         clamped = max(self._min, min(self._max, int(value)))
-        super().__init__(parent, value=context_label(clamped),
+        self._last_committed = clamped
+        super().__init__(parent, value=self._label(clamped),
                          choices=self._choices(), size=size,
                          style=wx.CB_DROPDOWN | wx.TE_PROCESS_ENTER)
         if name:
@@ -265,6 +266,12 @@ class _ContextField(wx.ComboBox):
         self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
         self._sync_selection()
 
+    def _label(self, n):
+        return context_label(n)
+
+    def _parse(self, text):
+        return parse_context_value(text)
+
     def _choices(self):
         return [context_label(n) for n in CONTEXT_PRESETS
                 if self._min <= n <= self._max]
@@ -277,7 +284,7 @@ class _ContextField(wx.ComboBox):
         went nowhere. Done every time the size changes, so the text and the
         list can't disagree."""
         try:
-            idx = self.FindString(context_label(self._last_committed))
+            idx = self.FindString(self._label(self._last_committed))
             if idx != wx.NOT_FOUND:
                 self.SetSelection(idx)
         except Exception:
@@ -289,11 +296,11 @@ class _ContextField(wx.ComboBox):
 
     def _commit(self, _event):
         raw = self.GetValue()
-        val = parse_context_value(raw)
+        val = self._parse(raw)
         if val is None:
             val = self._last_committed
         val = max(self._min, min(self._max, val))
-        shown = context_label(val)
+        shown = self._label(val)
         if shown != raw:
             self.ChangeValue(shown)
         if val != self._last_committed:
@@ -311,7 +318,7 @@ class _ContextField(wx.ComboBox):
     def SetIntValue(self, val):
         val = max(self._min, min(self._max, int(val)))
         self._last_committed = val
-        self.ChangeValue(context_label(val))
+        self.ChangeValue(self._label(val))
         self._sync_selection()
 
     def SetMaxValue(self, new_max):
@@ -325,7 +332,7 @@ class _ContextField(wx.ComboBox):
         self._sync_selection()
         if self._last_committed > self._max:
             self._last_committed = self._max
-            self.ChangeValue(context_label(self._max))
+            self.ChangeValue(self._label(self._max))
             self._sync_selection()
             if self._on_commit is not None:
                 try:
@@ -337,6 +344,68 @@ class _ContextField(wx.ComboBox):
 
     def GetMaxValue(self):
         return self._max
+
+
+HISTORY_PRESETS = (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072)
+ALL_THAT_FITS = "All that fits"
+
+
+def history_label(n):
+    """'All that fits' for 0, '2K (2,048)' for a listed size, otherwise
+    the plain number: the context box's labels."""
+    n = int(n)
+    if n == 0:
+        return ALL_THAT_FITS
+    if n in HISTORY_PRESETS:
+        return f"{n // 1024}K ({n:,})"
+    return context_label(n)
+
+
+def parse_history_value(text):
+    """A conversation size: 0 for "All that fits" (or "all", or 0), else
+    whatever the context box takes. None when it isn't one."""
+    s = (text or "").strip().casefold()
+    if s in ("0", "all", ALL_THAT_FITS.casefold()):
+        return 0
+    return parse_context_value(text)
+
+
+class _HistoryField(_ContextField):
+    """How much recent conversation a heartbeat or wake-up brings, as the
+    same combo box as the context window (7 Dec 2026): arrow through All
+    that fits and the doublings from 1K, or type any size. A size typed
+    earlier that isn't one of them (2500, the heartbeat's old default) is
+    in the list too, in its place, so the list always has the size shown.
+    It was a plain typing box in both windows. The person: "like the combo
+    box, like every fucking where else"."""
+
+    def __init__(self, parent, *, value, on_commit=None,
+                 size=wx.DefaultSize, name=""):
+        self._own = max(0, int(value or 0))
+        super().__init__(parent, value=self._own, min_val=0,
+                         max_val=CONTEXT_PRESETS[-1], on_commit=on_commit,
+                         size=size, name=name)
+
+    def _label(self, n):
+        return history_label(n)
+
+    def _parse(self, text):
+        return parse_history_value(text)
+
+    def _choices(self):
+        sizes = set(HISTORY_PRESETS)
+        if self._own:
+            sizes.add(self._own)
+        return [ALL_THAT_FITS] + [history_label(n) for n in sorted(sizes)]
+
+    def _commit(self, _event):
+        before = self.GetValue()
+        val = self._parse(before)
+        if val is not None and val not in HISTORY_PRESETS and val != self._own:
+            self._own = max(0, min(self._max, val))
+            self.Set(self._choices())
+            self.ChangeValue(before)
+        super()._commit(_event)
 
 
 class _IntField(wx.TextCtrl):

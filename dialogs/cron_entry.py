@@ -5,7 +5,7 @@
 import re
 
 import wx
-from ._shared import TickList
+from ._shared import TickList, _HistoryField
 
 
 class CronEntryDialog(wx.Dialog):
@@ -117,13 +117,13 @@ class CronEntryDialog(wx.Dialog):
         except (TypeError, ValueError):
             _hist = 0
         hist_label = wx.StaticText(
-            self, label="Recent conversation it &brings, in tokens (0 = all "
-                        "that fits; 2500 is about 1,900 words):")
-        self.hist_field = wx.TextCtrl(self, value=str(_hist))
+            self, label="Recent conversation it &brings, in tokens (2K is "
+                        "about 1,500 words):")
+        self.hist_field = _HistoryField(self, value=_hist)
         self.hist_field.SetName(
-            "Recent conversation it brings, in tokens. 0 means all of it that "
-            "fits, which is how wake-ups have always worked. 2500 is about "
-            "1,900 words. Less costs less on every run.")
+            "Recent conversation it brings, in tokens. Arrow through the "
+            "sizes or type one. All that fits is how wake-ups have always "
+            "worked. 2K is about 1,500 words. Less costs less on every run.")
         self._hist_label = hist_label
 
         # Outcome-based tend retry. Only meaningful for tending entries (ones
@@ -488,11 +488,8 @@ class CronEntryDialog(wx.Dialog):
             "gesture_retry": bool(self.gesture_retry_check.GetValue()),
             "only_if_tending": bool(self.only_if_tending_check.GetValue()),
         })
-        try:
-            _h = max(0, int(self.hist_field.GetValue().strip().replace(",", "")
-                            or "0"))
-        except (TypeError, ValueError):
-            _h = 0
+        self.hist_field._commit(None)   # a size typed, then OK at once
+        _h = self.hist_field.GetIntValue()
         if _h:
             out["history_tokens"] = _h
         else:

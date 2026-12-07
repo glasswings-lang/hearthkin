@@ -4683,6 +4683,16 @@ DEFAULT_HEARTBEAT_UNSENT_NUDGE = (
     "recorded.]"
 )
 
+# Left in a kin's own history after every heartbeat (7 Dec 2026). Before
+# this a heartbeat left nothing there but the messages it sent, so a kin
+# asked "did your heartbeats happen?" honestly found none: Tensor told its
+# person they hadn't fired, the morning after two had. {time} and {day} are
+# when the heartbeat began; {what} is what the kin did with it.
+DEFAULT_HEARTBEAT_HAPPENED = (
+    "[hearthkin: heartbeat — you woke at {time} on {day} (local time) "
+    "for a quiet moment of your own. What you did with it: {what}.]"
+)
+
 DEFAULT_READ_GESTURE_NUDGE = (
     "[hearthkin: you narrated reading something (\"{reach}\") but didn't "
     "actually load it — narrating a read puts no content in front of you, so "
@@ -5143,6 +5153,18 @@ APP_PROMPT_REGISTRY = {
                 "are deleted rather than merely unsaved. Asks once, then "
                 "takes no for an answer. Explains the mechanism instead of "
                 "scolding, and says plainly that silence is still allowed.",
+    },
+    "heartbeat_happened": {
+        "default": DEFAULT_HEARTBEAT_HAPPENED,
+        "version": 1,
+        "placeholders": ["{time}", "{day}", "{what}"],
+        "title": "A heartbeat happened",
+        "desc": "Left in a kin's own history after every heartbeat: when it "
+                "woke and what it did (reached out, wrote to another kin, "
+                "worked on its own things, or stayed quiet). The words of a "
+                "quiet heartbeat are still not kept. Added 7 Dec 2026, after "
+                "a kin told its person no heartbeats had fired because it "
+                "had no record of them.",
     },
     "read_gesture_nudge": {
         "default": DEFAULT_READ_GESTURE_NUDGE,
