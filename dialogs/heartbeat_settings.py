@@ -42,8 +42,9 @@ class HeartbeatSettingsDialog(wx.Dialog):
                 "logs\\heartbeat_unsent.log so they aren't lost. It only runs "
                 "while Hearthkin is open.\n\n"
                 "When: every so many minutes, counted from its last heartbeat, "
-                "inside the hours you set. Opening Hearthkin doesn't set one "
-                "off. It can also wait until you've been quiet with this kin "
+                "inside the hours you set -- or, if you fill in clock times, at "
+                "those times instead. Opening Hearthkin doesn't set one off. "
+                "It can also wait until you've been quiet with this kin "
                 "for a while (your last message to it on the desktop, "
                 "Telegram, Discord or in a room); 0 means it doesn't wait.\n\n"
                 "Turning it on here is all it takes — the kin's ability to "
@@ -74,6 +75,36 @@ class HeartbeatSettingsDialog(wx.Dialog):
         self.start_field = wx.TextCtrl(self, value=str(hb.get("active_start", "09:00")))
         end_label = wx.StaticText(self, label="and e&nd (like 10:00 pm or 22:00):")
         self.end_field = wx.TextCtrl(self, value=str(hb.get("active_end", "22:00")))
+
+        # Fixed clock times (6 Dec 2026), asked for by the kin: "a fixed
+        # heartbeat ... four times a day". Filled in, they replace the
+        # minutes and the hours above. heartbeat_clock.fixed_times.
+        from cron_helpers import cron_entry_fire_times
+        _times = cron_entry_fire_times({"times": hb.get("times") or []})             if isinstance(hb.get("times"), list) else []
+        times_label = wx.StaticText(
+            self, label="Or at these &times instead (like 9 am, 1 pm, 5 pm, "
+                        "9 pm; empty = use the minutes):")
+        self.times_field = wx.TextCtrl(self, value=", ".join(_times))
+        self.times_field.SetName(
+            "Or at these times instead, separated by commas, like 9 am, 1 pm, "
+            "5 pm, 9 pm. Filled in, they replace the minutes and the hours "
+            "above. Empty means it goes every so many minutes.")
+
+        # How much recent conversation a heartbeat brings (6 Dec 2026). It
+        # was only in the kin's file, so the person couldn't see it: "the
+        # less I can see, the shittier it is."
+        try:
+            _hist = max(0, int(hb.get("history_tokens", 2500)))
+        except (TypeError, ValueError):
+            _hist = 2500
+        hist_label = wx.StaticText(
+            self, label="Recent conversation it &brings, in tokens (2500 is "
+                        "about 1,900 words; 0 = all that fits):")
+        self.hist_field = wx.TextCtrl(self, value=str(_hist))
+        self.hist_field.SetName(
+            "Recent conversation it brings, in tokens. 2500 is about 1,900 "
+            "words. 0 means all of it that fits. More costs more on every "
+            "heartbeat.")
 
         # Wait until the person has been quiet with this kin (6 Dec 2026).
         # Before, nothing looked: a heartbeat could come two minutes after a
@@ -190,7 +221,9 @@ class HeartbeatSettingsDialog(wx.Dialog):
         for lab, fld in ((every_label, self.every_field),
                          (start_label, self.start_field),
                          (end_label, self.end_field),
-                         (quiet_label, self.quiet_field)):
+                         (times_label, self.times_field),
+                         (quiet_label, self.quiet_field),
+                         (hist_label, self.hist_field)):
             sizer.Add(lab, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
             sizer.Add(fld, flag=wx.EXPAND | wx.LEFT | wx.RIGHT, border=8)
         sizer.Add(dest_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
@@ -225,7 +258,31 @@ class HeartbeatSettingsDialog(wx.Dialog):
                     "Invalid time", wx.OK | wx.ICON_ERROR, self)
                 fld.SetFocus()
                 return  # keep dialog open
+        times, bad = self._read_times()
+        if bad:
+            wx.MessageBox(
+                "Each time needs to look like 9:00 am, 10 pm or 22:30, with "
+                f"commas between them. This one isn't: {bad!r}",
+                "Invalid time", wx.OK | wx.ICON_ERROR, self)
+            self.times_field.SetFocus()
+            return
+        self.times_field.SetValue(", ".join(times))
         event.Skip()
+
+    def _read_times(self):
+        """(sorted times, first unreadable piece or None)."""
+        from cron_helpers import _norm_hhmm
+        out = []
+        for piece in re.split(r"[,;]", self.times_field.GetValue()):
+            piece = piece.strip()
+            if not piece:
+                continue
+            t = _norm_hhmm(piece)
+            if not t:
+                return [], piece
+            if t not in out:
+                out.append(t)
+        return sorted(out), None
 
     def get_heartbeat(self):
         out = dict(self._orig)
@@ -246,6 +303,12 @@ class HeartbeatSettingsDialog(wx.Dialog):
             quiet = max(0, min(1440, int(self.quiet_field.GetValue().strip() or "0")))
         except (TypeError, ValueError):
             quiet = 0
+        try:
+            hist = max(0, int(self.hist_field.GetValue().strip().replace(",", "")
+                              or "2500"))
+        except (TypeError, ValueError):
+            hist = 2500
+        times, _bad = self._read_times()
         surface, rid = self._dest_rows[max(0, self.dest_choice.GetSelection())]
         dest = {"surface": surface}
         if surface != "desktop" and rid:
@@ -270,5 +333,7 @@ class HeartbeatSettingsDialog(wx.Dialog):
             "allowed_destinations": allowed,
             "kin_messages_per_day": kpd,
             "quiet_minutes": quiet,
+            "times": times,
+            "history_tokens": hist,
         })
         return out

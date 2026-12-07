@@ -141,6 +141,40 @@ check("the wait counts from your LAST message",
       and (HC.note_person_spoke("Kimi", when=T + 31 * 60) or True)
       and HC.quiet_wait_left("Kimi", HB["Kimi"], now=T + 40 * 60) > 0)
 
+# ── Fixed clock times (asked for by the kin, 6 Dec 2026) ────────────────────
+def at(h, m=0, day=0):
+    lt = time.localtime(T)
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + day, h, m, 0, 0, 0, -1))
+
+
+HB["Opal"] = {"enabled": True, "times": ["9 am", "13:00", "5 pm", "21:00"],
+              "every_minutes": 1, "active_start": "22:00", "active_end": "23:00"}
+check("the times are read the way the window writes them",
+      HC.fixed_times(HB["Opal"]) == ["09:00", "13:00", "17:00", "21:00"])
+check("the last time to have come, earlier today",
+      HC.last_slot(HC.fixed_times(HB["Opal"]), at(14, 30)) == at(13))
+check("...or last night's, before the first one today",
+      HC.last_slot(HC.fixed_times(HB["Opal"]), at(7)) == at(21, 0, -1))
+check("no times means every-so-many-minutes, as before",
+      HC.fixed_times(HB["Kimi"]) == [] and HC.fixed_times({"times": []}) == [])
+
+f = Frame()
+check("opening Hearthkin at 2:30 pm lets the 1 pm time go (nothing at opening)",
+      "Opal" not in scan(f, at(14, 30)))
+check("...nothing before 5 pm, though its minutes say every 1 and its hours "
+      "say 10 to 11 pm: times replace both",
+      "Opal" not in scan(f, at(16, 59)))
+check("at 5 pm it goes", "Opal" in scan(f, at(17, 0, 0) + 30))
+check("...once", "Opal" not in scan(f, at(17, 30)))
+f._heartbeat_last["Opal"] = at(17) + 30
+HC.note_person_spoke("Opal", when=at(20, 55))
+HB["Opal"]["quiet_minutes"] = 30
+check("the 9 pm one waits while you're talking with it",
+      "Opal" not in scan(f, at(21, 5)))
+check("...and goes once you've been quiet long enough",
+      "Opal" in scan(f, at(21, 26)))
+del HB["Opal"]["quiet_minutes"]
+
 # ── Every way the person speaks writes it down ──────────────────────────────
 def src(path):
     return open(os.path.join(HERE, path), encoding="utf-8").read()
@@ -168,6 +202,29 @@ check("the heartbeat window has the quiet field and saves it",
       "&quiet with this kin" in hs and '"quiet_minutes": quiet' in hs)
 check("the Cron tab's line says it",
       "only after you've been quiet with it" in src("dialogs/edit_kin.py"))
+check("the heartbeat window has the times and saves them",
+      "these &times instead" in hs and '"times": times' in hs)
+check("...and how much conversation it brings, which only the file had",
+      "it &brings" in hs and '"history_tokens": hist' in hs)
+check("the Cron tab's line says the times and the size",
+      "heartbeat_clock.fixed_times(hb)" in src("dialogs/edit_kin.py")
+      and "tokens of recent conversation" in src("dialogs/edit_kin.py"))
+
+# ── A wake-up's conversation size ───────────────────────────────────────────
+import hearthkin_cron as HKC  # noqa: E402
+check("a wake-up with no size brings all that fits, as always",
+      "_wake_history_tokens" not in HKC.cfg_for_entry({"model": "m"}, {}))
+check("a wake-up with a size carries it to the call",
+      HKC.cfg_for_entry({"model": "m"}, {"history_tokens": 4000})
+      ["_wake_history_tokens"] == 4000)
+hc = src("hearthkin_cron.py")
+check("...on both ways a wake-up runs",
+      hc.count('history_tokens=int(cfg.get("_wake_history_tokens", 0) or 0)') == 2)
+check("...and one with a size never goes through the live chat, which "
+      "brings everything", "and not own_size" in src("frame/cron_exec_mixin.py"))
+ce = src("dialogs/cron_entry.py")
+check("the wake-up window has the box and saves it",
+      "it &brings" in ce and 'out["history_tokens"] = _h' in ce)
 
 print()
 if _fails:

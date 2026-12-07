@@ -300,6 +300,7 @@ class CronExecMixin:
             destinations = None
             own_history = False
             own_model = False
+            own_size = False
             try:
                 cfg = load_agent_config(kin)
                 entries = cfg.get("cron_entries") or []
@@ -312,6 +313,7 @@ class CronExecMixin:
                     own_history = bool(entries[entry_index].get("own_history"))
                     import hearthkin_cron as _hc
                     own_model = bool(_hc.entry_model(entries[entry_index]))
+                    own_size = bool(_hc.entry_history_tokens(entries[entry_index]))
             except Exception:
                 pass
             framed_prompt = cron_helpers.frame_wake_up_prompt(prompt, time_label, kin_name=kin)
@@ -353,6 +355,9 @@ class CronExecMixin:
                 # A wake-up on its own model can't go through the live chat,
                 # which runs on the kin's chat model.
                 and not own_model
+                # Nor can one with its own conversation size: the live chat
+                # always brings the whole conversation.
+                and not own_size
             ):
                 # Parity with the isolated cron path: tell the kin its staging
                 # state up front so it knows whether there's anything to tend
@@ -464,6 +469,15 @@ class CronExecMixin:
             try:
                 started = heartbeat_clock.starting_clock(names, _every_of, now)
                 for k, t in started.items():
+                    # A kin on fixed clock times starts from now: a time
+                    # that passed while Hearthkin was closed is let go, so
+                    # opening it still sets nothing off.
+                    try:
+                        if heartbeat_clock.fixed_times(
+                                (load_agent_config(k) or {}).get("heartbeat")):
+                            t = now
+                    except Exception:
+                        pass
                     self._heartbeat_last.setdefault(k, t)
             except Exception:
                 pass
@@ -476,15 +490,25 @@ class CronExecMixin:
             hb = cfg.get("heartbeat") or {}
             if not hb.get("enabled"):
                 continue
-            try:
-                every = max(1, int(hb.get("every_minutes", 120) or 120))
-            except (TypeError, ValueError):
-                every = 120
             last = self._heartbeat_last.get(kin, 0)
-            if now - last < every * 60:
-                continue
-            if not self._within_active_hours(hb):
-                continue
+            times = heartbeat_clock.fixed_times(hb)
+            if times:
+                # Fixed clock times (6 Dec 2026): due once a time has come
+                # that it hasn't had a heartbeat for yet. The times ARE the
+                # hours, so the active-hours window doesn't apply. A held
+                # one stays due until it goes, or the next time replaces it.
+                slot = heartbeat_clock.last_slot(times, now)
+                if slot is None or last >= slot:
+                    continue
+            else:
+                try:
+                    every = max(1, int(hb.get("every_minutes", 120) or 120))
+                except (TypeError, ValueError):
+                    every = 120
+                if now - last < every * 60:
+                    continue
+                if not self._within_active_hours(hb):
+                    continue
             # The person's own setting: wait until they've been quiet with
             # this kin for `quiet_minutes`. Stays due meanwhile.
             try:

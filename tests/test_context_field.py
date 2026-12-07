@@ -85,6 +85,46 @@ items = [f.GetString(i) for i in range(f.GetCount())]
 check("...and stops offering sizes it can't hold", items[-1] == "128K (131,072)")
 check("a model with room doesn't change anything", f.SetMaxValue(1048576) is None)
 
+# Each arrow press saves the size it lands on, like the kin box; the list
+# always knows which size is current (6 Dec 2026). Keys go straight to the
+# box's own window, so nothing reaches the person's desktop.
+import ctypes  # noqa: E402
+_u = ctypes.windll.user32
+frame.Show()
+saved.clear()
+g = _ContextField(frame, value=65536, min_val=256, max_val=1048576,
+                  on_commit=saved.append, name="Context window")
+g.SetFocus()
+check("the list already points at the size shown, not at nothing",
+      g.GetSelection() == g.FindString("64K (65,536)"))
+g.SetMaxValue(1048576)   # what the kin window does once it knows the model
+check("...and still does after the list is rebuilt for the model",
+      g.GetSelection() == g.FindString("64K (65,536)"))
+_edit = _u.FindWindowExW(g.GetHandle(), None, "Edit", None)
+
+
+def _press(vk):
+    _u.SendMessageW(_edit, 0x0100, vk, 0)
+    _u.SendMessageW(_edit, 0x0101, vk, 0)
+    wx.Yield()
+
+
+_press(0x26)   # Up
+check("the first Up arrow moves (it used to go nowhere) and saves",
+      g.GetValue() == "32K (32,768)" and saved == [32768])
+for _ in range(3):
+    _press(0x26)
+check("arrowing up reaches 4K, saving each size it lands on",
+      g.GetValue() == "4K (4,096)" and saved == [32768, 16384, 8192, 4096])
+g.ChangeValue("256k")
+g._commit(None)
+check("a typed size saves on Enter, and the list moves to it",
+      saved[-1] == 262144 and g.GetSelection() == g.FindString("256K (262,144)"))
+_press(0x28)
+check("...so the next arrow goes on from there, not from where it was",
+      g.GetValue() == "512K (524,288)" and saved[-1] == 524288)
+g.Destroy()
+
 src = open(os.path.join(HERE, "dialogs", "edit_kin.py"), encoding="utf-8").read()
 check("the kin settings window uses it for the context window",
       "self.ctx_spin = _ContextField(" in src)

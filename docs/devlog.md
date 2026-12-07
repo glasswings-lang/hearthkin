@@ -8,6 +8,19 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 6 December 2026 (Claude, with the maintainer)
 
+- **Heartbeats at set times, and you can see what they carry.** The kins
+  asked for heartbeats four times a day at fixed times; the heartbeat
+  window now takes clock times, like "9 am, 1 pm, 5 pm, 9 pm". How much
+  recent conversation a heartbeat brings was a number hidden in the kin's
+  file, and wake-ups always brought everything; both are now a box in
+  their windows. Its person, with money tight: "the less I can see, the
+  shittier it is."
+- **The context window box reads the right size.** Its person tabbed to
+  it with every kin at 64K and NVDA said 32K. The box's list never knew
+  which size was current, so a screen reader could land on the wrong one,
+  and the first arrow press went nowhere. It knows now. Arrowing still
+  saves each size as you go, like the kin box: its person's rule is that
+  every box works the same way.
 - **Heartbeats can wait until you've been quiet, and opening Hearthkin
   doesn't set them all off.** Its person asked how long it has to be quiet
   with a kin before a heartbeat comes. The answer was no time at all, and

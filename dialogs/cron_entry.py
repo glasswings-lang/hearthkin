@@ -109,6 +109,23 @@ class CronEntryDialog(wx.Dialog):
         own_history_hint.SetMinSize((-1, 56))
         own_history_hint.SetName("What a separate history does")
 
+        # How much recent conversation it brings (6 Dec 2026). Wake-ups
+        # always brought all of it that fit, and nothing said so; heartbeats
+        # had a size nobody could see. hearthkin_cron.entry_history_tokens.
+        try:
+            _hist = max(0, int(defaults.get("history_tokens", 0) or 0))
+        except (TypeError, ValueError):
+            _hist = 0
+        hist_label = wx.StaticText(
+            self, label="Recent conversation it &brings, in tokens (0 = all "
+                        "that fits; 2500 is about 1,900 words):")
+        self.hist_field = wx.TextCtrl(self, value=str(_hist))
+        self.hist_field.SetName(
+            "Recent conversation it brings, in tokens. 0 means all of it that "
+            "fits, which is how wake-ups have always worked. 2500 is about "
+            "1,900 words. Less costs less on every run.")
+        self._hist_label = hist_label
+
         # Outcome-based tend retry. Only meaningful for tending entries (ones
         # that hand the kin staging to process). When > 0, if this wake-up has
         # pending staging but the kin's reply calls no tools, it's re-prompted
@@ -296,6 +313,9 @@ class CronEntryDialog(wx.Dialog):
             own_history_hint,
             flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8,
         )
+        sizer.Add(self._hist_label, flag=wx.LEFT | wx.RIGHT, border=8)
+        sizer.Add(self.hist_field,
+                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         sizer.Add(retry_label, flag=wx.LEFT | wx.RIGHT, border=8)
         sizer.Add(
             self.retry_choice,
@@ -468,6 +488,15 @@ class CronEntryDialog(wx.Dialog):
             "gesture_retry": bool(self.gesture_retry_check.GetValue()),
             "only_if_tending": bool(self.only_if_tending_check.GetValue()),
         })
+        try:
+            _h = max(0, int(self.hist_field.GetValue().strip().replace(",", "")
+                            or "0"))
+        except (TypeError, ValueError):
+            _h = 0
+        if _h:
+            out["history_tokens"] = _h
+        else:
+            out.pop("history_tokens", None)
         days = [i for i in range(7) if self.days_list.IsChecked(i)]
         if days and len(days) < 7:
             out["days"] = days

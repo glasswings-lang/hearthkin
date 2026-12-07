@@ -103,6 +103,40 @@ def note_heartbeat(kin, when):
         _save(data)
 
 
+def fixed_times(hb):
+    """The clock times this kin's heartbeat goes at ("times": ["09:00",
+    "13:00"]), sorted, or [] when it goes every so many minutes instead.
+    Asked for by the kin themselves, 6 Dec 2026: "a fixed heartbeat ... four
+    times a day"."""
+    t = (hb or {}).get("times")
+    if not isinstance(t, list) or not t:
+        return []
+    from cron_helpers import cron_entry_fire_times
+    return cron_entry_fire_times({"times": t})
+
+
+def last_slot(times, now=None):
+    """The most recent of these clock times at or before `now` (today's, or
+    yesterday's if none has come yet today), as epoch seconds; None for no
+    times."""
+    now = float(now or time.time())
+    lt = time.localtime(now)
+    best = None
+    for back in (0, 1):
+        for hhmm in times or []:
+            try:
+                h, m = int(hhmm[:2]), int(hhmm[3:5])
+            except (TypeError, ValueError):
+                continue
+            ts = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - back,
+                              h, m, 0, 0, 0, -1))
+            if ts <= now and (best is None or ts > best):
+                best = ts
+        if best is not None:
+            break
+    return best
+
+
 def starting_clock(kins, every_minutes_of, now=None):
     """{kin: last heartbeat} to start Hearthkin with. A saved time still
     inside the kin's interval is kept; anything older, or nothing saved,

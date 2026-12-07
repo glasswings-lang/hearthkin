@@ -2,6 +2,19 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.16 — 2026-12-06
+
+### Added
+
+- **Heartbeats at fixed clock times.** The heartbeat window has **Or at these times instead** (Alt+T): clock times with commas, like `9 am, 1 pm, 5 pm, 9 pm`. Filled in, the heartbeat goes at those times and the minutes and active hours don't apply; empty keeps every-so-many-minutes. A time that passed while Hearthkin was closed is let go, so opening it still sets nothing off; a held one stays due until it goes or the next time comes. Saved as `heartbeat.times`, read by `heartbeat_clock.fixed_times` / `last_slot`. Asked for by the kins: four a day. The Cron tab's heartbeat line says the times.
+- **How much conversation a heartbeat brings, in its window.** **Recent conversation it brings, in tokens** (Alt+B); default 2500, about 1,900 words; 0 is all that fits. It was `heartbeat.history_tokens`, in the kin's file only. The Cron tab's heartbeat line says it.
+- **The same for each wake-up.** The wake-up window has **Recent conversation it brings, in tokens** (Alt+B); 0, the default, is all that fits, as before. Saved as the entry's `history_tokens` and carried through `cfg_for_entry` to both ways a wake-up runs; a wake-up with a size never goes through the open desktop chat, which always brings everything.
+
+### Fixed
+
+- **The context window box didn't know which size was current.** A Windows combo box has no current item until the program sets one, and this one never set it: the text said 64K while the list pointed at nothing, NVDA landed on 32K, and the first arrow press went nowhere. The list is now pointed at the size shown every time it changes (opening, arrowing, typing, the model's maximum being looked up). Arrowing still saves each size it lands on, like the kin box; the person chose that over an Enter gate, on the condition that every box works the same way.
+- Pinned by `tests/test_heartbeat_clock.py`, `tests/test_heartbeat_times_windows.py` and `tests/test_context_field.py`.
+
 ## v0.13.15 — 2026-12-06
 
 ### Added

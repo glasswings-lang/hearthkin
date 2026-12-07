@@ -255,13 +255,33 @@ class _ContextField(wx.ComboBox):
             self.SetName(name)
         self._last_committed = clamped
         self._on_commit = on_commit
+        # Each arrow press saves the size it lands on, the way Windows
+        # dropdowns and Hearthkin's kin box work: what you hear is what's
+        # set. The person chose this over an Enter gate (6 Dec 2026), on one
+        # condition -- every box in Hearthkin the same: "it can't be one in
+        # one place, one in the other."
         self.Bind(wx.EVT_COMBOBOX, self._commit)
         self.Bind(wx.EVT_TEXT_ENTER, self._commit)
         self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
+        self._sync_selection()
 
     def _choices(self):
         return [context_label(n) for n in CONTEXT_PRESETS
                 if self._min <= n <= self._max]
+
+    def _sync_selection(self):
+        """Point the list at the size shown. A Windows combo box has no
+        current item until the program sets one (Microsoft's "About Combo
+        Boxes"), and this one never did: the text said 64K while the list
+        pointed at nothing, NVDA landed on 32K, and the first arrow press
+        went nowhere. Done every time the size changes, so the text and the
+        list can't disagree."""
+        try:
+            idx = self.FindString(context_label(self._last_committed))
+            if idx != wx.NOT_FOUND:
+                self.SetSelection(idx)
+        except Exception:
+            pass
 
     def _on_kill_focus(self, event):
         self._commit(None)
@@ -283,6 +303,7 @@ class _ContextField(wx.ComboBox):
                     self._on_commit(val)
                 except Exception:
                     pass
+        self._sync_selection()
 
     def GetIntValue(self):
         return self._last_committed
@@ -291,6 +312,7 @@ class _ContextField(wx.ComboBox):
         val = max(self._min, min(self._max, int(val)))
         self._last_committed = val
         self.ChangeValue(context_label(val))
+        self._sync_selection()
 
     def SetMaxValue(self, new_max):
         """New upper bound (the model's maximum). Rebuilds the list so only
@@ -300,9 +322,11 @@ class _ContextField(wx.ComboBox):
         current = self.GetValue()
         self.Set(self._choices())
         self.ChangeValue(current)
+        self._sync_selection()
         if self._last_committed > self._max:
             self._last_committed = self._max
             self.ChangeValue(context_label(self._max))
+            self._sync_selection()
             if self._on_commit is not None:
                 try:
                     self._on_commit(self._max)

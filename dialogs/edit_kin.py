@@ -4850,10 +4850,22 @@ class EditKinDialog(wx.Dialog):
                 quiet = 0
             wait = (f", only after you've been quiet with it {quiet} min"
                     if quiet > 0 else "")
+            import heartbeat_clock
+            _times = heartbeat_clock.fixed_times(hb)
+            when = (f"at {', '.join(_times)}" if _times else
+                    f"every {hb.get('every_minutes', 120)} min, "
+                    f"{hb.get('active_start', '09:00')}–"
+                    f"{hb.get('active_end', '22:00')}")
+            try:
+                _hist = int(hb.get("history_tokens", 2500))
+            except (TypeError, ValueError):
+                _hist = 2500
+            brings = (", bringing all the recent conversation that fits"
+                      if _hist <= 0 else
+                      f", bringing about {_hist:,} tokens of recent conversation")
             txt = (
-                f"Proactive heartbeat: ON — every {hb.get('every_minutes', 120)} "
-                f"min, {hb.get('active_start', '09:00')}–"
-                f"{hb.get('active_end', '22:00')}{wait}, reach-outs to {where}."
+                f"Proactive heartbeat: ON — {when}{wait}{brings}, "
+                f"reach-outs to {where}."
             )
         try:
             self._heartbeat_note.SetValue(txt)

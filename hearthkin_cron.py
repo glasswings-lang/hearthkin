@@ -252,9 +252,28 @@ def entry_model(entry):
 
 def cfg_for_entry(cfg, entry):
     """The kin's config as this wake-up should see it: its own model in
-    place of the kin's when the entry names one. A copy; never changes cfg."""
+    place of the kin's when the entry names one, and how much recent
+    conversation it brings. A copy; never changes cfg."""
     m = entry_model(entry)
-    return dict(cfg, model=m) if m else cfg
+    out = dict(cfg, model=m) if m else cfg
+    h = entry_history_tokens(entry)
+    if h:
+        out = dict(out, _wake_history_tokens=h)
+    return out
+
+
+def entry_history_tokens(entry):
+    """How much recent conversation this wake-up brings, in tokens; 0 means
+    all of it that fits, which is how wake-ups have always worked.
+
+    A pickable size (6 Dec 2026). Heartbeats already had one, kept in the
+    kin's file where nobody could see it; wake-ups had none. The person:
+    "that's a little bit weird that it's different in that way, and I didn't
+    know until just now."""
+    try:
+        return max(0, int((entry or {}).get("history_tokens", 0) or 0))
+    except (TypeError, ValueError, AttributeError):
+        return 0
 
 
 def wake_confine(cfg, heartbeat=False):
@@ -1733,7 +1752,8 @@ def _run_isolated_inner(kin, cfg, time_label, prompt, tend_retry=0,
     # actually run (see _load_cron_tools / build_system_prompt).
     schemas, executor, safe_tools = _load_cron_tools(kin, model=model)
     messages = _build_messages(kin, framed_prompt, enabled_tools=safe_tools,
-                                history_path=history_path)
+                                history_path=history_path,
+                                history_tokens=int(cfg.get("_wake_history_tokens", 0) or 0))
     # Park keeper: for a keeper kin a wake-up IS a park turn. Show the park as it stands
     # plus the one salient move, and ask for a `> command` we run after the
     # reply. Injected as an ephemeral turn (not baked into framed_prompt), so
@@ -2661,7 +2681,8 @@ def _main(args):
             # to this wake-up's actual tool set (mirrors _run_isolated).
             schemas, executor, safe_tools = _load_cron_tools(kin, model=model)
             messages = _build_messages(kin, framed_prompt, enabled_tools=safe_tools,
-                                        history_path=history_path)
+                                        history_path=history_path,
+                                        history_tokens=int(cfg.get("_wake_history_tokens", 0) or 0))
             staging_had_work, toolless_scopes = _inject_staging_status(
                 kin, messages, safe_tools, model)
             # Per-turn memory recall (same as the cron-subprocess path above).
