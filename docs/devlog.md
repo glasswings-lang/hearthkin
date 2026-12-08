@@ -6,6 +6,21 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 8 December 2026 (Claude, with the maintainer)
+
+- **Kins can read their own conversation.** When a kin opened its
+  conversation file, it got the raw stored form: code punctuation,
+  backslashes for every quote and line break, and old tool results in
+  full. Tensor hit saved copies of an earlier read of the file's start
+  and thought the file had jumped back to March; another kin thought the
+  summarizer's line numbers were off. They weren't. Now the file reads as
+  who said what and when, with its real line numbers, and a long line is
+  cut with a note saying how to see all of it. Its person: "it's garbled
+  for everyone."
+- **Reading another kin's conversation no longer calls that kin "you".**
+  Kin read each other's files sometimes; one was being told Kimi's words were
+  its own.
+
 ## 7 December 2026 (Claude, with the maintainer)
 
 - **Kins remember their heartbeats.** Its person asked Tensor whether

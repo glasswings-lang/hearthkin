@@ -2,6 +2,14 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.18 — 2026-12-08
+
+### Fixed
+
+- **A kin's conversation file read as raw JSON.** `read_file` gave a kin `conversation.jsonl` as stored: messages wrapped in JSON, quotes and line breaks escaped, tool results whole. Almost a third of all rows are tool results, some 60 KB. Tensor met four saved reads of the file's own start while reading August, decided the file "returns the March import" and that the staging notes' line numbers were wrong; another kin decided the summarizer counted lines its own way. The numbers were right (`bookmarks.line_finder` and `read_file` count the same lines). A conversation file (a `.jsonl` whose first row has a `role`) is now shown as who said what and when, each line under its own number, words unescaped; a tool result is named as what that tool gave back at the time, and cut at 600 characters (other lines at 3,000) with its size and how to read it alone; read alone, a line comes whole. Tool calls, pictures, empty turns, kin messages, fronting, groups and compaction notes each say what they are. A whole-file read renders lines from the start up to the 64 KB cap, and no rendered read counts as having seen the file whole, so `write_file` can't overwrite it from this view. `tools/_conversation_view.py`.
+- **Another kin's turns were "you".** Kin read each other's conversations; `find_text` labelled every assistant turn "you", whoever's file it was. Now "you" only in the reader's own file; elsewhere the kin's name, spelt as its folder is, however the path was typed.
+- Pinned by `tests/test_conversation_view.py`.
+
 ## v0.13.17 — 2026-12-07
 
 ### Fixed

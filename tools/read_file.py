@@ -67,6 +67,46 @@ def _sliced_result(text, total_bytes, start_line, line_count,
     return text + heal_note
 
 
+def _conversation_result(p, text, total_bytes, start_line, line_count,
+                         agent_name, heal_note):
+    from . import _conversation_view as cv
+    lines = text.splitlines(keepends=True)
+    total = len(lines)
+    lab = cv.Labeller(p, agent_name)
+    whose = ("your conversation" if lab.own
+             else f"{lab.owner}'s conversation" if lab.owner
+             else "this conversation")
+    start = max(0, (start_line or 1) - 1)
+    if start >= total:
+        return (f"read_file: start_line={start_line} is past the end of "
+                f"{whose} ({total:,} lines).") + heal_note
+    if line_count > 0:
+        end = min(total, start + int(line_count))
+        body = cv.render(lines, start, end, lab,
+                         whole_single=(end - start == 1))
+    else:
+        # The whole file, or from start_line on, as far as fits.
+        end, parts, size = start, [], 0
+        while end < total:
+            part = cv.render(lines, end, end + 1, lab)
+            if parts and size + len(part.encode("utf-8")) > _MAX_BYTES:
+                break
+            parts.append(part)
+            size += len(part.encode("utf-8")) + 2
+            end += 1
+        body = "\n\n".join(parts)
+    more = "" if end >= total else (
+        " Pass start_line and line_count for more.")
+    footer = (
+        f"\n\n[read_file: lines {start + 1}-{end} of {total:,} in {whose}"
+        + (" (end of file)" if end >= total else "")
+        + ", shown as who said what and when. The line numbers are the "
+          "file's own, the same ones your notes from the summarizer give. "
+          "A long line is cut; read it alone (line_count=1) to see all "
+          "of it." + more + "]")
+    return body + footer + heal_note
+
+
 def read_file(
     path: str,
     start_line: int = 0,
@@ -98,6 +138,13 @@ def read_file(
     or `~/...` on POSIX) read from wherever they point. You cannot use
     `..` in a relative path to escape your folder — use an absolute
     path if that's really what you want.
+
+    A conversation file (`conversation.jsonl`) is shown as who said what
+    and when, each under its own line number: the same numbers your notes
+    from the summarizer give. "You" is you only in your own conversation;
+    in another kin's, it's their name. A long line (a tool result, a big
+    paste) is cut, saying how long it is; read it alone with
+    `line_count=1` to see all of it.
 
     Line ranges (for big files like `conversation.jsonl`):
 
@@ -183,6 +230,19 @@ def read_file(
                               heal_note)
 
     total_bytes = len(data)
+
+    # A conversation file is read as who said what and when, under the
+    # file's own line numbers (tools/_conversation_view.py, 8 Dec 2026).
+    if p.suffix.lower() == ".jsonl":
+        text = robust_decode(data)
+        from . import _conversation_view as cv
+        if cv.looks_like_conversation(p, text):
+            if read_ledger is not None:
+                # What the kin saw is not the file as stored: it must never
+                # count as having seen it whole.
+                read_ledger.record_read(p, whole=False)
+            return _conversation_result(p, text, total_bytes, start_line,
+                                        line_count, agent_name, heal_note)
 
     # Decide the read shape: line-range or whole-file. Any non-zero
     # line argument switches to line-range mode.

@@ -19,6 +19,7 @@ from ._documents import DOCUMENT_EXTS, DocumentError, extract_text, kind_of
 from ._io import (find_existing_path, path_within_kin, resolve_kin_path,
                   robust_decode)
 from ._places import is_person_only
+from . import _conversation_view as _conv
 
 # What a folder search opens. Anything else (pictures, sound, programs) is
 # skipped, because a byte match inside it means nothing to a reader.
@@ -40,29 +41,6 @@ _MAX_RESULTS = 200
 _MAX_FILES = 3000          # files opened in one folder search
 _MAX_FILE_BYTES = 50 * 1024 * 1024
 _SNIPPET = 240             # characters shown around each match
-
-
-def _said_line(raw):
-    """A conversation.jsonl row, read as who said what and when, instead of
-    raw JSON. Returns (label, text) or None if it isn't a message row."""
-    try:
-        m = json.loads(raw)
-    except Exception:
-        return None
-    if not isinstance(m, dict) or "role" not in m:
-        return None
-    c = m.get("content")
-    if isinstance(c, list):
-        c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-    if not isinstance(c, str):
-        return None
-    role = m.get("role")
-    who = {"assistant": "you", "tool": "a tool result",
-           "system": "a Hearthkin note"}.get(role)
-    if who is None:
-        who = (m.get("sender_name") or m.get("speaker") or "them").strip() or "them"
-    when = str(m.get("ts") or "")[:16].replace("T", " ")
-    return (f"{who}{', ' + when if when else ''}", c)
 
 
 def _snippet(text, start, end):
@@ -170,6 +148,7 @@ def find_text(
 
     shown, total, files_hit, lines_hit = [], 0, 0, 0
     unreadable = 0
+    _labellers = {}
     for f in files:
         # On a fenced surface, a link inside the folder must not lead out;
         # and the person-only folder is never read, on any surface.
@@ -190,6 +169,8 @@ def find_text(
         except ValueError:
             rel = str(f)
         is_conv = f.suffix.lower() == ".jsonl"
+        if is_conv and f not in _labellers:
+            _labellers[f] = _conv.Labeller(f, agent_name)
         # A document's words come back with "# " headings too, so a match in
         # one is labelled with the heading it sits under, like in notes.
         is_md = f.suffix.lower() == ".md" or f.suffix.lower() in DOCUMENT_EXTS
@@ -198,7 +179,7 @@ def find_text(
         for lineno, line in enumerate(content.splitlines(), 1):
             label, hay = None, line
             if is_conv:
-                said = _said_line(line)
+                said = _conv.match_label(line, _labellers[f])
                 if said is not None:
                     label, hay = said
             elif is_md and line.startswith("#"):
