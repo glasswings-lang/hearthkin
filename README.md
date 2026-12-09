@@ -132,7 +132,7 @@ two shapes:
 - `Hearthkin-Setup-<version>.exe` — installs to
   `C:\Program Files\Glasswings\Hearthkin`, adds a Start Menu entry, and
   offers optional desktop-shortcut and "start with Windows" checkboxes
-  during setup. SmartScreen will likely warn the first time (the build is
+  during setup, and a "Launch Hearthkin" box on the last page. SmartScreen will likely warn the first time (the build is
   unsigned for now); click *More info → Run anyway*.
 - `Hearthkin-Portable-<version>.zip` — unzip anywhere and run
   `Hearthkin.exe` from inside the unzipped folder. The `_internal` folder

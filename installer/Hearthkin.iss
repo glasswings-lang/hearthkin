@@ -59,21 +59,28 @@ UninstallDisplayName={#MyAppName}
 ; Restart Manager integration. When the user runs the installer over
 ; an existing install while Hearthkin is running, Inno Setup detects
 ; the file lock on Hearthkin.exe via the Windows Restart Manager API
-; and offers to close the running instance automatically. After the
-; install finishes, RestartApplications relaunches it.
+; and offers to close the running instance automatically.
 ;
 ; Without these, the installer either fails silently or pops a
 ; "file in use" prompt the user has to resolve manually by hand.
+;
+; RestartApplications is OFF (9 Dec 2026). Restart Manager relaunched
+; Hearthkin from the elevated installer, as the administrator, and it would
+; race the "Launch Hearthkin" box on the last page. That box (in [Run],
+; runasoriginaluser) is now how Hearthkin opens again after an install: as
+; the person, ticked by default.
 CloseApplications=yes
-RestartApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "startmenu";   Description: "Add &Start Menu shortcuts";        GroupDescription: "Additional icons:"
-Name: "desktopicon"; Description: "Create a &desktop shortcut";       GroupDescription: "Additional icons:"; Flags: unchecked
-Name: "startupicon"; Description: "Start Hearthkin when &Windows starts"; GroupDescription: "Auto-start:";  Flags: unchecked
+; No "&" in these: task descriptions are list items, not buttons, so an
+; ampersand is shown as a character rather than making a shortcut key.
+Name: "startmenu";   Description: "Add Start Menu shortcuts";        GroupDescription: "Additional icons:"
+Name: "desktopicon"; Description: "Create a desktop shortcut";       GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "startupicon"; Description: "Start Hearthkin when Windows starts"; GroupDescription: "Auto-start:";  Flags: unchecked
 
 [Files]
 ; PyInstaller onedir output — Hearthkin.exe plus the _internal\ subdir
@@ -130,23 +137,34 @@ Name: "{commondesktop}\{#MyAppName}";      Filename: "{app}\{#MyAppExeName}"; Ic
 ; toggle uses that module, so the in-app toggle is the correct way to
 ; enable auto-start.
 ;
-; This [Registry] entry is intentionally REMOVED to avoid writing to the
-; wrong hive from an elevated process. The installer task "startupicon" is
-; kept for the user-visible checkbox text, but no corresponding registry
-; action is emitted — the user should use Preferences instead.
+; So there is no [Registry] entry. The "startupicon" box is carried out in
+; [Run] below instead: Hearthkin.exe --start-with-windows on, run with
+; runasoriginaluser, writes the entry into the installing person's own
+; settings, the same way Preferences does. (Until 9 Dec 2026 the box was
+; shown but did nothing: the person ticked it on every install, and a
+; login entry left by a run from the code folder went on starting that
+; copy instead.)
 ;
 ; (Reference: Inno Setup docs "Elevated installation: HKCU entries";
 ; Raymond Chen's "The HKCU hive is not the current user's hive when running
 ; elevated" — 2016-06-29.)
 
-; [Run] used to auto-launch Hearthkin.exe at the end of install with
-; the standard "postinstall skipifsilent" flags. Removed deliberately:
-; Inno's docs explicitly recommend NOT auto-launching apps that use
-; CloseApplications=yes Restart Manager integration, because the launch
-; races against RM's "still finishing up" state and can collide with
-; any leftover bootloader processes that didn't exit cleanly. The user
-; can launch from the Start Menu / desktop shortcut after the wizard
-; completes — minor UX cost, structural safety win.
+[Run]
+; Both run as the person who ran the installer (runasoriginaluser), not as
+; the administrator the installer runs as, so each writes and runs in that
+; person's own account.
+;
+; 1. The "Start Hearthkin when Windows starts" box: set the login entry, no
+;    window. Ticking it points the entry at this installed copy, whatever
+;    it pointed at before.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--start-with-windows on"; Tasks: startupicon; StatusMsg: "Setting Hearthkin to start with Windows..."; Flags: runasoriginaluser runhidden waituntilterminated
+; 2. "Launch Hearthkin" on the last page, ticked by default, like most
+;    installers. (Removed once for fear of racing Restart Manager's
+;    relaunch; RestartApplications is now off, so this is the only
+;    relaunch. Hearthkin's single-instance guard makes a second copy bring
+;    the first forward and close, so even a stray double launch is
+;    harmless.)
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch Hearthkin"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [InstallDelete]
 ; Remove the entire _internal\ tree before reinstalling. PyInstaller's

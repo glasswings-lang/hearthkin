@@ -315,6 +315,11 @@ class PrefsTogglesMixin:
                 self._set_status(
                     "Hearthkin will launch when Windows starts."
                 )
+                # The note naming another copy no longer applies.
+                lbl = self.start_with_windows_check.GetLabel()
+                if " (Windows now starts a different copy:" in lbl:
+                    self.start_with_windows_check.SetLabel(
+                        lbl.split(" (Windows now starts a different copy:")[0])
             else:
                 windows_startup.disable()
                 self._set_status(
@@ -335,7 +340,7 @@ class PrefsTogglesMixin:
             # lie about what's registered.
             try:
                 self.start_with_windows_check.SetValue(
-                    windows_startup.is_enabled()
+                    windows_startup.points_here()
                 )
             except Exception:
                 pass

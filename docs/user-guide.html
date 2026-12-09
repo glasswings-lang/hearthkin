@@ -212,7 +212,7 @@
 
 <h3>Option A: Windows installer (recommended)</h3>
 
-<p>Grab the latest <code>Hearthkin-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/glasswings-lang/hearthkin/releases">Releases page</a> and run it. It installs to <code>C:\Program Files\Glasswings\Hearthkin</code>, adds a Start Menu entry, and offers optional desktop shortcut and "start with Windows" checkboxes during install. The installer is unsigned (we don't have a code-signing certificate yet) so SmartScreen will probably show a warning the first time — click <em>More info → Run anyway</em>.</p>
+<p>Grab the latest <code>Hearthkin-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/glasswings-lang/hearthkin/releases">Releases page</a> and run it. It installs to <code>C:\Program Files\Glasswings\Hearthkin</code>, adds a Start Menu entry, and offers optional desktop shortcut and "start with Windows" checkboxes during install. The last page has <strong>Launch Hearthkin</strong>, ticked, so it opens when the install finishes, as you rather than as the administrator the installer runs as. (Before 9 December 2026 the "start with Windows" box did nothing, and there was no launch box.) The installer is unsigned (we don't have a code-signing certificate yet) so SmartScreen will probably show a warning the first time — click <em>More info → Run anyway</em>.</p>
 
 <h3>Option B: Portable zip</h3>
 
@@ -496,9 +496,11 @@ python hearthkin.pyw</code></pre>
 
 <h3>Start with Windows</h3>
 
-<p>Open <strong>Preferences</strong> and toggle <strong>Start Hearthkin when Windows starts</strong>. This adds (or removes) an entry under <code>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run</code> pointing at your installed Hearthkin executable. Per-user only — no admin elevation needed; the entry follows your user account. The installer also offers this as an opt-in checkbox during install.</p>
+<p>Open <strong>Preferences</strong> and toggle <strong>Start Hearthkin when Windows starts</strong>. This adds (or removes) an entry under <code>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run</code> pointing at your installed Hearthkin executable. Per-user only — no admin elevation needed; the entry follows your user account. The installer also offers this as an opt-in checkbox during install, and since 9 December 2026 that box really sets it (before, it was shown but did nothing).</p>
 
-<p>If you reinstall Hearthkin to a different location, toggle the checkbox off and back on to refresh the path stored in the registry.</p>
+<p>The checkbox is ticked only when Windows starts <em>this</em> copy of Hearthkin. If it starts a different copy (an old install, or Hearthkin run from its source code), the checkbox is unticked and its label says which copy Windows starts; tick it to start this one instead. The installed Hearthkin also does this by itself each time it opens: if Windows is set to start Hearthkin at login but starts a different copy, it points it at the installed one, says so on the status line, and writes a line in <code>logs/windows_startup.log</code>. It never turns starting with Windows on if it was off, and a copy run from source never takes login over. This matters beyond login: scheduled wake-ups run from whichever copy of Hearthkin opened last.</p>
+
+<p>If you reinstall Hearthkin to a different location, opening the new one points the entry at it.</p>
 
 <h2 class="part-divider" id="part-2">Part 2 — For the person who set this up</h2>
 <p class="part-intro"><strong>Everything below is optional.</strong> If you just chat with your kin, you can stop here. This part is for whoever installs and tunes Hearthkin — models and their costs, tools, the Telegram bot, voice, scheduled wake-ups, and prompt editing.</p>

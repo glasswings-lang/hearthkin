@@ -2608,6 +2608,9 @@ ALWAYS_ON_LOGS = (
     "desktop_failures.log", "room_failures.log", "kin_messages.log",
     # Nightly kin backups (scripts/backup_kin.py, 24 Nov 2026).
     "kin_backups.log",
+    # The installed copy taking back a login entry (windows_startup.py,
+    # 9 Dec 2026).
+    "windows_startup.log",
 )
 for _log_name in ALWAYS_ON_LOGS:
     trim_log_file(LOGS_DIR / _log_name)

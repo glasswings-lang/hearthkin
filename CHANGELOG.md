@@ -2,6 +2,20 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.19 — unreleased (branch installer-fixes)
+
+### Fixed
+
+- **The installer's "Start Hearthkin when Windows starts" box did nothing.** Its registry action had been removed (an elevated installer writes HKCU into the administrator's hive) and the box was left showing. It's now carried out in `[Run]`: `Hearthkin.exe --start-with-windows on`, `runasoriginaluser`, which writes the installing person's own Run entry through `windows_startup` (`apply_cli`, handled in `hearthkin.pyw` before any window).
+- **Preferences said "starts with Windows" for any entry,** including one that starts another copy. Found on the maintainer's machine: a Run entry left by a run from the source folder had been starting that copy at every login for months, while the installed copy showed the box ticked; since wake-up tasks follow whichever copy opens (`cron_helpers.sync_all_kins_blocking`), wake-ups ran from source too, and an unreleased branch checked out there ran on the real install. The box is now ticked only when the entry starts this copy (`windows_startup.points_here`); an entry for another copy is named in its label.
+- **The installed Hearthkin takes back a login entry that starts another copy** (`heal_if_elsewhere`, frozen only, at startup): status line plus `logs/windows_startup.log`. Never turns the entry on if it was off; a source run never takes login over.
+- **Stray "&" on the installer's checkboxes.** Task descriptions are list items, not buttons; the ampersands showed as characters.
+
+### Added
+
+- **"Launch Hearthkin" on the installer's last page**, ticked, `runasoriginaluser`. `RestartApplications` is now off: Restart Manager relaunched Hearthkin as the administrator and raced this box. The single-instance guard makes a stray double launch harmless.
+- Pinned by `tests/test_start_with_windows.py` (a stand-in registry; the real one is never touched).
+
 ## v0.13.18 — 2026-12-08
 
 ### Fixed

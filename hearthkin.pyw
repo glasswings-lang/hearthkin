@@ -579,6 +579,19 @@ def main():
         import hearthkin_cron
         sys.exit(hearthkin_cron.main(argv))
 
+    # --start-with-windows on|off: set the login entry and exit, no window.
+    # The installer's "Start Hearthkin when Windows starts" box runs this as
+    # the person installing (9 Dec 2026); see windows_startup.apply_cli.
+    try:
+        import windows_startup
+        code = windows_startup.apply_cli(sys.argv[1:])
+        if code is not None:
+            sys.exit(code)
+    except SystemExit:
+        raise
+    except Exception:
+        pass
+
     app = wx.App(False)
 
     # Single-instance guard. Hearthkin owns a system-tray icon,
@@ -608,6 +621,17 @@ def main():
 
     frame = Hearthkin()
     frame.Show()
+    # The installed Hearthkin takes back a login entry that starts another
+    # copy (the code folder, an old install), and says so (9 Dec 2026).
+    try:
+        import windows_startup
+        _old = windows_startup.heal_if_elsewhere()
+        if _old:
+            wx.CallLater(1500, frame._set_status,
+                         "Windows was set to start a different copy of "
+                         "Hearthkin at login. It now starts this one.")
+    except Exception:
+        pass
     # wxFrame.Show() doesn't reliably bring the window to the
     # foreground on Windows — Explorer can keep focus during fast
     # launches, and Windows' foreground-lock protection silently

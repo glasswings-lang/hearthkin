@@ -130,3 +130,74 @@ def current_command():
                 return ""
     except OSError:
         return ""
+
+
+def _norm(cmd):
+    return " ".join(str(cmd or "").replace('"', " ").split()).casefold()
+
+
+def points_here():
+    """True when the login entry starts THIS copy of Hearthkin. An entry
+    for another copy (the code folder, an old install) is not "on" for this
+    one (9 Dec 2026: Preferences said "on" for any entry, so an entry left
+    by a run from the code folder read as the installed copy starting, for
+    months)."""
+    cur = current_command()
+    return bool(cur) and _norm(cur) == _norm(launch_command())
+
+
+def entry_elsewhere():
+    """The registered command when it starts a different copy, else ""."""
+    cur = current_command()
+    if cur and not points_here():
+        return cur
+    return ""
+
+
+def heal_if_elsewhere():
+    """Run by the INSTALLED Hearthkin at startup: if Windows is set to start
+    Hearthkin at login but starts a different copy, point it here. Returns
+    the old command when it changed one, else "". A copy run from the code
+    folder never does this, so testing from source doesn't take over login,
+    and nothing is turned on that was off."""
+    if not getattr(sys, "frozen", False):
+        return ""
+    old = entry_elsewhere()
+    if not old:
+        return ""
+    try:
+        enable()
+    except Exception:
+        return ""
+    try:
+        from hearthkin_paths import logs_dir
+        import datetime
+        d = logs_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        with open(d / "windows_startup.log", "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.datetime.now().isoformat(timespec='seconds')} "
+                     f"login entry pointed at {old}; now {launch_command()}\n")
+    except Exception:
+        pass
+    return old
+
+
+def apply_cli(argv):
+    """`Hearthkin.exe --start-with-windows on|off`: set the login entry and
+    exit, with no window. The installer runs this as the person who ran it,
+    not as the administrator, which is what makes its checkbox work:
+    writing the entry from the elevated installer wrote the administrator's
+    settings, so the box had been doing nothing. Returns an exit code, or
+    None when the flag isn't there."""
+    if "--start-with-windows" not in argv:
+        return None
+    i = argv.index("--start-with-windows")
+    want = (argv[i + 1] if i + 1 < len(argv) else "on").lower()
+    try:
+        if want == "off":
+            disable()
+        else:
+            enable()
+        return 0
+    except Exception:
+        return 1

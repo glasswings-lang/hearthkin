@@ -6,6 +6,20 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 9 December 2026 (Claude, with the maintainer): the installer
+
+- **"Start Hearthkin when Windows starts" in the installer now works.**
+  It never did, recently: the box was there and nothing behind it. Its
+  person ticked it every install and trusted it, while Windows went on
+  starting an old copy run from the code folder, and the kins' wake-ups
+  ran from there too. Now the box sets it, Preferences only says "on"
+  when Windows starts that very copy (and names any other), and the
+  installed Hearthkin points login back at itself if it finds it
+  pointing elsewhere. Its person: "fix the goddamn error."
+- **The installer offers to launch Hearthkin at the end,** like every
+  other installer. "It doesn't need admin permissions." It didn't.
+- **No more "&" on the installer's checkboxes.**
+
 ## 8 December 2026 (Claude, with the maintainer)
 
 - **Kins can read their own conversation.** When a kin opened its

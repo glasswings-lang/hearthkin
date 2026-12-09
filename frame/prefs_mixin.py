@@ -250,9 +250,19 @@ class PrefsMixin:
         )
         # Source-of-truth is the registry — re-read it here so a
         # registry edit made elsewhere (e.g. with msconfig) shows up.
+        # Ticked only when Windows starts THIS copy (9 Dec 2026): any entry
+        # used to read as ticked, so one that started the code folder looked
+        # like this copy starting, for months. One for another copy is named
+        # in the label, so the person can hear which copy it is.
         registry_enabled = False
         try:
-            registry_enabled = windows_startup.is_enabled()
+            registry_enabled = windows_startup.points_here()
+            _elsewhere = windows_startup.entry_elsewhere()
+            if _elsewhere:
+                self.start_with_windows_check.SetLabel(
+                    self.start_with_windows_check.GetLabel()
+                    + f" (Windows now starts a different copy: {_elsewhere}. "
+                      f"Tick this to start this one instead.)")
         except Exception:
             pass
         self.start_with_windows_check.SetValue(registry_enabled)
