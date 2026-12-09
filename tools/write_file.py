@@ -137,6 +137,10 @@ def write_file(path: str, content: str, agent_name: str = "",
     # This tool replaces a file whole, so one call can end a kin's identity
     # with no error and no undo. Copy the soul / memory index aside first --
     # and any other file too, into a short rolling backup.
+    import logbook
+    _existed = p.is_file()
+    _own = logbook.own_settings_kind(p, agent_name) if agent_name else None
+    _before = logbook.snapshot(p) if _own else None
     backup_note = (backup_identity_file(p, agent_name)
                    or backup_file_before_change(p, agent_name))
     if as_document:
@@ -149,6 +153,8 @@ def write_file(path: str, content: str, agent_name: str = "",
             return f"write_file: could not write {p}: {e}"
         if read_ledger is not None:
             read_ledger.record_write(p, whole=True)
+        if _existed and agent_name:
+            logbook.file_replaced(agent_name, p, bool(backup_note))
         return (f"write_file: made a {describe(ext.lstrip('.'))} "
                 f"({len(data):,} bytes) at {p}{path_heal_note}{backup_note}")
     try:
@@ -157,6 +163,10 @@ def write_file(path: str, content: str, agent_name: str = "",
         return f"write_file: could not write {p}: {e}"
     if read_ledger is not None:
         read_ledger.record_write(p, whole=True)
+    if _own:
+        logbook.after_own_settings_write(agent_name, _own, _before, p)
+    elif _existed and agent_name:
+        logbook.file_replaced(agent_name, p, bool(backup_note))
     return (f"write_file: wrote {len(content.encode('utf-8'))} bytes to "
             f"{p}{path_heal_note}{backup_note}"
             f"{identity_misplacement_note(p, agent_name)}")

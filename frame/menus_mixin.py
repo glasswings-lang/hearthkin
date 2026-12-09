@@ -184,6 +184,11 @@ class MenusMixin:
             wx.ID_ANY, "Speed chec&k…",
         )
         tools_menu.AppendSeparator()
+        # The logbook of what changed (logbook.py, 9 Dec 2026): settings,
+        # places, commands, moved and replaced files, in plain sentences.
+        self.mnu_logbook = tools_menu.Append(
+            wx.ID_ANY, "&What changed (the logbook)",
+        )
         self.mnu_open_logs = tools_menu.Append(
             wx.ID_ANY, "Open &logs folder",
         )
@@ -282,6 +287,9 @@ class MenusMixin:
                   lambda _e: self.show_about_dialog(),
                   self.mnu_about)
         self.Bind(wx.EVT_MENU,
+                  lambda _e: self._on_open_logbook(),
+                  self.mnu_logbook)
+        self.Bind(wx.EVT_MENU,
                   lambda _e: self._on_open_logs_folder(),
                   self.mnu_open_logs)
         self.Bind(wx.EVT_MENU,
@@ -340,6 +348,38 @@ class MenusMixin:
             )
         except Exception:
             pass
+
+    def _on_open_logbook(self):
+        """Open the logbook of what changed in the text editor, after
+        checking its seals. If it was changed outside Hearthkin, a line
+        saying so is written first and the status line says it too."""
+        try:
+            import logbook
+            log, _seals = logbook._paths()
+            if not log.exists():
+                logbook.record("The logbook begins. From here on, every "
+                               "change to a kin's settings, places and tools, "
+                               "every command a kin runs, and every file a "
+                               "kin moves or replaces is written here.")
+            tampered = logbook.note_if_tampered()
+            if sys.platform == "win32":
+                os.startfile(str(log))
+            elif sys.platform == "darwin":
+                import subprocess
+                subprocess.run(["open", str(log)])
+            else:
+                import subprocess
+                subprocess.run(["xdg-open", str(log)])
+            msg = ("Opened the logbook. It was changed outside Hearthkin; "
+                   "the last line says where." if tampered
+                   else "Opened the logbook of what changed.")
+            self._set_status(msg)
+        except Exception as e:
+            self._set_status(f"Couldn't open the logbook: {e}")
+            try:
+                nvda_speak(f"Couldn't open the logbook: {e}")
+            except Exception:
+                pass
 
     def _on_open_logs_folder(self):
         """Open ~/.hearthkin/logs/ in Explorer (or the platform's

@@ -68,9 +68,11 @@ check("Can write here, Add folder, Add file, Remove, Save, Cancel are all reacha
       labels)
 lines = [dlg.lst.GetString(i) for i in range(dlg.lst.GetCount())]
 check("each place reads out what it is, where, and read and write",
-      len(lines) == 2 and lines[0].startswith("The kin inbox:")
+      len(lines) == 3 and lines[0].startswith("The kin inbox:")
       and lines[1].startswith("The house folder, shared by every kin:")
-      and all(l.endswith("read and write") for l in lines), lines)
+      and lines[2].startswith("The logbook of what changed, shared by every kin:")
+      and all(l.endswith("read and write") for l in lines[:2])
+      and lines[2].endswith("read only"), lines)
 
 dlg.lst.SetSelection(1)
 dlg._sync_write()
@@ -84,29 +86,30 @@ asked = []
 msg = dlg.add_path(str(Path.home()), confirm=lambda q: asked.append(q) or False)
 check("adding the whole home folder asks first, and No adds nothing",
       asked and "home folder" in asked[0] and msg == "Not added."
-      and dlg.lst.GetCount() == 2, (asked, msg))
+      and dlg.lst.GetCount() == 3, (asked, msg))
 asked.clear()
 msg = dlg.add_path(str(kin_dir("Bramble")), confirm=lambda q: asked.append(q) or False)
 check("adding another kin's folder asks first, naming that kin",
       asked and "Bramble" in asked[0], asked)
 msg = dlg.add_path(str(config_dir() / "person-only"))
 check("the person-only folder can't be added", "only you decide" in msg
-      and dlg.lst.GetCount() == 2, msg)
+      and dlg.lst.GetCount() == 3, msg)
 msg = dlg.add_path(str(books))
 check("an ordinary folder is added, read only to begin with",
-      msg == "" and dlg.lst.GetCount() == 3
-      and dlg.lst.GetString(2).startswith("Folder:")
-      and dlg.lst.GetString(2).endswith("read only"), dlg.lst.GetString(2))
+      msg == "" and dlg.lst.GetCount() == 4
+      and dlg.lst.GetString(3).startswith("Folder:")
+      and dlg.lst.GetString(3).endswith("read only"), dlg.lst.GetString(3))
 dlg.lst.SetSelection(0)
 dlg._on_remove(None)
 check("Remove takes the selected place off",
-      dlg.lst.GetCount() == 2 and dlg.lst.GetString(0).startswith("The house folder"))
+      dlg.lst.GetCount() == 3 and dlg.lst.GetString(0).startswith("The house folder"))
 
 dlg.EndModal = lambda code: None
 dlg._on_save(None)
 saved = _places.load_raw("Sorrel")
 check("Save writes the list where kin can't reach it",
       saved == [{"path": "house", "write": False},
+                {"path": "logbook", "write": False},
                 {"path": str(books.resolve()), "write": False}], saved)
 dlg.Destroy()
 

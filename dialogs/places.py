@@ -26,6 +26,8 @@ def label_for(entry):
     real = _places.entry_path(raw)
     name = ("The kin inbox" if raw == _places.INBOX else
             "The house folder, shared by every kin" if raw == _places.HOUSE
+            else "The logbook of what changed, shared by every kin"
+            if raw == _places.LOGBOOK
             else ("Folder" if real.is_dir() else "File"))
     rw = "read and write" if entry.get("write") else "read only"
     return f"{name}: {real}, {rw}"

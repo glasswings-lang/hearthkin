@@ -15,6 +15,17 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   to the end of the settings file made it unreadable, and the kin
   quietly fell back to a different model.
 
+## 9 December 2026 (Claude, with the maintainer), on a branch, not released
+
+- **A logbook of what changed.** One plain text file you can open from
+  the Tools menu: every change to a kin's settings, places and tools, and
+  who made it; every command a kin runs; every file a kin moves or
+  replaces whole. Each line is a dated sentence. Every kin can read it;
+  only Hearthkin writes it, and if anything changes it from outside, it
+  says so. Every kin asked for this first, in their reviews of the
+  person-only settings plan: "a ledger turns drift into history." Its
+  person asked that it be something it can read without knowing code.
+
 ## 10 December 2026, later: one list for when nobody's watching
 
 - **"Leave these tools out" now covers heartbeats as well as wake-ups.**

@@ -3422,7 +3422,26 @@ def save_agent_config(name, cfg):
                                        "save_agent_config merge", e)
                 except Exception:
                     pass
+        # The logbook (logbook.py): what this save changed, against what the
+        # file said just before. A kin with no settings file yet is a new
+        # kin, said in one line rather than every default listed.
+        _was_there = cfg_path.exists()
+        _before = None
+        if _was_there:
+            try:
+                _before = _load_agent_config_raw(name)
+            except Exception:
+                _before = None
         atomic_write_json(cfg_path, dict(to_write))
+        try:
+            import logbook
+            if not _was_there:
+                logbook.record(f"Settings were made for a new kin, {name}.")
+            elif _before is not None:
+                logbook.settings_changed(name, _before, dict(to_write),
+                                         "hearthkin")
+        except Exception:
+            pass
         seen = copy.deepcopy(dict(to_write))
         _CFG_SEEN[name] = seen
         if isinstance(cfg, _LoadedConfig):

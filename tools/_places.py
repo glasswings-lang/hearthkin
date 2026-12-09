@@ -30,8 +30,10 @@ from hearthkin_paths import config_dir, kin_dir
 
 INBOX = "inbox"
 HOUSE = "house"
+LOGBOOK = "logbook"
 DEFAULT_PLACES = [{"path": INBOX, "write": True},
-                  {"path": HOUSE, "write": True}]
+                  {"path": HOUSE, "write": True},
+                  {"path": LOGBOOK, "write": False}]
 
 
 def person_only_dir():
@@ -95,6 +97,9 @@ def entry_path(raw):
         return inbox_file()
     if raw == HOUSE:
         return house_dir()
+    if raw == LOGBOOK:
+        from hearthkin_paths import logs_dir
+        return logs_dir() / "what-changed.txt"
     return Path(str(raw)).expanduser()
 
 
@@ -110,6 +115,15 @@ def load_raw(kin):
                 if isinstance(e, dict) and str(e.get("path") or "").strip():
                     out.append({"path": str(e["path"]).strip(),
                                 "write": bool(e.get("write"))})
+            # The logbook (9 Dec 2026) is offered once to a list made before
+            # it existed, read only. Taken off by the person, it stays off.
+            if not data.get("logbook_offered"):
+                if not any(e["path"] == LOGBOOK for e in out):
+                    out.append({"path": LOGBOOK, "write": False})
+                try:
+                    _write(kin, out)
+                except OSError:
+                    pass
             return out
         except Exception:
             # Unreadable: never wider than the defaults.
@@ -123,12 +137,62 @@ def load_raw(kin):
     return defaults
 
 
-def save_raw(kin, entries):
+def _write(kin, entries):
     f = _places_file(kin)
     f.parent.mkdir(parents=True, exist_ok=True)
     clean = [{"path": str(e["path"]).strip(), "write": bool(e.get("write"))}
              for e in entries if str(e.get("path") or "").strip()]
-    f.write_text(json.dumps({"places": clean}, indent=2), encoding="utf-8")
+    try:
+        data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+    data["places"] = clean
+    data["logbook_offered"] = True
+    f.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return clean
+
+
+def _place_words(e):
+    name = {INBOX: "the kin inbox", HOUSE: "the house folder",
+            LOGBOOK: "the logbook"}.get(e["path"], e["path"])
+    return f"{name} ({'read and write' if e['write'] else 'read only'})"
+
+
+def save_raw(kin, entries):
+    """Save the person's list, and write what changed in the logbook."""
+    f = _places_file(kin)
+    old = None
+    if f.is_file():
+        try:
+            old = [{"path": str(e["path"]).strip(), "write": bool(e.get("write"))}
+                   for e in (json.loads(f.read_text(encoding="utf-8"))
+                             .get("places") or [])
+                   if isinstance(e, dict) and str(e.get("path") or "").strip()]
+        except Exception:
+            old = None
+    new = _write(kin, entries)
+    if old is None:
+        return
+    try:
+        import logbook
+        was = {e["path"]: e for e in old}
+        now = {e["path"]: e for e in new}
+        bits = []
+        for p in now:
+            if p not in was:
+                bits.append("added " + _place_words(now[p]))
+            elif now[p]["write"] != was[p]["write"]:
+                bits.append("changed " + _place_words(now[p]))
+        for p in was:
+            if p not in now:
+                bits.append("took away " + _place_words(was[p]))
+        if bits:
+            logbook.record(f"{kin}'s places were changed in Hearthkin: "
+                           + "; ".join(bits) + ".")
+    except Exception:
+        pass
 
 
 def places(kin):
@@ -160,7 +224,8 @@ def describe(kin):
     parts = []
     for root, write, raw in places(kin):
         name = ("the kin inbox" if raw == INBOX else
-                "the house folder" if raw == HOUSE else str(root))
+                "the house folder" if raw == HOUSE else
+                "the logbook of what changed" if raw == LOGBOOK else str(root))
         parts.append(f"{name} ({root}, {'read and write' if write else 'read only'})")
     return "; ".join(parts) if parts else "none"
 

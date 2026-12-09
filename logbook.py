@@ -1,0 +1,416 @@
+# SPDX-License-Identifier: CC0-1.0
+"""What changed: one plain logbook for the person and the kin (9 Dec 2026).
+
+Every kin in the house asked for the same thing first, in their reviews of
+the person-only settings design: a record of every change before any new
+lock. "A ledger turns 'drift' into 'history.'" The person asked for it to be
+something they can read without knowing code. So this is a text file of
+sentences, oldest first, one line each:
+
+    9 December 2026, 7:42 am. Tensor changed its own settings file: its
+    model is now kimi-k3 (it was glm-5.2).
+
+What goes in: a kin's settings changing (and who changed them: the kin with
+its file tools, or Hearthkin's windows and menus), a kin's places changing,
+every command a kin runs, and a kin moving a file or replacing a whole one.
+Not small edits, not memory notes, and not the bookkeeping Hearthkin does on
+its own (where the summarizer has read up to, and the like): those would
+bury the rest. Secrets are never written: a changed token says "changed (not
+shown)".
+
+Where: logs/what-changed.txt. Every kin can read it; only Hearthkin writes
+it. Kin file tools refuse to write anywhere in the logs folder, on every
+surface (tools/_io.py). A kin allowed to run commands at full trust can
+still reach it, because full trust means everything the person's account
+can do. So each line is also sealed: what-changed.seals, beside it, holds a
+short fingerprint of every line, each worked out from the line before. A
+line changed or taken out breaks the chain from there on. check() finds the
+first broken line; note_if_tampered() then writes a line saying so, plainly,
+and the chain carries on from what the file now says. The seals file is not
+for reading.
+
+Never raises: a logbook that fails must never stop what it records.
+"""
+
+import datetime
+import hashlib
+import os
+import threading
+import time
+
+from hearthkin_paths import logs_dir
+
+LOG_NAME = "what-changed.txt"
+SEAL_NAME = "what-changed.seals"
+_LOCK = threading.Lock()
+
+# Settings Hearthkin changes on its own, as bookkeeping. Logging these would
+# bury every real change (the distiller moves its offsets after every batch).
+BOOKKEEPING = {
+    "distill_offsets", "distill_walk_scopes", "distill_walk_prior_offsets",
+    "distill_walk_pacing", "distill_advanced_at", "rooms",
+}
+
+# Words that mark a secret anywhere in a setting's path. Its value is never
+# written, before or after.
+_SECRET_WORDS = ("token", "password", "secret", "api_key", "apikey")
+
+# Plain names for the settings a person is likely to meet. Anything not here
+# is named as it's stored, which is still exact.
+PLAIN = {
+    "model": "its model",
+    "temperature": "its temperature",
+    "top_p": "top_p", "top_k": "top_k", "min_p": "min_p",
+    "num_predict": "how long its replies can run (tokens)",
+    "num_ctx": "its context window (tokens)",
+    "think": "thinking", "think_effort": "how hard it thinks",
+    "show_thinking": "showing its thinking",
+    "tool_trust": "how much its commands are trusted",
+    "remote_unattended_exec": "running commands with nobody watching",
+    "remote_unconfined_files": "file tools reaching outside its folder on Telegram and Discord",
+    "wakeup_unconfined_files": "file tools reaching outside its folder on wake-ups",
+    "heartbeat_unconfined_files": "file tools reaching outside its folder on heartbeats",
+    "cron_tools_off": "tools switched off on wake-ups",
+    "proactive_tools_off": "tools switched off on heartbeats",
+    "cron_entries": "its wake-ups",
+    "ollama_host_name": "the machine its model runs on",
+    "kin_led_compaction": "compacting by itself",
+    "compact_hint_pct": "when it's told the conversation is getting full (percent)",
+    "voice.enabled": "its voice", "voice.voice_id": "which voice it speaks with",
+    "heartbeat.enabled": "heartbeats", "heartbeat.times": "its heartbeat times",
+    "heartbeat.every_minutes": "how often its heartbeat comes (minutes)",
+    "heartbeat.quiet_minutes": "how long a heartbeat waits for quiet (minutes)",
+    "heartbeat.history_tokens": "how much conversation a heartbeat brings (tokens)",
+    "heartbeat.kin_messages_per_day": "its daily limit on letters to other kin",
+    "heartbeat.destination": "where its reach-outs go",
+    "heartbeat.allowed_destinations": "the places its reach-outs may go",
+    "telegram.enabled": "Telegram", "discord.enabled": "Discord",
+    "telegram.bot_token": "its Telegram bot's token",
+    "discord.bot_token": "its Discord bot's token",
+    "park_password": "its park password",
+    "park": "how it plays in the park",
+    "cache_ttl": "how long its prompt cache lasts",
+    "keep_alive": "how long its model stays loaded",
+    "memory_model": "the model that writes its memory notes",
+    "listen_model": "the model it listens with",
+    "look_model": "the model it looks with",
+    "telegram.allow_from": "who may talk to it on Telegram",
+    "discord.allow_from": "who may talk to it on Discord",
+    "tools": "its tools",
+    "places": "its places",
+}
+
+
+def _paths():
+    d = logs_dir()
+    return d / LOG_NAME, d / SEAL_NAME
+
+
+def _stamp(now=None):
+    t = now or datetime.datetime.now()
+    hour = t.strftime("%I").lstrip("0") or "12"
+    return (f"{t.day} {t.strftime('%B %Y')}, {hour}:{t.strftime('%M')} "
+            f"{t.strftime('%p').lower()}")
+
+
+def _seal(prev, line):
+    return hashlib.sha256((prev + "\n" + line).encode("utf-8")).hexdigest()[:16]
+
+
+class _FileLock:
+    """Across processes too: a wake-up runs in its own process and writes
+    here while the app does. Waits, never fails: after a few seconds it
+    writes anyway, since losing the line would be worse."""
+
+    def __init__(self, path):
+        self.path = path
+        self.fh = None
+
+    def __enter__(self):
+        try:
+            self.fh = open(self.path, "a+b")
+            deadline = time.time() + 5
+            while True:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        self.fh.seek(0)
+                        msvcrt.locking(self.fh.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(self.fh.fileno(),
+                                    fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return self
+                except OSError:
+                    if time.time() > deadline:
+                        return self
+                    time.sleep(0.05)
+        except OSError:
+            return self
+
+    def __exit__(self, *a):
+        try:
+            if self.fh is not None:
+                if os.name == "nt":
+                    import msvcrt
+                    self.fh.seek(0)
+                    try:
+                        msvcrt.locking(self.fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    except OSError:
+                        pass
+                self.fh.close()
+        except OSError:
+            pass
+
+
+def _read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read().splitlines()
+    except OSError:
+        return []
+
+
+def _append_raw(sentence, now=None):
+    log, seals = _paths()
+    line = f"{_stamp(now)}. {sentence.strip()}"
+    line = " ".join(line.split())          # one line, always
+    prev_seals = _read_lines(seals)
+    prev = prev_seals[-1] if prev_seals else ""
+    with open(log, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(line + "\n")
+    with open(seals, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(_seal(prev, line) + "\n")
+
+
+def record(sentence, now=None):
+    """Write one plain sentence to the logbook, sealed."""
+    try:
+        log, seals = _paths()
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with _LOCK, _FileLock(str(log) + ".lock"):
+            _note_if_tampered_locked()
+            _append_raw(sentence, now)
+    except Exception:
+        pass
+
+
+def check():
+    """None when every line matches its seal; otherwise the 1-based number
+    of the first line that doesn't (or that has no seal, or a seal with no
+    line)."""
+    log, seals = _paths()
+    lines, marks = _read_lines(log), _read_lines(seals)
+    prev = ""
+    for i, line in enumerate(lines):
+        if i >= len(marks) or marks[i] != _seal(prev, line):
+            return i + 1
+        prev = marks[i]
+    if len(marks) > len(lines):
+        return len(lines) + 1
+    return None
+
+
+def _note_if_tampered_locked():
+    bad = check()
+    if bad is None:
+        return False
+    log, seals = _paths()
+    lines = _read_lines(log)
+    before = lines[bad - 2] if bad >= 2 and bad - 2 < len(lines) else ""
+    when = before.split(". ", 1)[0] if before else "the start"
+    # Reseal what the file says now, then say what happened.
+    prev, fresh = "", []
+    for line in lines:
+        prev = _seal(prev, line)
+        fresh.append(prev)
+    try:
+        with open(seals, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("".join(s + "\n" for s in fresh))
+    except OSError:
+        return False
+    where = ("from the very first line on" if bad == 1 else
+             f"from line {bad} on, after the entry for {when}")
+    _append_raw(f"Hearthkin noticed this logbook was changed outside "
+                f"Hearthkin, {where}. The lines from there may not be what "
+                f"was first written.")
+    return True
+
+
+def note_if_tampered():
+    """Check the seals; if anything was changed outside Hearthkin, write a
+    line saying so and carry on from there. True if it found something."""
+    try:
+        log, _ = _paths()
+        if not log.exists():
+            return False
+        with _LOCK, _FileLock(str(log) + ".lock"):
+            return _note_if_tampered_locked()
+    except Exception:
+        return False
+
+
+# ── Describing a settings change ──────────────────────────────────────────
+
+
+def _flatten(d, prefix=""):
+    out = {}
+    for k, v in (d or {}).items():
+        key = f"{prefix}{k}"
+        if isinstance(v, dict):
+            out.update(_flatten(v, key + "."))
+        else:
+            out[key] = v
+    return out
+
+
+def _is_secret(key):
+    low = key.lower()
+    return any(w in low for w in _SECRET_WORDS)
+
+
+def _show(v):
+    if isinstance(v, bool):
+        return "on" if v else "off"
+    if v is None or v == "" or v == []:
+        return "nothing"
+    if isinstance(v, list):
+        s = ", ".join(str(x) if not isinstance(x, dict) else "…" for x in v)
+    else:
+        s = str(v)
+    s = " ".join(s.split())
+    return s if len(s) <= 80 else s[:80] + "…"
+
+
+def describe_change(before, after):
+    """Plain phrases for what differs between two settings dicts, skipping
+    bookkeeping and never showing a secret. [] when nothing that matters
+    changed."""
+    b = {k: v for k, v in _flatten(before or {}).items()
+         if k.split(".")[0] not in BOOKKEEPING}
+    a = {k: v for k, v in _flatten(after or {}).items()
+         if k.split(".")[0] not in BOOKKEEPING}
+    phrases = []
+    for key in sorted(set(a) | set(b)):
+        if a.get(key, "§") == b.get(key, "§"):
+            continue
+        name = PLAIN.get(key, key)
+        if key.split(".")[0] == "cron_entries":
+            name = PLAIN["cron_entries"]
+            phrase = f"{name} changed"
+        elif _is_secret(key):
+            phrase = f"{name} changed (not shown)"
+        elif key not in b:
+            phrase = f"{name} is now {_show(a[key])}"
+        elif key not in a:
+            phrase = f"{name} was removed (it was {_show(b[key])})"
+        else:
+            phrase = f"{name} is now {_show(a[key])} (it was {_show(b[key])})"
+        if phrase not in phrases:
+            phrases.append(phrase)
+    return phrases
+
+
+def settings_changed(kin, before, after, by):
+    """`by`: "kin" (its own file tools), "hearthkin" (a window or menu in
+    Hearthkin), or a short plain phrase."""
+    phrases = describe_change(before, after)
+    if not phrases:
+        return
+    who = {"kin": f"{kin} changed its own settings file with its file tools",
+           "hearthkin": f"{kin}'s settings were changed in Hearthkin "
+                        f"(a settings window or a menu)"}.get(by, by)
+    record(f"{who}: " + "; ".join(phrases) + ".")
+
+
+# ── What a kin's own file tools did ───────────────────────────────────────
+
+
+def _kin_root(kin):
+    try:
+        from hearthkin_paths import kin_dir
+        return kin_dir(kin).resolve()
+    except Exception:
+        return None
+
+
+def _rel(path, kin):
+    """A path as the kin would say it: inside its folder, relative."""
+    root = _kin_root(kin)
+    try:
+        p = os.path.abspath(str(path))
+        if root is not None:
+            r = os.path.relpath(p, str(root))
+            if not r.startswith(".."):
+                return r.replace("\\", "/")
+        return p
+    except Exception:
+        return str(path)
+
+
+def own_settings_kind(path, kin):
+    """"config" or "tools" when `path` is the kin's own settings file or
+    tools list, else None."""
+    root = _kin_root(kin)
+    if root is None:
+        return None
+    try:
+        p = os.path.normcase(os.path.abspath(str(path)))
+        for name in ("config.json", "tools.json"):
+            if p == os.path.normcase(str(root / name)):
+                return name.split(".")[0]
+    except Exception:
+        pass
+    return None
+
+
+def snapshot(path):
+    """The JSON in `path` now, or None."""
+    try:
+        import json
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def after_own_settings_write(kin, kind, before, path):
+    """Call after a kin's file tool wrote its own config.json or tools.json,
+    with what the file held before."""
+    try:
+        after = snapshot(path)
+        if kind == "config":
+            if after is None:
+                record(f"{kin} changed its own settings file with its file "
+                       f"tools, and it no longer reads as settings.")
+            else:
+                settings_changed(kin, before or {}, after, "kin")
+        elif kind == "tools":
+            had = set((before or {}).get("enabled") or [])
+            has = set((after or {}).get("enabled") or [])
+            bits = []
+            if has - had:
+                bits.append("switched on " + ", ".join(sorted(has - had)))
+            if had - has:
+                bits.append("switched off " + ", ".join(sorted(had - has)))
+            if bits:
+                record(f"{kin} changed its own tools list with its file "
+                       f"tools: " + "; ".join(bits) + ".")
+    except Exception:
+        pass
+
+
+def file_moved(kin, kind, src, dst):
+    record(f"{kin} moved the {kind} {_rel(src, kin)} to {_rel(dst, kin)}.")
+
+
+def file_replaced(kin, path, backed_up):
+    record(f"{kin} replaced the whole of {_rel(path, kin)} with its file "
+           f"tools" + (", after keeping a copy of the old one" if backed_up
+                       else "") + ".")
+
+
+def command_run(kin, command, cwd):
+    where = _rel(cwd, kin)
+    where = "its own folder" if where in (".", "") else where
+    record(f"{kin} ran a command, in {where}: {command}")

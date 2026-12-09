@@ -2,6 +2,18 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## Unreleased (branch person-only-settings)
+
+### Added
+
+- **The logbook of what changed** (`logbook.py`). One plain text file, `logs/what-changed.txt`, of dated sentences: every change to a kin's settings, through Hearthkin (`save_agent_config`, against the file just before) or by the kin's own file tools on its `config.json` or `tools.json`; a new kin as one line; every change to a kin's places (`_places.save_raw`, not the first defaults); every command a kin runs (`tools/exec.py`, before it runs); every file a kin moves (`move_file`) or replaces whole (`write_file`). Not edits, notes, or bookkeeping (`logbook.BOOKKEEPING`: the distiller's offsets and the like). A secret's value is never written. Settings are named in plain words where known (`logbook.PLAIN`), as stored otherwise. Each line is sealed: `what-changed.seals` holds a chained fingerprint per line; a line changed or removed outside Hearthkin is found (`check()`), said in a line of its own, and the chain carries on. Written under a cross-process lock (wake-ups run in their own process). Tools menu, **What changed (the logbook)**, opens it after checking the seals. Asked for by every kin in the house, in their reviews of the person-only settings design.
+- **The logbook is a read-only place for every kin.** `DEFAULT_PLACES` gains `logbook`; a list from before it is offered it once (`logbook_offered`), and once taken off, stays off.
+
+### Changed
+
+- **No kin's file tools can write in the logs folder,** on any surface, the desktop included (`tools/_io._hearthkin_write_refusal`): write, edit and move are refused with a plain reason; reading is allowed.
+- Pinned by `tests/test_logbook.py`.
+
 ## v0.13.22 — 2026-12-12
 
 ### Fixed

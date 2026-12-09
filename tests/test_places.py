@@ -7,7 +7,8 @@ and the house folder (shared by every kin and the person) is on it beside the
 inbox. Pinned, through the same load_tools a kin's turn uses, on a fenced
 surface (Telegram, Discord, wake-ups, heartbeats):
 
-  * a new kin's list is the inbox and the house folder, read and write,
+  * a new kin's list is the inbox and the house folder, read and write, and
+    the logbook of what changed, read only,
     written down outside its folder; the house folder exists with a note
     saying what it's for;
   * a kin can read, find in, write, edit and list the house folder, by full
@@ -73,8 +74,10 @@ plist = config_dir() / "person-only" / f"{KIN}.json"
 
 # The defaults.
 raw = _places.load_raw(KIN)
-check("a new kin's list is the inbox and the house folder, read and write",
-      raw == [{"path": "inbox", "write": True}, {"path": "house", "write": True}], raw)
+check("a new kin's list is the inbox and the house folder, read and write, "
+      "and the logbook, read only (9 Dec 2026)",
+      raw == [{"path": "inbox", "write": True}, {"path": "house", "write": True},
+              {"path": "logbook", "write": False}], raw)
 check("...written down outside the kin's folder",
       plist.is_file() and kin_dir(KIN).resolve() not in plist.resolve().parents)
 check("the house folder exists, with a note saying what it's for",

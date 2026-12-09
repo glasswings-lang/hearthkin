@@ -152,6 +152,13 @@ def exec(
     # tools/_exec_backup.py.
     from tools._exec_backup import backup_before_exec
     _saved = backup_before_exec(command, cwd_path, kin_dir, agent_name)
+    # The logbook, before the command runs, so even one that never comes
+    # back is on record (logbook.py).
+    try:
+        import logbook
+        logbook.command_run(agent_name, command, cwd_path)
+    except Exception:
+        pass
     # Added at the END of the result: callers and kin read results as
     # starting with "exit_code:".
     _saved_note = (

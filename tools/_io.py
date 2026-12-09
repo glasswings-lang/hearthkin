@@ -139,6 +139,26 @@ def _person_only_refusal(path):
     return None
 
 
+def _hearthkin_write_refusal(path, for_write):
+    """Hearthkin's own records, which only Hearthkin writes: the logs folder,
+    with the logbook of what changed in it (logbook.py, 9 Dec 2026). A kin
+    may read them; no kin's file tools may change them, on any surface, the
+    desktop included. A record the recorded can rewrite isn't one."""
+    if not for_write:
+        return None
+    try:
+        from hearthkin_paths import logs_dir
+        root = logs_dir().resolve()
+        p = Path(path).expanduser().resolve()
+        if p == root or root in p.parents:
+            return ("that's Hearthkin's own record (the logs folder, with the "
+                    "logbook of what changed). You can read it; only "
+                    "Hearthkin writes it, on every surface.")
+    except Exception:
+        pass
+    return None
+
+
 def _place_check(path, agent_name, for_write):
     """(allowed, error) for a path outside the kin's folder on a fenced
     surface: allowed if it's in one of the kin's places, and for a write,
@@ -309,7 +329,8 @@ def resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
         return None, odd
     p = Path(path_str).expanduser()
     if p.is_absolute():
-        err = _resolved_is_odd(p) or _person_only_refusal(p)
+        err = (_resolved_is_odd(p) or _person_only_refusal(p)
+               or _hearthkin_write_refusal(p, for_write))
         if err:
             return None, err
         if confine:
@@ -342,7 +363,8 @@ def resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
     if not kin_root.exists():
         return None, f"no kin directory for {agent_name!r}."
     target = (kin_root / p).resolve()
-    err = _person_only_refusal(target)
+    err = (_person_only_refusal(target)
+           or _hearthkin_write_refusal(target, for_write))
     if err:
         return None, err
     try:

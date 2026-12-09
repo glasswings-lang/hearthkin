@@ -140,4 +140,9 @@ def move_file(source: str, destination: str, agent_name: str = "",
     if not dst.exists():
         return f"move_file: the move didn't land at {dst}."
     kind = "folder" if dst.is_dir() else "file"
+    try:
+        import logbook
+        logbook.file_moved(agent_name, kind, src, dst)
+    except Exception:
+        pass
     return f"move_file: moved the {kind} {src} to {dst}."
