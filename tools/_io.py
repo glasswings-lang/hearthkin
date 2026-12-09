@@ -128,14 +128,24 @@ def _is_shared_inbox(path, agent_name):
         return False
 
 
+class FenceRefusal(str):
+    """A refusal because of a fence the person keeps (their places, the
+    person-only folder, Hearthkin's own files), as opposed to a mistake like
+    an empty path. resolve_kin_path tells the kin to say so to its person,
+    and writes it in the logbook, so the person learns of it either way
+    (9 Dec 2026: "I won't know until it tells me, or until the app itself
+    does")."""
+
+
 def _person_only_refusal(path):
     """The person-only folder holds what only the person decides (the places
     a kin can reach, for one). No kin may read or change it, on any surface,
     the desktop included."""
     from ._places import is_person_only
     if is_person_only(path):
-        return ("that folder holds what only your person decides, and no "
-                "kin's file tools can open it, on any surface.")
+        return FenceRefusal(
+            "that folder holds what only your person decides, and no "
+            "kin's file tools can open it, on any surface.")
     return None
 
 
@@ -147,13 +157,20 @@ def _hearthkin_write_refusal(path, for_write):
     if not for_write:
         return None
     try:
-        from hearthkin_paths import logs_dir
+        from hearthkin_paths import logs_dir, config_dir
         root = logs_dir().resolve()
         p = Path(path).expanduser().resolve()
         if p == root or root in p.parents:
-            return ("that's Hearthkin's own record (the logs folder, with the "
-                    "logbook of what changed). You can read it; only "
-                    "Hearthkin writes it, on every surface.")
+            return FenceRefusal(
+                "that's Hearthkin's own record (the logs folder, with the "
+                "logbook of what changed). You can read it; only "
+                "Hearthkin writes it, on every surface.")
+        # Hearthkin's own settings file, the app-wide one (9 Dec 2026).
+        if p == (config_dir() / "config.json").resolve():
+            return FenceRefusal(
+                "that's Hearthkin's own settings file, the app-wide one. "
+                "You can read it; only your person changes it, in "
+                "Hearthkin's Preferences.")
     except Exception:
         pass
     return None
@@ -169,8 +186,9 @@ def _place_check(path, agent_name, for_write):
         return False, None
     root, write, _raw = hit
     if for_write and not write:
-        return False, (f"{root} is open to you to read, not to change. "
-                       f"Your places: {describe(agent_name)}.")
+        return False, FenceRefusal(
+            f"{root} is open to you to read, not to change. "
+            f"Your places: {describe(agent_name)}.")
     return True, None
 
 
@@ -279,6 +297,24 @@ def path_within_kin(path, agent_name, for_write=False):
 
 
 def resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
+    """See _resolve_kin_path. A refusal by one of the person's fences is
+    also told to the person (logbook) and ends with a cue for the kin to
+    tell them, if it needs what it was refused."""
+    p, err = _resolve_kin_path(path_str, agent_name, confine=confine,
+                               for_write=for_write)
+    if err and isinstance(err, FenceRefusal):
+        try:
+            import logbook
+            logbook.refused(agent_name, path_str, for_write)
+        except Exception:
+            pass
+        err = (str(err) + " If you need this, tell your person what you were "
+               "trying to do; they can open it for you, and this was "
+               "noted in the logbook.")
+    return p, err
+
+
+def _resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
     """Resolve a model-provided path according to hearthkin's kin-scoping
     convention: relative paths land inside the kin's own directory and
     are not allowed to traverse out of it; absolute paths are honored
@@ -340,7 +376,7 @@ def resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
             if perr:
                 return None, perr
             from ._places import describe
-            return None, (
+            return None, FenceRefusal(
                 "absolute paths aren't allowed here, except the places your "
                 "person opened to you: on Telegram, Discord, wake-ups and "
                 "heartbeats your file tools stay inside your own kin folder "

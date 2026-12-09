@@ -537,6 +537,13 @@ class KinMgmtMixin:
                 # walk-from-start flags, etc.) so the renamed kin keeps
                 # its tallies instead of silently resetting (audit H5).
                 self._migrate_per_kin_state(old_name, new_name)
+                # The person-only file (settings, tools, places) goes by the
+                # kin's name too (person_only.py).
+                try:
+                    import person_only
+                    person_only.rename(old_name, new_name)
+                except Exception:
+                    pass
                 # Rewrite room membership lists. Without this, every room
                 # that had the kin under the old name silently routes turns
                 # to a non-existent folder — the renamed kin never gets a

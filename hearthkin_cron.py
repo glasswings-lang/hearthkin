@@ -122,8 +122,12 @@ def _wrap_cron_exec(kin, raw_exec, occasion="scheduled wake-up"):
                     "shell command in the `command` argument.")
         hit = match_denylist(command)
         if hit:
-            return f"[denied by denylist: {hit}]"
+            _stopped(kin, command, "it matches the list of commands that "
+                                   "never run on their own")
+            return f"[denied by denylist: {hit}] If you need it, tell your person what it was for; this was noted in the logbook."
         if args.get("background"):
+            _stopped(kin, command, f"a background command can't run on a "
+                                   f"{occasion}")
             return _CRON_EXEC_NO_BACKGROUND.format(occasion=occasion)
         if is_in_allowlist(kin, command):
             return raw_exec(args)
@@ -133,9 +137,19 @@ def _wrap_cron_exec(kin, raw_exec, occasion="scheduled wake-up"):
             trust = None
         if trust in ("full", "trusted"):
             return raw_exec(args)
+        _stopped(kin, command, f"it needed your yes, and it was a {occasion} "
+                               f"with nobody there to ask")
         return _CRON_EXEC_NOT_ASKED.format(occasion=occasion)
 
     return _wrapped
+
+
+def _stopped(kin, command, why):
+    try:
+        import logbook
+        logbook.command_stopped(kin, command, why)
+    except Exception:
+        pass
 
 
 # --- Stop and limit for every model call in a wake-up (12 Nov 2026) ---
@@ -782,7 +796,29 @@ def _deliver_to_destinations(kin, cfg, text, destinations):
         surface = d.get("surface")
         if not surface or surface == "desktop":
             continue    # conversation.jsonl covers it
-        reach_places.deliver(kin, cfg, surface, d.get("id", ""), text)
+        # Only a place the person's own settings name (9 Dec 2026): a kin
+        # may change its wake-ups, and a wake-up's destinations with them,
+        # but not post where its person never opened. reach_places.
+        # place_rows reads the Telegram and Discord sections, which are the
+        # person's (person_only.py).
+        pid = str(d.get("id", "")).strip()
+        known = {(r["surface"], str(r["id"])) for r in reach_places.place_rows(cfg)}
+        if (surface, pid) not in known:
+            try:
+                import logbook
+                where = {"telegram_dm": "a Telegram person",
+                         "telegram_group": "a Telegram group",
+                         "discord_dm": "a Discord person",
+                         "discord_channel": "a Discord channel"}.get(
+                             surface, surface)
+                logbook.record(
+                    f"A wake-up of {kin}'s tried to post to {where} ({pid}), "
+                    f"which isn't one of the places in its settings, so "
+                    f"nothing was sent there.")
+            except Exception:
+                pass
+            continue
+        reach_places.deliver(kin, cfg, surface, pid, text)
 
 
 def _is_person_place(surface):

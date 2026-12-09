@@ -47,6 +47,16 @@ def _names(kin_dir):
     labels, me = {}, ""
     try:
         cfg = json.loads(robust_read_text(Path(kin_dir) / "config.json"))
+        # The Telegram and Discord sections are the person's, kept in the
+        # person-only file since 9 Dec 2026 (person_only.py).
+        try:
+            import person_only
+            po = person_only.settings(Path(kin_dir).name)
+            for surface in ("telegram", "discord"):
+                if isinstance(po.get(surface), dict):
+                    cfg[surface] = po[surface]
+        except Exception:
+            pass
         for surface in ("telegram", "discord"):
             sec = cfg.get(surface) or {}
             for k, v in (sec.get("user_labels") or {}).items():

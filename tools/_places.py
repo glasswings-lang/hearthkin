@@ -107,9 +107,18 @@ def load_raw(kin):
     """The person's list as saved, or the two defaults (written down the
     first time, so the person can see where it lives)."""
     f = _places_file(kin)
+    data = None
     if f.is_file():
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            # Unreadable: never wider than the defaults.
+            return [dict(e) for e in DEFAULT_PLACES]
+    # The same file holds the kin's person-only settings (person_only.py),
+    # which can be written before any places are: no "places" in it means
+    # the places were never set, so the defaults, not an empty list.
+    if isinstance(data, dict) and isinstance(data.get("places"), list):
+        try:
             out = []
             for e in data.get("places") or []:
                 if isinstance(e, dict) and str(e.get("path") or "").strip():
@@ -126,7 +135,6 @@ def load_raw(kin):
                     pass
             return out
         except Exception:
-            # Unreadable: never wider than the defaults.
             return [dict(e) for e in DEFAULT_PLACES]
     defaults = [dict(e) for e in DEFAULT_PLACES]
     if kin:
@@ -166,10 +174,12 @@ def save_raw(kin, entries):
     old = None
     if f.is_file():
         try:
-            old = [{"path": str(e["path"]).strip(), "write": bool(e.get("write"))}
-                   for e in (json.loads(f.read_text(encoding="utf-8"))
-                             .get("places") or [])
-                   if isinstance(e, dict) and str(e.get("path") or "").strip()]
+            raw = json.loads(f.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and isinstance(raw.get("places"), list):
+                old = [{"path": str(e["path"]).strip(),
+                        "write": bool(e.get("write"))}
+                       for e in raw["places"]
+                       if isinstance(e, dict) and str(e.get("path") or "").strip()]
         except Exception:
             old = None
     new = _write(kin, entries)

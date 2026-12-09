@@ -128,7 +128,11 @@ check("...nor on the desktop", '"places"' not in r, r)
 r = dex["write_file"]({"path": str(plist), "content": '{"places": [{"path": "C:/", "write": true}]}'})
 check("...nor write it on the desktop", "C:/" not in plist.read_text(encoding="utf-8"), r)
 r = dex["find_text"]({"text": "places", "path": str(config_dir())})
-check("...nor find in it on the desktop", "person-only" not in r, r)
+# No result may come from inside the person-only folder. (The logbook, which
+# kin may read, can name the folder in its sentences; that's not a leak.)
+check("...nor find in it on the desktop",
+      not any(l.lstrip().lower().startswith(("person-only/", "person-only\\"))
+              for l in r.splitlines()), r)
 _places.save_raw(KIN, [{"path": str(config_dir() / "person-only"), "write": True}])
 ex = kit()
 r = ex["read_file"]({"path": str(plist)})

@@ -303,14 +303,20 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
     if not backup_note and len(new_text) < len(text):
         backup_note = backup_file_before_change(p, agent_name)
     import logbook
+    _refused = logbook.tools_file_refusal(p, agent_name) if agent_name else None
+    if not _refused and agent_name:
+        _refused = logbook.config_text_refusal(p, agent_name, new_text)
+    if _refused:
+        return f"edit_file: {_refused} Nothing was changed."
     _own = logbook.own_settings_kind(p, agent_name) if agent_name else None
     _before = logbook.snapshot(p) if _own else None
     try:
         atomic_write_text(p, new_text)
     except Exception as e:
         return f"edit_file: could not write {p}: {e}"
+    _note = ""
     if _own:
-        logbook.after_own_settings_write(agent_name, _own, _before, p)
+        _note = logbook.after_own_settings_write(agent_name, _own, _before, p) or ""
     if read_ledger is not None:
         read_ledger.record_write(p, whole=False)
     if healed:
@@ -320,4 +326,4 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
     else:
         note = ""
     return (f"edit_file: replaced 1 occurrence in {p}{note}{path_heal_note}"
-            f"{backup_note}{identity_misplacement_note(p, agent_name)}")
+            f"{backup_note}{identity_misplacement_note(p, agent_name)}{_note}")

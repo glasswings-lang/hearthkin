@@ -244,8 +244,30 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 # changing a machine's address updates every kin that uses it at once.
 # "This machine" (localhost) is always available implicitly and is not
 # listed. Editable in Preferences or directly in this Markdown file.
-OLLAMA_HOSTS_FILE = CONFIG_DIR / "ollama_hosts.md"
-API_PROVIDERS_FILE = CONFIG_DIR / "providers.md"
+# The person's lists of machines and providers live in the person-only folder
+# (9 Dec 2026): which machine a kin's model runs on, and which providers a
+# model name can reach, decide where a kin's whole conversation goes, so no
+# kin's file tools may change them. They moved there from CONFIG_DIR once.
+OLLAMA_HOSTS_FILE = CONFIG_DIR / "person-only" / "ollama_hosts.md"
+API_PROVIDERS_FILE = CONFIG_DIR / "person-only" / "providers.md"
+_OLD_LIST_FILES = ((CONFIG_DIR / "ollama_hosts.md", OLLAMA_HOSTS_FILE),
+                   (CONFIG_DIR / "providers.md", API_PROVIDERS_FILE))
+
+
+def _move_person_lists():
+    """Move the two lists from where they used to live, once. A copy is
+    left nowhere: the old place is the kin-reachable one."""
+    try:
+        (CONFIG_DIR / "person-only").mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    for old, new in _OLD_LIST_FILES:
+        try:
+            if old.exists() and not new.exists():
+                new.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(old), str(new))
+        except OSError:
+            pass
 # A provider name becomes three things: the prefix in a model name
 # ("featherless/..."), the key filename (~/.ai_programs/featherless_key.json)
 # and the environment variable (FEATHERLESS_API_KEY). So it has to survive
@@ -2286,6 +2308,7 @@ def load_ollama_hosts():
     '- ' is stripped so the file reads as Markdown). "This machine" is
     implicit and never listed here. Forgiving by design — a hand-edited
     file with a typo loses only the bad line, not the whole list."""
+    _move_person_lists()
     try:
         if not OLLAMA_HOSTS_FILE.exists():
             atomic_write_text(OLLAMA_HOSTS_FILE, DEFAULT_OLLAMA_HOSTS)
@@ -2324,6 +2347,7 @@ def save_ollama_hosts(entries):
     duplicate name are skipped — "This machine" is always implicit and
     never stored. Best-effort: returns True on success, False on write
     failure (the caller surfaces the failure rather than crashing)."""
+    _move_person_lists()
     lines = [
         "# Ollama machines",
         "#",
@@ -2363,6 +2387,7 @@ def load_api_providers():
     dispatch could match, and failing quietly at load is kinder than failing
     mysteriously at send.
     """
+    _move_person_lists()
     try:
         if not API_PROVIDERS_FILE.exists():
             atomic_write_text(API_PROVIDERS_FILE, DEFAULT_API_PROVIDERS)
@@ -2403,6 +2428,7 @@ def save_api_providers(entries):
     header so the file stays self-documenting, then one "- name = url" line
     each. Invalid names, non-http URLs and duplicates are skipped. Keys are
     never written here. True on success, False on write failure."""
+    _move_person_lists()
     lines = [
         "# API providers",
         "#",
@@ -2459,7 +2485,26 @@ def resolve_kin_ollama_host(name):
     if name == THIS_MACHINE_NAME:
         return "http://localhost:11434"
     if name.startswith("http://") or name.startswith("https://"):
-        return name.rstrip("/")
+        # Only a machine on the person's list (9 Dec 2026). This one setting
+        # decides where a kin's whole conversation is sent, and a kin can
+        # edit it; an address that isn't on the list (which only the person
+        # changes) falls back to the app's default machine, as an unknown
+        # name always has. The settings window stores listed addresses, so
+        # it's unaffected.
+        want = name.rstrip("/")
+        if want in ("http://localhost:11434", "http://127.0.0.1:11434"):
+            return want
+        for _n, url in load_ollama_hosts():
+            if url.rstrip("/") == want:
+                return want
+        try:
+            append_failure_log("save_failures.log", "?",
+                               "resolve_kin_ollama_host",
+                               f"refused an address not on the machine "
+                               f"list: {want}")
+        except Exception:
+            pass
+        return ""
     for n, url in load_ollama_hosts():
         if n == name:
             return url
@@ -3223,7 +3268,40 @@ def _quarantine_corrupt_config(path, label, action, exc):
         pass
 
 
+def _person_only_defaults():
+    return {**DEFAULT_AGENT_CONFIG,
+            "telegram": DEFAULT_TELEGRAM_CONFIG,
+            "discord": DEFAULT_DISCORD_CONFIG}
+
+
 def _load_agent_config_raw(name):
+    """The kin's settings as everything in Hearthkin sees them: its own
+    config.json, merged with defaults, with the person-only settings laid
+    over (person_only.py). The first read of an existing kin moves its
+    person-only settings out of its folder."""
+    try:
+        import person_only
+        person_only.move_over(name)
+    except Exception as e:
+        try:
+            append_failure_log("save_failures.log", name,
+                               "person_only.move_over", e)
+        except Exception:
+            pass
+    merged = _load_kin_side_config(name)
+    try:
+        import person_only
+        person_only.overlay(merged, name, _person_only_defaults())
+    except Exception as e:
+        try:
+            append_failure_log("save_failures.log", name,
+                               "person_only.overlay", e)
+        except Exception:
+            pass
+    return merged
+
+
+def _load_kin_side_config(name):
     path = agent_dir(name) / "config.json"
     if path.exists():
         # Read and parse are handled separately: an unreadable file
@@ -3432,7 +3510,12 @@ def save_agent_config(name, cfg):
                 _before = _load_agent_config_raw(name)
             except Exception:
                 _before = None
-        atomic_write_json(cfg_path, dict(to_write))
+        # The person-only half goes where no kin can reach (person_only.py);
+        # the kin's config.json keeps only what's the kin's own.
+        import person_only
+        _kin_part, _person_part = person_only.split(dict(to_write))
+        atomic_write_json(cfg_path, _kin_part)
+        person_only.save_person_part(name, _person_part)
         try:
             import logbook
             if not _was_there:
@@ -7500,12 +7583,24 @@ def load_kin_tools(name):
     to known tools by `tools.load_tools()` at call time, so a stale
     name in the file just means "this tool isn't available right now"
     rather than an error."""
+    # Its person's to set, since 9 Dec 2026: kept in the person-only file
+    # (person_only.py). Before the move, still its tools.json.
+    try:
+        import person_only
+        person_only.move_over(name)
+        got = person_only.tools(name)
+        if got is not None:
+            return got
+    except Exception:
+        pass
     return _tools_pkg.load_agent_tools_file(agent_dir(name) / "tools.json")
 
 
 def save_kin_tools(name, enabled):
     """Persist the kin's enabled-tools list."""
-    _tools_pkg.save_agent_tools_file(agent_dir(name) / "tools.json", enabled)
+    import person_only
+    person_only.move_over(name)
+    person_only.save_tools(name, enabled)
 
 
 # ── Voice anchors ────────────────────────────────────────────────────────────
@@ -8338,6 +8433,35 @@ def clone_agent(src, dst):
             except Exception:
                 pass
             return None
+    # ─── Person-only settings (person_only.py, 9 Dec 2026) ──────────
+    # The clone keeps its source's tools, limits and places, which are the
+    # person's choices about this kind of kin; never its bots, its park
+    # password, or where its reach-outs went (those name the source's
+    # people and places).
+    try:
+        import person_only
+        src_po = person_only._read(src)
+        if src_po:
+            st = copy.deepcopy(src_po.get("settings") or {})
+            for k in ("telegram", "discord", "park_password"):
+                st.pop(k, None)
+            hb = st.get("heartbeat")
+            if isinstance(hb, dict):
+                hb.pop("destination", None)
+                hb.pop("allowed_destinations", None)
+            new_po = {"settings": st, "settings_moved": True,
+                      "logbook_offered": True}
+            if isinstance(src_po.get("tools"), list):
+                new_po["tools"] = list(src_po["tools"])
+            if isinstance(src_po.get("places"), list):
+                new_po["places"] = copy.deepcopy(src_po["places"])
+            person_only._write(dst, new_po)
+    except Exception as e:
+        try:
+            append_failure_log("save_failures.log", dst,
+                               "clone person-only settings", e)
+        except Exception:
+            pass
     # ─── Exec allowlist: clear ────────────────────────────────────
     exec_allowlist = d / "exec_allowlist.json"
     if exec_allowlist.exists():

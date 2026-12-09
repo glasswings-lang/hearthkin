@@ -311,10 +311,39 @@ def describe_change(before, after):
     return phrases
 
 
+def ignored_names(before, after):
+    """Plain names of the person-only settings that differ between two
+    versions of a kin's own config.json: changes Hearthkin ignores."""
+    try:
+        import person_only
+        b_, a_ = _flatten(before or {}), _flatten(after or {})
+        keyed = set()
+        for key in set(a_) | set(b_):
+            if a_.get(key, "§") == b_.get(key, "§"):
+                continue
+            parts = key.split(".")
+            if (person_only.is_person_only_key(parts[0])
+                    or person_only.is_person_only_key(".".join(parts[:2]))):
+                keyed.add(PLAIN.get(key, PLAIN.get(parts[0], key)))
+        return sorted(keyed)
+    except Exception:
+        return []
+
+
 def settings_changed(kin, before, after, by):
     """`by`: "kin" (its own file tools), "hearthkin" (a window or menu in
     Hearthkin), or a short plain phrase."""
     phrases = describe_change(before, after)
+    if by == "kin":
+        # A setting that's the person's, written into the kin's own file,
+        # changes nothing (person_only.py); say so on the line.
+        keyed = ignored_names(before, after)
+        if keyed:
+            phrases = [p for p in phrases
+                       if not any(p.startswith(k + " ") for k in keyed)]
+            phrases.append("Hearthkin ignores the change to "
+                           + ", ".join(keyed)
+                           + ", since only its person sets that")
     if not phrases:
         return
     who = {"kin": f"{kin} changed its own settings file with its file tools",
@@ -364,6 +393,22 @@ def own_settings_kind(path, kin):
     return None
 
 
+def tools_file_refusal(path, kin):
+    """A refusal for a kin writing a tools.json in its own folder once its
+    tools are its person's (person_only.py), else None."""
+    try:
+        if own_settings_kind(path, kin) != "tools":
+            return None
+        import person_only
+        if person_only.moved(kin):
+            return ("your tools are your person's to set, in Kin settings, "
+                    "so a tools.json in your folder wouldn't change anything. "
+                    "If you'd like a tool on or off, ask your person.")
+    except Exception:
+        pass
+    return None
+
+
 def snapshot(path):
     """The JSON in `path` now, or None."""
     try:
@@ -374,18 +419,78 @@ def snapshot(path):
         return None
 
 
+def config_text_refusal(path, kin, new_text):
+    """A refusal when a kin's file tool would leave its own config.json
+    unreadable as settings (9 Dec 2026), else None. An unreadable settings
+    file is set aside at the next load and the kin runs on defaults: another
+    model, everything. Refused before it's written, with the way to fix it."""
+    if own_settings_kind(path, kin) != "config":
+        return None
+    try:
+        import json
+        data = json.loads(new_text)
+        if isinstance(data, dict):
+            return None
+        why = "it would no longer be a set of settings"
+    except Exception as e:
+        why = f"it would no longer read as settings ({e})"
+    return ("that change to your settings file wasn't made: " + why + ". A "
+            "settings file that can't be read is set aside and you'd start "
+            "on defaults, a different model included. Read the file and "
+            "make the change again, keeping it valid JSON.")
+
+
 def after_own_settings_write(kin, kind, before, path):
     """Call after a kin's file tool wrote its own config.json or tools.json,
-    with what the file held before."""
+    with what the file held before. Returns a note for the kin, in the
+    tool's own reply, or "": what Hearthkin won't do with what it wrote, and
+    to ask its person (9 Dec 2026: the person, "It should tell the kin, or
+    at least cue it to tell me. I won't know otherwise")."""
     try:
         after = snapshot(path)
         if kind == "config":
             if after is None:
                 record(f"{kin} changed its own settings file with its file "
                        f"tools, and it no longer reads as settings.")
-            else:
-                settings_changed(kin, before or {}, after, "kin")
+                return ""
+            settings_changed(kin, before or {}, after, "kin")
+            notes = []
+            ignored = ignored_names(before or {}, after)
+            if ignored:
+                notes.append(
+                    "Your change to " + ", ".join(ignored) + " won't take "
+                    "effect: that's your person's to set, not kept in your "
+                    "folder. If you'd like it changed, ask your person.")
+            host = str(after.get("ollama_host_name") or "").strip()
+            if host and host != str((before or {}).get("ollama_host_name") or "").strip():
+                try:
+                    from kin_persistence import (THIS_MACHINE_NAME,
+                                                 resolve_kin_ollama_host)
+                    ok = host == THIS_MACHINE_NAME or bool(resolve_kin_ollama_host(host))
+                except Exception:
+                    ok = True
+                if not ok:
+                    record(f"{kin} set its model's machine to {host}, which "
+                           f"isn't on your list of machines, so Hearthkin "
+                           f"isn't using it: {kin} stays on your default "
+                           f"machine until you add it (Manage machines, in "
+                           f"the model picker).")
+                    notes.append(
+                        f"{host} isn't on your person's list of machines, so "
+                        f"Hearthkin won't send your conversation there: you'll "
+                        f"run on their default machine instead. Tell your "
+                        f"person, and they can add it if they want to.")
+            return (" [hearthkin: " + " ".join(notes) + "]") if notes else ""
         elif kind == "tools":
+            try:
+                import person_only
+                if person_only.moved(kin):
+                    record(f"{kin} wrote a tools.json in its own folder. "
+                           f"Hearthkin doesn't read that any more: its tools "
+                           f"are its person's to set, so nothing changed.")
+                    return ""
+            except Exception:
+                pass
             had = set((before or {}).get("enabled") or [])
             has = set((after or {}).get("enabled") or [])
             bits = []
@@ -414,3 +519,29 @@ def command_run(kin, command, cwd):
     where = _rel(cwd, kin)
     where = "its own folder" if where in (".", "") else where
     record(f"{kin} ran a command, in {where}: {command}")
+
+
+_REFUSED_SEEN = set()
+
+
+def refused(kin, path, for_write):
+    """A kin was stopped by one of the person's fences (tools/_io.py). Said
+    once per kin, path and day, so a kin that keeps trying doesn't bury the
+    rest of the logbook."""
+    if not kin:
+        return
+    day = datetime.date.today().isoformat()
+    key = (kin, str(path).strip().lower(), bool(for_write), day)
+    if key in _REFUSED_SEEN:
+        return
+    _REFUSED_SEEN.add(key)
+    what = "change" if for_write else "open"
+    record(f"{kin} tried to {what} {str(path).strip()} and was stopped, "
+           f"because it's outside what you've opened to {kin}. It was "
+           f"told to ask you if it needs it.")
+
+
+def command_stopped(kin, command, why):
+    """A command a kin tried that didn't run: denied, or not allowed."""
+    record(f"{kin} tried to run a command and it didn't run ({why}): "
+           f"{command}")

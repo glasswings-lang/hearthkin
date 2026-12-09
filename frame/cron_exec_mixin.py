@@ -135,7 +135,14 @@ class CronExecMixin:
                         "shell command in the `command` argument.")
             denylist_match = match_denylist(command)
             if denylist_match:
-                return f"[denied by denylist: {denylist_match}]"
+                try:
+                    import logbook
+                    logbook.command_stopped(
+                        agent_name, command, "it matches the list of "
+                        "commands that never run on their own")
+                except Exception:
+                    pass
+                return f"[denied by denylist: {denylist_match}] If you need it, tell your person what it was for; this was noted in the logbook."
             if is_in_allowlist(agent_name, command, surface=allow_key):
                 return raw_exec(args)
             try:

@@ -138,6 +138,11 @@ def write_file(path: str, content: str, agent_name: str = "",
     # with no error and no undo. Copy the soul / memory index aside first --
     # and any other file too, into a short rolling backup.
     import logbook
+    _refused = logbook.tools_file_refusal(p, agent_name) if agent_name else None
+    if not _refused and agent_name:
+        _refused = logbook.config_text_refusal(p, agent_name, content)
+    if _refused:
+        return f"write_file: {_refused} Nothing was written."
     _existed = p.is_file()
     _own = logbook.own_settings_kind(p, agent_name) if agent_name else None
     _before = logbook.snapshot(p) if _own else None
@@ -163,10 +168,11 @@ def write_file(path: str, content: str, agent_name: str = "",
         return f"write_file: could not write {p}: {e}"
     if read_ledger is not None:
         read_ledger.record_write(p, whole=True)
+    _note = ""
     if _own:
-        logbook.after_own_settings_write(agent_name, _own, _before, p)
+        _note = logbook.after_own_settings_write(agent_name, _own, _before, p) or ""
     elif _existed and agent_name:
         logbook.file_replaced(agent_name, p, bool(backup_note))
     return (f"write_file: wrote {len(content.encode('utf-8'))} bytes to "
             f"{p}{path_heal_note}{backup_note}"
-            f"{identity_misplacement_note(p, agent_name)}")
+            f"{identity_misplacement_note(p, agent_name)}{_note}")

@@ -7398,7 +7398,14 @@ class TelegramBot:
             # allowlist entries that pre-date a tightening shouldn't
             # be retroactively safe.
             if match_denylist(command):
-                return "[denied by denylist]"
+                try:
+                    import logbook
+                    logbook.command_stopped(
+                        self.agent_name, command, "it matches the list of "
+                        "commands that never run from Telegram")
+                except Exception:
+                    pass
+                return "[denied by denylist] If you need it, tell your person what it was for; this was noted in the logbook."
             # Remembered approval — straight through. Scoped to THIS Telegram
             # user (audit E1): a command the operator remembered at the
             # desktop, or that a different Telegram user had approved, does

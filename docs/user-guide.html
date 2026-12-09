@@ -1239,7 +1239,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h4>The providers file</h4>
 
-<p>The list lives in a plain text file, <code>providers.md</code>, in the Hearthkin folder (<code>~/.hearthkin/</code>). You never need to open it, but you can. Each line is <code>name = https://host/v1</code>. A line may start with <code>- </code>. Lines starting with <code>#</code> are comments, and a line that doesn't make sense is skipped. Changes take effect without restarting Hearthkin. A line named <code>openrouter</code> changes the address OpenRouter is reached at.</p>
+<p>The list lives in a plain text file, <code>providers.md</code>, in the person-only folder (<code>~/.hearthkin/person-only/</code>), where no kin's file tools can reach it: which services a model name can reach decides where a kin's conversation is sent. (It moved there from <code>~/.hearthkin/</code> on 9 December 2026, by itself, the first time it was read. The list of your named machines moved beside it, for the same reason.) You never need to open it, but you can. Each line is <code>name = https://host/v1</code>. A line may start with <code>- </code>. Lines starting with <code>#</code> are comments, and a line that doesn't make sense is skipped. Changes take effect without restarting Hearthkin. A line named <code>openrouter</code> changes the address OpenRouter is reached at.</p>
 
 <div class="warn">
   <p><strong>Privacy:</strong> a kin using one of these services sends its whole conversation to that service, exactly as with OpenRouter.</p>
@@ -2400,17 +2400,24 @@ understood, exactly as it does for you at the console.</p>
 <p>All runtime state is under <code>~/.hearthkin/</code> (which on Windows is <code>C:\Users\&lt;you&gt;\.hearthkin\</code>). Layout:</p>
 
 <pre><code>~/.hearthkin/
-├── config.json                   # app-level config
+├── config.json                   # app-level config (no kin can write it)
 ├── base_prompt.md                # universal base prompt (shared by all kin)
-├── providers.md                  # online AI services you added (no keys in it)
+├── person-only/                  # what only you decide; no kin can open it
+│   ├── &lt;KinName&gt;.json           #   its tools, commands, fences, Telegram and
+│   │                             #   Discord, where it may post, its limits,
+│   │                             #   and its places
+│   ├── providers.md              #   online AI services you added (no keys)
+│   ├── ollama_hosts.md           #   your named machines
+│   └── backups/                  #   copies from the move on 9 Dec 2026
+├── logs/what-changed.txt         # the logbook (every kin reads; Hearthkin writes)
 ├── kin_manual.md                 # kin-facing reference (read on demand via read_file)
 ├── kin/
 │   └── &lt;KinName&gt;/
 │       ├── soul.md               # persona prompt (purely kin/operator-curated)
 │       ├── memory.md             # kin-curated index (no automation rewrites this)
-│       ├── config.json           # model, sampling, telegram, wake-ups, tool trust
+│       ├── config.json           # the kin's own settings: model, sampling,
+│       │                         #   voice, wake-ups, heartbeat times
 │       ├── conversation.jsonl    # append-only chat transcript
-│       ├── tools.json            # per-kin tool allowlist
 │       ├── exec_allowlist.json   # remembered exec approvals
 │       ├── telegram_history.json # per-Telegram-user histories
 │       ├── practice.md           # the kin's own working habits (rides every turn)

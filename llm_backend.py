@@ -3152,6 +3152,12 @@ def _load_agent_config_cached(kin_name):
         return {}
     try:
         mtime = (agent_dir(kin_name) / "config.json").stat().st_mtime
+        # The person-only half counts too (person_only.py, 9 Dec 2026).
+        try:
+            import person_only
+            mtime = (mtime, person_only.path_for(kin_name).stat().st_mtime)
+        except OSError:
+            mtime = (mtime, None)
     except OSError:
         mtime = None
     cached = _agent_cfg_mtime_cache.get(kin_name)

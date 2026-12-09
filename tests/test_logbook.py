@@ -134,14 +134,12 @@ check("a kin editing its own settings file is written as its own doing",
       and "its temperature is now 1.1" in got[0], (r, got))
 
 save_kin_tools(KIN, ["read_file"])
-read_file("tools.json", agent_name=KIN)
-n = len(lines())
+check("the person changing a kin's tools is written",
+      "Sorrel's tools were changed in Hearthkin" in last(), last())
 r = write_file("tools.json", json.dumps({"enabled": ["read_file", "exec"]}),
                agent_name=KIN)
-got = new_lines(n)
-check("a kin changing its own tools list is written, naming the tool",
-      len(got) == 1 and "changed its own tools list" in got[0]
-      and "switched on exec" in got[0], (r, got))
+check("a kin can't give itself tools by writing a tools list",
+      "your tools are your person's to set" in r, r)
 
 # --- moving and replacing files --------------------------------------------
 (kin_dir(KIN) / "notes.md").write_text("one\n", encoding="utf-8")
