@@ -2,7 +2,7 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
-## v0.13.19 — unreleased (branch installer-fixes)
+## v0.13.19 — 2026-12-09
 
 ### Fixed
 
