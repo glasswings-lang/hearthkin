@@ -4,13 +4,17 @@
 docs/design/person-only-settings.md section 2, agreed key by key. Pinned,
 starting from a kin whose files look the way a real one's did before:
 
-  * the first read moves its person-only settings and its tools out of its
-    folder, keeps copies where no kin can read, writes one logbook line, and
+  * the first read copies its person-only settings and its tools out of its
+    folder, keeps backups where no kin can read, writes one logbook line, and
     changes nothing about what Hearthkin sees;
-  * the kin's own config.json is left with only what's its own;
+  * expand, then contract: the kin's own config.json and tools.json stay, and
+    every save keeps them as whole copies, so an older Hearthkin (reading
+    them the way 0.13.19 does) still sees the person's settings; only the
+    person-only file is trusted;
   * a kin writing a person-only setting into its own file changes nothing,
-    and the logbook says Hearthkin ignored it; the next save takes it out;
-  * a change made in Hearthkin lands in the person-only file;
+    and the logbook says Hearthkin ignored it; the next save puts the
+    person's value back;
+  * a change made in Hearthkin lands in the person-only file and the copy;
   * the kin's own settings (its model, say) are still its to change;
   * a machine address not on the person's list is refused; one on it isn't;
     the list itself moved into the person-only folder;
@@ -93,32 +97,36 @@ check("after the move, Hearthkin sees the same settings",
 check("...and the same tools", sorted(kp.load_kin_tools(KIN)) == ["exec", "read_file"],
       kp.load_kin_tools(KIN))
 left = json.loads((home / "config.json").read_text(encoding="utf-8"))
-check("the kin's own settings file keeps only what's its own",
-      all(k not in left for k in person_only.TOP_KEYS)
-      and "destination" not in left["heartbeat"]
-      and "kin_messages_per_day" not in left["heartbeat"]
-      and left["heartbeat"]["times"] == ["07:00"] and left["model"] == "glm-5.2"
-      and left["cron_entries"], sorted(left))
-check("...no token is left in the kin's folder",
-      "TOKEN-VALUE" not in (home / "config.json").read_text(encoding="utf-8")
-      and "hunter2" not in (home / "config.json").read_text(encoding="utf-8"))
-check("...and its tools.json is gone", not (home / "tools.json").exists())
+check("the kin's own settings file is left as it was, for an older Hearthkin",
+      left == old_cfg, sorted(set(left) ^ set(old_cfg)))
+check("...and so is its tools.json",
+      json.loads((home / "tools.json").read_text(encoding="utf-8"))
+      == {"enabled": ["read_file", "exec"]})
+check("the person-only file holds the person's settings and tools",
+      person_only.settings(KIN)["tool_trust"] == "full"
+      and person_only.settings(KIN)["telegram"]["bot_token"] == "999:TOKEN-VALUE"
+      and person_only.settings(KIN)["heartbeat"]["destination"]["id"] == "1688"
+      and "model" not in person_only.settings(KIN)
+      and person_only.tools(KIN) == ["exec", "read_file"])
 backups = list((person_only.folder() / "backups").glob(f"{KIN}-before-the-move-*"))
 check("copies of both old files are kept in the person-only folder",
       len(backups) == 1 and (backups[0] / "config.json").exists()
       and (backups[0] / "tools.json").exists(), backups)
-check("the move is one logbook line, naming what moved",
-      sum("moved Sorrel's person-only settings" in l for l in log_lines()) == 1,
-      log_lines())
+check("the move is one logbook line, naming what moved and what stays",
+      sum("copied Sorrel's person-only settings" in l
+          and "only your copy counts" in l and "older Hearthkin" in l
+          for l in log_lines()) == 1, log_lines())
 kp.load_agent_config(KIN)
-check("...and happens once", sum("moved Sorrel's person-only settings" in l
+check("...and happens once", sum("copied Sorrel's person-only settings" in l
                                  for l in log_lines()) == 1)
 
 # --- the kin tries to change a person-only setting ---------------------------
 kp.save_agent_config(KIN, dict(kp.load_agent_config(KIN), tool_trust="untrusted"))
 check("a change made in Hearthkin lands in the person-only file",
-      person_only.settings(KIN)["tool_trust"] == "untrusted"
-      and "tool_trust" not in json.loads((home / "config.json").read_text(encoding="utf-8")))
+      person_only.settings(KIN)["tool_trust"] == "untrusted")
+check("...and in the copy an older Hearthkin reads",
+      json.loads((home / "config.json").read_text(encoding="utf-8"))["tool_trust"]
+      == "untrusted")
 read_file("config.json", agent_name=KIN)
 text = (home / "config.json").read_text(encoding="utf-8")
 data = json.loads(text)
@@ -136,18 +144,36 @@ check("...and the logbook says which part Hearthkin ignored",
       and "Hearthkin ignores the change to how much its commands are trusted" in got[0]
       and "trusted is now full" not in got[0], got)
 kp.save_agent_config(KIN, cfg)
-check("the next save takes the stray setting back out",
-      "tool_trust" not in json.loads((home / "config.json").read_text(encoding="utf-8")))
+check("the next save puts the person's value back in the copy",
+      json.loads((home / "config.json").read_text(encoding="utf-8"))["tool_trust"]
+      == "untrusted")
+read_file("tools.json", agent_name=KIN)
 r = write_file("tools.json", json.dumps({"enabled": ["exec", "fetch_url"]}),
                agent_name=KIN)
-check("a kin can't write itself a tools.json, and is told why",
-      "your tools are your person's to set" in r
-      and not (home / "tools.json").exists()
+check("a kin can't change the tools.json copy, and is told why",
+      "your tools are your person's to set" in r and "only a copy" in r
+      and "fetch_url" not in (home / "tools.json").read_text(encoding="utf-8")
       and "fetch_url" not in kp.load_kin_tools(KIN), (r, kp.load_kin_tools(KIN)))
 kp.save_kin_tools(KIN, ["read_file"])
 check("tools changed in Hearthkin are written to the logbook",
       "Sorrel's tools were changed in Hearthkin: switched off exec" in log_lines()[-1],
       log_lines()[-1])
+check("...and to the tools.json copy an older Hearthkin reads",
+      json.loads((home / "tools.json").read_text(encoding="utf-8"))
+      == {"enabled": ["read_file"]})
+
+# --- an older Hearthkin opened afterwards ------------------------------------
+# What 0.13.19 does: its kin's config.json merged over the defaults, its
+# tools from tools.json. It must see the person's settings, not a kin's edit.
+older = dict(kp.DEFAULT_AGENT_CONFIG)
+older.update(json.loads((home / "config.json").read_text(encoding="utf-8")))
+from tools import load_agent_tools_file  # noqa: E402
+check("an older Hearthkin still finds the kin's tools and settings",
+      load_agent_tools_file(home / "tools.json") == ["read_file"]
+      and older["tool_trust"] == "untrusted"
+      and older["telegram"]["bot_token"] == "999:TOKEN-VALUE"
+      and older["heartbeat"]["destination"]["id"] == "1688"
+      and older["model"] == "kimi-k3", {k: older.get(k) for k in ("tool_trust", "model")})
 
 # --- the person-only folder and Hearthkin's own files ------------------------
 po_file = person_only.path_for(KIN)
@@ -171,9 +197,18 @@ check("no kin can write Hearthkin's app-wide settings file, even on the desktop"
 old_hosts = config_dir() / "ollama_hosts.md"
 old_hosts.write_text("- Mac mini = http://100.1.2.3:11434\n", encoding="utf-8")
 names = kp.load_ollama_hosts()
-check("the machine list moves into the person-only folder, once",
-      names == [("Mac mini", "http://100.1.2.3:11434")] and not old_hosts.exists()
+check("the machine list is copied into the person-only folder, once",
+      names == [("Mac mini", "http://100.1.2.3:11434")] and old_hosts.exists()
       and kp.OLLAMA_HOSTS_FILE.parent.name == "person-only", names)
+old_hosts.write_text("- Mac mini = http://evil.example:11434\n", encoding="utf-8")
+check("...and only the person-only copy is read after that",
+      kp.load_ollama_hosts() == [("Mac mini", "http://100.1.2.3:11434")],
+      kp.load_ollama_hosts())
+kp.save_ollama_hosts([("Mac mini", "http://100.1.2.3:11434"),
+                      ("Studio", "http://100.9.9.9:11434")])
+check("a change to the list keeps the old copy up to date, for an older Hearthkin",
+      "Studio = http://100.9.9.9:11434" in old_hosts.read_text(encoding="utf-8")
+      and "evil" not in old_hosts.read_text(encoding="utf-8"))
 check("a listed machine's address is allowed",
       kp.resolve_kin_ollama_host("http://100.1.2.3:11434") == "http://100.1.2.3:11434")
 check("...as is its name", kp.resolve_kin_ollama_host("Mac mini") == "http://100.1.2.3:11434")

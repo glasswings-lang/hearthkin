@@ -62,7 +62,7 @@ check("exec named in cron_tools_off isn't given to a wake-up", "exec" not in nam
 check("...the memory tools still are",
       all(t in names for t in ("read_file", "edit_file", "write_file", "read_staging",
                                "archive_staging", "note")))
-check("...and the kin's chat tools are unchanged", load_kin_tools(KIN) == TOOLS)
+check("...and the kin's chat tools are unchanged", sorted(load_kin_tools(KIN)) == sorted(TOOLS))
 
 check("a malformed setting leaves the wake-up's tools as they were",
       "exec" in wake_tools("exec"))

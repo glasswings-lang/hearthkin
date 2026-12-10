@@ -2802,6 +2802,17 @@ def _main(args):
     global _WAKE_TOOL_CAP
     kin = args.kin
 
+    # Which Hearthkin last wrote the settings (settings_version.py). A
+    # wake-up stamps its number too, so an older app opened afterwards says
+    # so. A wake-up from an older copy says so in the cron log.
+    try:
+        import settings_version
+        _newer = settings_version.stamp()
+        if _newer:
+            cron_helpers.log_cron_error(kin, "older Hearthkin", _newer)
+    except Exception:
+        pass
+
     # Point the Ollama client at the configured host BEFORE any LLM call.
     # The GUI does this on startup (hearthkin.pyw: set_ollama_host from the
     # app config); the standalone cron process never did, so when Hearthkin

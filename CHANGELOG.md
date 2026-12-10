@@ -13,6 +13,9 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 - **No kin's file tools can write in the logs folder,** on any surface, the desktop included (`tools/_io._hearthkin_write_refusal`): write, edit and move are refused with a plain reason; reading is allowed.
 - Pinned by `tests/test_logbook.py`.
+- **Person-only settings** (`person_only.py`): which tools a kin has, commands and their trust, the fence switches, Telegram and Discord, where its reach-outs and wake-ups may post, its daily letter limit, tool-call caps and the park password are kept in `~/.hearthkin/person-only/<kin>.json`, which no kin's file tools can read or write. Only that file is trusted; a kin's edit to its own copy changes nothing, is logged, and the kin is told to ask its person. The machine and provider lists live there too, and a kin's machine must be on the list.
+- **Expand, then contract.** This release still writes the old copies (the whole of a kin's settings in its `config.json`, its tools in `tools.json`, the machine and provider lists in their old places), so an older Hearthkin opened afterwards still works. The first read copies, never moves. A later release stops writing the copies and scrubs the tokens from them. Why: on 9 Dec two kin's wake-ups ran this branch and then the older installed app against the same folder, and the older app, finding no `tools.json`, ran a kin without tools.
+- **Settings version stamp** (`settings_version.py`, `person-only/settings-version.json`). Every start and wake-up stamps `SETTINGS_VERSION` (2) and the Hearthkin version, never lowering a newer stamp. A Hearthkin that finds a newer stamp says so once at start, in a window and in the logbook (wake-ups: the cron log), and changes nothing. Pinned by `tests/test_settings_version.py` and `tests/test_person_only.py`.
 
 ## v0.13.22 — 2026-12-12
 

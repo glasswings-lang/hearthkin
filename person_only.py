@@ -33,9 +33,19 @@ _load_agent_config_raw); a kin writing one of these into its own config.json
 changes nothing, and the next save takes it back out.
 
 An existing kin moves over once, the first time its settings are read: the
-values come out of its config.json and tools.json into the person-only file,
-and copies of both old files are kept in person-only/backups/, where no kin
-can read them (they hold tokens).
+values are copied from its config.json and tools.json into the person-only
+file, and copies of both old files are kept in person-only/backups/, where no
+kin can read them (they hold tokens).
+
+Expand, then contract (decided 9 Dec 2026, after two kin's wake-ups ran this
+branch and then an older Hearthkin against the same folder). For now the old
+places are still written as copies: every save puts the whole of a kin's
+settings in its config.json and its tools in tools.json, as an older
+Hearthkin expects, so opening one after this one still works. Only the
+person-only file is trusted. A kin's edit to the copies changes nothing, is
+logged, and is put back by the next save; tools.json is refused to the kin's
+file tools outright. A later release stops writing the copies and scrubs
+the tokens out of them, once the person says the change is staying.
 
 A kin allowed to run commands at full trust can still reach all of this,
 because full trust means everything the person's account can do. That limit
@@ -183,6 +193,7 @@ def save_tools(kin, enabled):
         data["tools"] = sorted({str(t) for t in (enabled or [])})
         data["settings_moved"] = True
         _write(kin, data)
+        write_tools_copy(kin, data["tools"])
     try:
         import logbook
         had, has = set(old), set(data["tools"])
@@ -198,9 +209,22 @@ def save_tools(kin, enabled):
         pass
 
 
+def write_tools_copy(kin, enabled):
+    """The copy of a kin's tools in its own tools.json, for an older
+    Hearthkin (expand, then contract). Never read by this one."""
+    try:
+        from tools import save_agent_tools_file
+        home = kin_dir(kin)
+        if home.is_dir():
+            save_agent_tools_file(home / "tools.json", list(enabled or []))
+    except Exception:
+        pass
+
+
 def move_over(kin):
-    """Move an existing kin's person-only settings out of its folder, once.
-    Safe to call every load: does nothing after the first time."""
+    """Copy an existing kin's person-only settings out of its folder, once.
+    Safe to call every load: does nothing after the first time. The old
+    files are left as they are, for an older Hearthkin (see the top)."""
     with _LOCK:
         if moved(kin):
             return False
@@ -230,30 +254,24 @@ def move_over(kin):
                     shutil.copy2(p, bdir / p.name)
         except OSError:
             return False          # no copy, no move
-        kin_part, person_part = split(raw)
+        _kin_part, person_part = split(raw)
         data = _read(kin)
         data["settings"] = person_part
         data["tools"] = sorted({str(t) for t in enabled})
         data["settings_moved"] = True
         _write(kin, data)
-        from kin_persistence import atomic_write_json
-        if cfg_path.exists():
-            atomic_write_json(cfg_path, kin_part)
-        if tools_path.exists():
-            try:
-                tools_path.unlink()
-            except OSError:
-                pass
         try:
             import logbook
             if not person_part and not enabled:
                 return True       # nothing was there to move; nothing to say
             logbook.record(
-                f"Hearthkin moved {kin}'s person-only settings out of its "
-                f"folder, where only you can change them: its tools, "
+                f"Hearthkin copied {kin}'s person-only settings out of its "
+                f"folder, to where only you can change them: its tools, "
                 f"commands, folder fences, Telegram and Discord, where it "
                 f"may post, its tool-call limits and its park password. "
-                f"Nothing about them changed.")
+                f"From now on only your copy counts. The old copy stays in "
+                f"its folder so an older Hearthkin still works. Nothing "
+                f"about them changed.")
         except Exception:
             pass
         return True

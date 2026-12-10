@@ -255,8 +255,10 @@ _OLD_LIST_FILES = ((CONFIG_DIR / "ollama_hosts.md", OLLAMA_HOSTS_FILE),
 
 
 def _move_person_lists():
-    """Move the two lists from where they used to live, once. A copy is
-    left nowhere: the old place is the kin-reachable one."""
+    """Copy the two lists from where they used to live, once. Only the
+    person-only copy is read from then on. The old one stays, and every save
+    writes it too, so an older Hearthkin still finds its machines and
+    providers (expand, then contract: person_only.py's top)."""
     try:
         (CONFIG_DIR / "person-only").mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -265,9 +267,19 @@ def _move_person_lists():
         try:
             if old.exists() and not new.exists():
                 new.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(old), str(new))
+                shutil.copy2(str(old), str(new))
         except OSError:
             pass
+
+
+def _write_old_list_copy(new_path, body):
+    """The old-place copy of a person list, for an older Hearthkin."""
+    for old, new in _OLD_LIST_FILES:
+        if new == new_path:
+            try:
+                atomic_write_text(old, body)
+            except Exception:
+                pass
 # A provider name becomes three things: the prefix in a model name
 # ("featherless/..."), the key filename (~/.ai_programs/featherless_key.json)
 # and the environment variable (FEATHERLESS_API_KEY). So it has to survive
@@ -2369,6 +2381,7 @@ def save_ollama_hosts(entries):
     body = "\n".join(lines).rstrip() + "\n"
     try:
         atomic_write_text(OLLAMA_HOSTS_FILE, body)
+        _write_old_list_copy(OLLAMA_HOSTS_FILE, body)
         return True
     except Exception:
         return False
@@ -2458,6 +2471,7 @@ def save_api_providers(entries):
     body = chr(10).join(lines).rstrip() + chr(10)
     try:
         atomic_write_text(API_PROVIDERS_FILE, body)
+        _write_old_list_copy(API_PROVIDERS_FILE, body)
         return True
     except Exception:
         return False
@@ -3510,12 +3524,14 @@ def save_agent_config(name, cfg):
                 _before = _load_agent_config_raw(name)
             except Exception:
                 _before = None
-        # The person-only half goes where no kin can reach (person_only.py);
-        # the kin's config.json keeps only what's the kin's own.
+        # The person-only half goes where no kin can reach (person_only.py),
+        # and only that copy is trusted. config.json still gets the whole of
+        # it, as a copy for an older Hearthkin opened after this one (expand,
+        # then contract: person_only.py's top).
         import person_only
         _kin_part, _person_part = person_only.split(dict(to_write))
-        atomic_write_json(cfg_path, _kin_part)
         person_only.save_person_part(name, _person_part)
+        atomic_write_json(cfg_path, dict(to_write))
         try:
             import logbook
             if not _was_there:
@@ -8422,6 +8438,14 @@ def clone_agent(src, dst):
         if cfg.get("cron_entries"):
             reset_items.append(f"Scheduled wake-ups ({len(cfg.get('cron_entries') or [])} entry/entries)")
         cfg["cron_entries"] = []
+        # The copy for an older Hearthkin (person_only.py's top) holds the
+        # person-only settings too; the clone's copy drops the same ones the
+        # person-only file does below.
+        cfg.pop("park_password", None)
+        _hb = cfg.get("heartbeat")
+        if isinstance(_hb, dict):
+            _hb.pop("destination", None)
+            _hb.pop("allowed_destinations", None)
         try:
             atomic_write_json(cfg_path, cfg)
         except Exception:

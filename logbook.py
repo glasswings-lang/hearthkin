@@ -401,9 +401,11 @@ def tools_file_refusal(path, kin):
             return None
         import person_only
         if person_only.moved(kin):
-            return ("your tools are your person's to set, in Kin settings, "
-                    "so a tools.json in your folder wouldn't change anything. "
-                    "If you'd like a tool on or off, ask your person.")
+            return ("your tools are your person's to set, in Kin settings. "
+                    "The tools.json in your folder is only a copy kept for "
+                    "older versions of Hearthkin, so changing it wouldn't "
+                    "change anything. If you'd like a tool on or off, ask "
+                    "your person.")
     except Exception:
         pass
     return None

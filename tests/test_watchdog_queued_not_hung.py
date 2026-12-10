@@ -248,6 +248,9 @@ check("...and guesses no cause",
 
 # --- only work on the SAME Ollama counts (accuracy audit, 24 Nov 2026) ---
 import kin_persistence as _kp  # noqa: E402
+# A kin's machine must be on its person's list (9 Dec 2026); an address that
+# isn't runs on the default machine, which would make "Remote" local here.
+_kp.save_ollama_hosts([("Studio", "http://192.168.1.50:11434")])
 for _n, _cfg in {
         "Online": {"model": "openrouter/anthropic/claude-x"},
         "Local": {"model": "qwen3:8b"},

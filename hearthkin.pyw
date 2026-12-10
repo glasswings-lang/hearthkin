@@ -632,6 +632,22 @@ def main():
                          "Hearthkin at login. It now starts this one.")
     except Exception:
         pass
+    # Settings last saved by a newer Hearthkin (settings_version.py): said
+    # once, plainly, in a window of its own, and written in the logbook.
+    try:
+        import settings_version
+        _newer = settings_version.stamp()
+        if _newer:
+            try:
+                import logbook
+                logbook.record("An older Hearthkin was opened. " + _newer)
+            except Exception:
+                pass
+            wx.CallLater(2500, lambda: wx.MessageBox(
+                _newer, "Hearthkin: your settings are from a newer version",
+                wx.OK | wx.ICON_WARNING, frame))
+    except Exception:
+        pass
     # wxFrame.Show() doesn't reliably bring the window to the
     # foreground on Windows — Explorer can keep focus during fast
     # launches, and Windows' foreground-lock protection silently
