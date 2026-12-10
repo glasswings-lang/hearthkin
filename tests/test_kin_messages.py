@@ -137,7 +137,8 @@ mk = [s for s in hb if s["function"]["name"] == "message_kin"][0]["function"]
 check("...listing the other kin by name", mk["parameters"]["properties"]["to"]["enum"]
       == ["Ash", "Opal"])
 cron = (ROOT / "hearthkin_cron.py").read_text(encoding="utf-8")
-check("a heartbeat offers it", '"message_kin"' in cron.split("_HEARTBEAT_TOOLS")[1][:120])
+check("a heartbeat offers it", "proactive_wake=True" in cron.split("def run_heartbeat")[1].split("def ")[0]
+      and "message_kin" in __import__("tools")._PROACTIVE_TOOLS)
 
 # --- a wake-up starts with what's waiting ---------------------------------------
 kin_mail.send("Ash", "Kimi", "Welcome back.", datetime.datetime.now())

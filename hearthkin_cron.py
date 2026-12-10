@@ -99,18 +99,18 @@ _CRON_TOOL_DENYLIST = frozenset({
 #   - background=True: refused, because this process ends with the wake-up
 #     and nothing could track or stop what it started.
 _CRON_EXEC_NOT_ASKED = (
-    "[NOT RUN — this is a scheduled wake-up and this kin's commands need "
+    "[NOT RUN — this is a {occasion} and this kin's commands need "
     "approval, but nobody was there to ask. Nobody refused it. Mention the "
     "command next time you talk to them if it still matters.]"
 )
 _CRON_EXEC_NO_BACKGROUND = (
-    "[NOT RUN — background commands can't run on a scheduled wake-up: "
+    "[NOT RUN — background commands can't run on a {occasion}: "
     "nothing would be left to watch or stop them. Run it without "
     "background (up to 10 minutes) instead.]"
 )
 
 
-def _wrap_cron_exec(kin, raw_exec):
+def _wrap_cron_exec(kin, raw_exec, occasion="scheduled wake-up"):
     from tools._exec_denylist import match_denylist
     from tools._exec_state import is_in_allowlist
 
@@ -124,7 +124,7 @@ def _wrap_cron_exec(kin, raw_exec):
         if hit:
             return f"[denied by denylist: {hit}]"
         if args.get("background"):
-            return _CRON_EXEC_NO_BACKGROUND
+            return _CRON_EXEC_NO_BACKGROUND.format(occasion=occasion)
         if is_in_allowlist(kin, command):
             return raw_exec(args)
         try:
@@ -133,7 +133,7 @@ def _wrap_cron_exec(kin, raw_exec):
             trust = None
         if trust in ("full", "trusted"):
             return raw_exec(args)
-        return _CRON_EXEC_NOT_ASKED
+        return _CRON_EXEC_NOT_ASKED.format(occasion=occasion)
 
     return _wrapped
 
@@ -2243,14 +2243,9 @@ def _run_cron_park_turn(kin, reply, messages, model, options, cache,
 # Heartbeat tools: reach_out (the point) + a couple of read-only tools so the
 # kin can reflect before deciding whether it has anything to say. Small and
 # fixed — a heartbeat is a quiet moment, not a work session.
-_HEARTBEAT_TOOLS = ["reach_out", "message_kin", "memory_search",
-                    "recent_thinking"]
-# The heartbeat says "work on something of your own; your curious.md is where
-# you keep it" and names the kin inbox, but gave no way to open either (a
-# friend's review, 23 Nov 2026). The kin's own file tools come along, only the
-# ones it already has in chat, fenced to its own folder by wake_confine.
-_HEARTBEAT_FILE_TOOLS = ["read_file", "list_directory", "find_text", "write_file",
-                         "edit_file"]
+# A heartbeat's tools: since 10 Dec 2026, what a wake-up gets (the kin's own,
+# minus _CRON_TOOL_DENYLIST and its "Leave these tools out" list), with
+# reach_out and message_kin granted by the heartbeat itself. See run_heartbeat.
 
 
 def _log_heartbeat(kin, outcome):
@@ -2337,19 +2332,39 @@ def run_heartbeat(kin, cfg, should_stop=None):
     # kin had them or not, with no switch anywhere. reach_out and message_kin
     # come from the heartbeat itself, minus any the kin has switched off
     # (tools.load_tools).
-    names = [n for n in _HEARTBEAT_TOOLS + _HEARTBEAT_FILE_TOOLS
-             if n in kin_tools.list_available()
-             and (n in kin_tools._PROACTIVE_TOOLS or n in _enabled)]
+    # 10 Dec 2026: a heartbeat gets what a wake-up gets -- the kin's own
+    # tools, minus the never-on-a-wake-up few and minus the person's
+    # "Leave these tools out of scheduled wake-ups and heartbeats" list.
+    # Until then it had a short fixed menu (files, memory, reach_out,
+    # message_kin) and that list didn't reach it at all, though the person
+    # had been using it as if it did: "it's what the dialog leads you to
+    # believe". One list now decides what a kin has with nobody watching.
+    try:
+        _off = (load_agent_config(kin) or {}).get("cron_tools_off") or []
+        _off = set(_off) if isinstance(_off, (list, tuple)) else set()
+    except Exception:
+        _off = set()
+    _avail = set(kin_tools.list_available())
+    names = [n for n in _enabled
+             if n in _avail and n not in _CRON_TOOL_DENYLIST and n not in _off]
     try:
         schemas, executor = kin_tools.load_tools(
             names,
             context={"agent_name": kin,
                      "confine_paths": wake_confine(load_agent_config(kin),
                                                    heartbeat=True)},
-            model=model, proactive_wake=True)
+            model=model, proactive_wake=True, exclude=_off)
     except Exception as e:
         _log_heartbeat(kin, f"skipped=tool-load-failed:{e}")
         return False
+    # What it actually has, the granted reach_out and message_kin included:
+    # the frame's tool fences and the unsent-words question go by this.
+    names = [s.get("function", {}).get("name") for s in schemas
+             if isinstance(s, dict)] or names
+    if "exec" in executor:
+        executor = dict(executor)
+        executor["exec"] = _wrap_cron_exec(kin, executor["exec"],
+                                           occasion="heartbeat")
     if not schemas:
         _log_heartbeat(kin, "skipped=no-tools")
         return False

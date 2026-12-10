@@ -174,8 +174,9 @@ class ToolSettingsDialog(wx.Dialog):
              "To give it something to read, put it in its folder. ON: it "
              "reaches anywhere on this machine, as in desktop chat. A wake-up "
              "can read web pages while nobody watches, which is why this is "
-             "off. Commands are separate: a wake-up's commands are turned off "
-             "with \"Leave these tools out of scheduled wake-ups\", below.")
+             "off. Commands are separate: commands on wake-ups and heartbeats "
+             "are turned off with \"Leave these tools out of scheduled "
+             "wake-ups and heartbeats\", below.")
 
         self.toolhist_field = row(
             "Tool &history kept:",
@@ -308,9 +309,9 @@ class ToolSettingsDialog(wx.Dialog):
         from kin_persistence import wake_off_choices, proactive_on_for
         self._wake_tool_names = wake_off_choices(
             enabled, off_now, proactive_on_for(cfg))
-        lbl = wx.StaticText(panel, label="&Leave these tools out of scheduled wake-ups:")
+        lbl = wx.StaticText(panel, label="&Leave these tools out of scheduled wake-ups and heartbeats:")
         sizer.Add(lbl, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
-        self.wake_tools_off = TickList(panel, "Tools left out of wake-ups",
+        self.wake_tools_off = TickList(panel, "Tools left out of wake-ups and heartbeats",
                                        self._wake_tool_names)
         self.wake_tools_off.SetMinSize((-1, 150))
         for i, name in enumerate(self._wake_tool_names):
@@ -319,9 +320,12 @@ class ToolSettingsDialog(wx.Dialog):
         self.wake_tools_off.Bind(wx.EVT_CHECKLISTBOX, self._on_wake_tool_tick)
         sizer.Add(self.wake_tools_off, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=10)
         help("A ticked tool stays this kin's in chat, but its scheduled "
-             "wake-ups don't get it. Useful when a wake-up spends its calls "
-             "on something it doesn't need there, like commands during "
-             "nightly tending. Space ticks or unticks; it saves at once. "
+             "wake-ups and its heartbeats don't get it: the times it acts "
+             "with nobody watching. Everything not ticked, they do get, "
+             "commands and the web included. Useful when a wake-up spends "
+             "its calls on something it doesn't need there, like commands "
+             "during nightly tending, or to keep the web out of the times "
+             "nobody is there. Space ticks or unticks; it saves at once. "
              "Only tools this kin has switched on are listed.")
 
         btn_row = wx.BoxSizer(wx.HORIZONTAL)

@@ -167,7 +167,7 @@ check("all of it reaches the chat where its person talks to it",
 
 # --- the kin is told ---------------------------------------------------------------------
 check("the heartbeat tells the kin its work is kept",
-      "is kept in your history afterwards" in DEFAULT_HEARTBEAT_FRAME
+      "kept in your history afterwards" in DEFAULT_HEARTBEAT_FRAME
       and "Nobody reads a heartbeat reply" not in DEFAULT_HEARTBEAT_FRAME)
 
 if _fails:

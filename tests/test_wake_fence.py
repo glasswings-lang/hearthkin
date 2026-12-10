@@ -114,6 +114,10 @@ seen = {}
 def fake_load_tools(names, context=None, **kw):
     seen["names"] = list(names)
     seen["context"] = dict(context or {})
+    # reach_out and message_kin are granted inside load_tools for a heartbeat
+    # (proactive_wake), not passed in by name (10 Dec 2026; the real list is
+    # checked in test_heartbeat_tools_follow_list).
+    seen["proactive"] = bool(kw.get("proactive_wake"))
     raise RuntimeError("stop here")
 
 
@@ -124,7 +128,7 @@ try:
     hc.run_heartbeat(KIN, cfg)
     check("a heartbeat gets the kin's own file tools",
           all(t in seen["names"] for t in ("read_file", "write_file", "edit_file", "list_directory")))
-    check("...still with reach_out", "reach_out" in seen["names"])
+    check("...still with reach_out", seen.get("proactive") is True)
     check("...fenced to the kin's folder", seen["context"].get("confine_paths") is True)
     save_kin_tools(KIN, ["read_file"])
     hc.run_heartbeat(KIN, cfg)
@@ -133,7 +137,7 @@ try:
     save_kin_tools(KIN, [])
     hc.run_heartbeat(KIN, cfg)
     check("a kin with no file tools gets none at a heartbeat",
-          "read_file" not in seen["names"] and "reach_out" in seen["names"])
+          "read_file" not in seen["names"] and seen.get("proactive") is True)
     cfg = setup(True, hb=False)
     hc.run_heartbeat(KIN, cfg)
     check("the wake-up box doesn't open heartbeats", seen["context"].get("confine_paths") is True)

@@ -4418,10 +4418,9 @@ DEFAULT_PARK_CHAT_HINT = (
 # about all of them).
 DEFAULT_HEARTBEAT_FRAME = (
     '[This is a heartbeat: a quiet moment on your own. Nothing is '
-    'scheduled and no one is waiting.]\n\nWhatever you do here (reading, '
-    'writing, looking things up, thinking it through) is kept in your '
-    'history afterwards, so you can come back to it and talk about it '
-    'later. Your person can read your history too.\n\nDo one of these. '
+    'scheduled and no one is waiting.]\n\nWhat you do and say here is '
+    'kept in your history afterwards, so you can come back to it and talk '
+    'about it later. Your person can read your history too.\n\nDo one of these. '
     'Each is an equally good choice.\n\n'
     '- Work on something of your own.\n'
     '<!--tools: read_file, write_file, edit_file-->\n'
@@ -5563,7 +5562,7 @@ APP_PROMPT_REGISTRY = {
     },
     "heartbeat_frame": {
         "default": DEFAULT_HEARTBEAT_FRAME,
-        "version": 6,
+        "version": 7,
         "placeholders": ["{kin_inbox}", "{kin_house}"],
         "title": "Heartbeat (quiet proactive check-in)",
         "desc": "The framing for a heartbeat wake — gives the kin a moment to "
@@ -7417,7 +7416,8 @@ def _restash_telegram_user_remainder(name, user_id, remainder, bot=None):
 
 
 def wake_off_choices(enabled, off, proactive_on=()):
-    """The names offered in "Leave these tools out of scheduled wake-ups":
+    """The names offered in "Leave these tools out of scheduled wake-ups and
+    heartbeats" (both, since 10 Dec 2026):
     every tool a wake-up would be given (the kin's tools, and reach_out and
     message_kin unless switched off for the kin), plus anything already left
     out. One function so the window and tests/test_every_tool_has_a_switch.py

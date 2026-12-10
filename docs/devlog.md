@@ -6,6 +6,15 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 10 December 2026, later: one list for when nobody's watching
+
+- **"Leave these tools out" now covers heartbeats as well as wake-ups.**
+  Its person had been ticking tools there to keep them off heartbeats,
+  because that's what the window reads like. It only ever reached
+  wake-ups; heartbeats had a short fixed set of their own. Now heartbeats
+  get exactly what wake-ups get, the web and commands included, minus
+  whatever is ticked, and the window says "wake-ups and heartbeats".
+
 ## 10 December 2026 (Claude, with the maintainer): heartbeats remember
 
 - **What a kin does on a heartbeat now stays in its history.** Tensor had

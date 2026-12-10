@@ -85,8 +85,8 @@ check("the kin sees text, path and the two options, not the fence",
       {"text", "path", "whole_word", "match_case"} <= set(props)
       and "confine_paths" not in props and "agent_name" not in props,
       str(sorted(props)))
-check("it's in the read-only group and on heartbeats",
-      "find_text" in _buckets._READ and "find_text" in hc._HEARTBEAT_FILE_TOOLS)
+check("it's in the read-only group, and not kept off wake-ups or heartbeats",
+      "find_text" in _buckets._READ and "find_text" not in hc._CRON_TOOL_DENYLIST)
 
 r = find({"text": "phrase we want", "path": str(outside)})
 check("finds a phrase in a file handed over by its full path, with its line",

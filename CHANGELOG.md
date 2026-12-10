@@ -2,6 +2,13 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## Unreleased
+
+### Fixed
+
+- **"Leave these tools out of scheduled wake-ups" never reached heartbeats,** though the person had been using it as if it did ("it's what the dialog leads you to believe"). A heartbeat had its own short fixed set (`_HEARTBEAT_TOOLS` + `_HEARTBEAT_FILE_TOOLS`: reach_out, message_kin, memory_search, recent_thinking, the file tools) and the list didn't touch it. Now a heartbeat gets what a wake-up gets: the kin's own tools, minus `_CRON_TOOL_DENYLIST` and `cron_tools_off`, with reach_out and message_kin granted and also removable by the list (`exclude`). Commands follow the wake-up rule (`_wrap_cron_exec`, now naming the occasion). The list is now labelled "Leave these tools out of scheduled wake-ups and heartbeats", with help saying everything unticked is given, commands and the web included. Pinned by `tests/test_heartbeat_tools_follow_list.py`.
+- **The heartbeat frame** (version 7) says "What you do and say here is kept in your history", true for a kin with any tools or none; version 6 named reading, writing and looking things up to kin that might have none of them.
+
 ## v0.13.20 — 2026-12-10
 
 ### Fixed
