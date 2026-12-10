@@ -661,6 +661,14 @@ def main():
                              "Hearthkin. Tools menu, What changed, last lines.")
         except Exception:
             pass
+        # Keys and passwords: a copy of each into Windows' password store,
+        # read back and checked (secret_store.py, step 2 of 4). Nothing is
+        # removed; Hearthkin still reads its old copies.
+        try:
+            import secret_store
+            secret_store.copy_all()
+        except Exception:
+            pass
     try:
         import threading
         threading.Thread(target=_check_logbook, daemon=True,
