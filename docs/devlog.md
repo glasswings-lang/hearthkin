@@ -22,6 +22,10 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   this month's, and a new item opens the folder of every month. Nothing is
   ever deleted, and the seals run on from one month to the next, so a month
   changed or taken out is noticed too.
+- **Hearthkin says when a reply came from a different model** than the
+  kin is set to. Services sometimes swap in another model without saying
+  so; now you hear it on the status line, it's in the logbook, and the
+  kin is told on its next turn. Its person: "We need notification."
 - **Windows keeps its own copy of the logbook,** which no kin can change.
   Its person spotted the gap: anyone running commands could edit the
   logbook and redo its seals. Windows' event log can only be cleared or

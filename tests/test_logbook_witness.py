@@ -155,6 +155,35 @@ check("...and the rest are quoted at the next check, none twice",
       and "Flood 4." not in found[0], found)
 logbook.note_if_tampered()
 
+# A flood: far more entries Hearthkin never wrote.
+for i in range(30):
+    WINDOWS.append(f"10 December 2026, 9:2{i % 10} am. Junk {i}.")
+found = logbook.witness_findings()
+check("a flood is called what it looks like",
+      len(found) == 1 and "That's 30 entries" in found[0]
+      and "looks like something flooding Windows' copy" in found[0]
+      and "archived, not cut" in found[0], found)
+for _ in range(7):                  # quoted five at a time until all said
+    logbook.note_if_tampered()
+check("...and once every line has been quoted, nothing more is said",
+      logbook.witness_findings() == [], logbook.witness_findings())
+
+# How full Windows' copy is.
+FULL = [0.3]
+eventlog_witness.fullness = lambda: FULL[0]
+check("under half full, nothing is said", logbook.witness_findings() == [])
+FULL[0] = 0.62
+found = logbook.witness_findings()
+check("half full is said", len(found) == 1 and "about 50% full" in found[0], found)
+logbook.note_if_tampered()
+check("...once", logbook.witness_findings() == [])
+FULL[0] = 0.93
+found = logbook.witness_findings()
+check("the next mark reached is said too", len(found) == 1
+      and "about 90% full" in found[0], found)
+logbook.note_if_tampered()
+eventlog_witness.fullness = lambda: None
+
 # An archive.
 ARCHIVES.append("Archive-Hearthkin-2027-01-02-03-04-05-678.evtx")
 found = logbook.witness_findings()

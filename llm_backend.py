@@ -1306,6 +1306,24 @@ def chat(
     # Re-roling first means truncation sees these notes for what they are:
     # ordinary, droppable, mid-conversation turns. Nothing can promote one into
     # the system prompt by accident afterwards.
+    # A note waiting for this kin's next turn (model_watch.py: its last reply
+    # came from a different model). Handed over once, on a conversational
+    # surface, just before the newest message from the person; memory work
+    # (distilling, compacting) leaves it waiting.
+    if kin_name and not any(str(surface or "").startswith(m) for m in
+                            ("distill", "compact", "consolidate",
+                             "kin-compaction", "memory")):
+        try:
+            import model_watch
+            _notes = model_watch.take_notes(kin_name)
+            if _notes:
+                messages = list(messages)
+                at = next((i for i in range(len(messages) - 1, -1, -1)
+                           if messages[i].get("role") == "user"), len(messages))
+                for _n in reversed(_notes):
+                    messages.insert(at, {"role": "system", "content": _n})
+        except Exception:
+            pass
     messages = _inline_mid_conversation_system_notes(messages)
 
     # Copies of one call in one batch go out once. The guard in run_tool_loop
@@ -1735,18 +1753,19 @@ def _merge_streaming_usage(existing, event):
         # Same for the serving provider: OpenRouter names it on the FIRST
         # frame, while the authoritative token counts arrive on the last, so
         # taking the last frame wholesale loses it every time.
-        if (existing
-                and existing.get("provider")
-                and not merged.get("provider")):
-            merged["provider"] = existing["provider"]
+        for k in ("provider", "served_model"):
+            if existing and existing.get(k) and not merged.get(k):
+                merged[k] = existing[k]
         return merged
-    # Non-authoritative frame: carry cost and provider forward.
-    if new_usage.get("cost") is not None or new_usage.get("provider"):
+    # Non-authoritative frame: carry cost, provider and model forward.
+    if (new_usage.get("cost") is not None or new_usage.get("provider")
+            or new_usage.get("served_model")):
         merged = dict(existing or {})
         if new_usage.get("cost") is not None:
             merged["cost"] = new_usage["cost"]
-        if new_usage.get("provider"):
-            merged["provider"] = new_usage["provider"]
+        for k in ("provider", "served_model"):
+            if new_usage.get(k):
+                merged[k] = new_usage[k]
         return merged
     return existing
 
@@ -1788,6 +1807,12 @@ def _usage_with_cost(data):
     prov = data.get("provider")
     if isinstance(prov, str) and prov.strip():
         usage["provider"] = prov.strip()
+    # WHICH MODEL actually answered (10 Dec 2026). Every OpenAI-style reply
+    # names it; a service can answer with a different model than the one
+    # asked for, and nobody knew. model_watch.py compares the two.
+    served = data.get("model")
+    if isinstance(served, str) and served.strip():
+        usage["served_model"] = served.strip()
     return usage
 
 
@@ -2025,6 +2050,13 @@ def _log_call_usage(ctx, usage):
             gen_secs=gen_secs,
             provider=usage.get("provider"),
         )
+    except Exception:
+        pass
+    # A reply from a different model than the one asked for (model_watch.py).
+    try:
+        import model_watch
+        model_watch.check(ctx.kin_name, ctx.model, usage.get("served_model"),
+                          ctx.surface)
     except Exception:
         pass
     try:

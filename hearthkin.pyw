@@ -648,6 +648,16 @@ def main():
                 wx.OK | wx.ICON_WARNING, frame))
     except Exception:
         pass
+    # A reply from a different model than the kin asked for (model_watch.py):
+    # said on the status line, and by NVDA, as well as in the logbook.
+    try:
+        import model_watch
+
+        def _model_changed(sentence):
+            wx.CallAfter(frame._set_status, sentence, speak=True)
+        model_watch.listeners.append(_model_changed)
+    except Exception:
+        pass
     # The logbook's seals, and Windows' own copy of it (eventlog_witness.py),
     # checked once at start, off the main thread: reading a big event log
     # takes a moment. Anything found is written in the logbook and said on

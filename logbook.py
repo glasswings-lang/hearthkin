@@ -371,7 +371,18 @@ def _quote(lines):
     return shown + (f"; and {more} more" if more > 0 else "")
 
 
-def witness_findings(witness=None, archives=None, lines=None):
+# A burst this big of entries Hearthkin never wrote is called what it looks
+# like: a flood, which could be an attempt to fill Windows' copy and push
+# real lines out of reach (tested 10 Dec: by default a full log drops its
+# oldest lines; Hearthkin's is set to archive instead, but an archive can
+# only be read by an administrator).
+FLOOD_AT = 25
+# How full Windows' copy is gets said once at each of these marks. Normal
+# use takes years to reach the first one.
+FULL_MARKS = (50, 75, 90)
+
+
+def witness_findings(witness=None, archives=None, lines=None, fullness=None):
     """Plain sentences for whatever the logbook and Windows' copy disagree
     on, that the logbook doesn't already say. [] when they agree, or when
     there's no Windows copy to compare with."""
@@ -379,6 +390,7 @@ def witness_findings(witness=None, archives=None, lines=None):
         import eventlog_witness
         witness = eventlog_witness.read_all()
         archives = eventlog_witness.archives() if archives is None else archives
+        fullness = eventlog_witness.fullness() if fullness is None else fullness
     archives = archives or []
     if lines is None:
         lines = all_lines()
@@ -430,9 +442,24 @@ def witness_findings(witness=None, archives=None, lines=None):
                 f"{'it' if len(extra) == 1 else 'them'}, so "
                 f"{'it was' if len(extra) == 1 else 'they were'} probably "
                 f"added or changed outside Hearthkin: " + _quote(extra) + ".")
+        if len(missing) >= FLOOD_AT:
+            bits.append(f"That's {len(missing)} entries in Windows' copy that "
+                        f"aren't in the logbook, which looks like something "
+                        f"flooding Windows' copy, perhaps to push real lines "
+                        f"out of reach. Nothing has been lost: when Windows' "
+                        f"copy fills up, it's archived, not cut.")
         if bits:
             out.append("Hearthkin compared the logbook with Windows' own "
                        "copy of it, which no kin can change. " + " ".join(bits))
+    if fullness is not None:
+        pct = int(fullness * 100)
+        reached = [m for m in FULL_MARKS if pct >= m]
+        if reached and f"about {reached[-1]}% full" not in text:
+            out.append(
+                f"Windows' copy of the logbook is now about {reached[-1]}% "
+                f"full. In ordinary use that takes years; if it got there "
+                f"soon, something has been writing a great many entries to "
+                f"it. When it's full it will be archived, not cut.")
     for name in archives:
         if name not in text:
             out.append(

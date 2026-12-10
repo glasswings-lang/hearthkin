@@ -192,6 +192,25 @@ def read_all():
         return None
 
 
+def fullness():
+    """How full Windows' copy is, from 0 to 1, or None if it can't be told.
+    The log's file size against its set limit; both can be read from an
+    ordinary account."""
+    if not available():
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            "SYSTEM\\CurrentControlSet\\Services\\EventLog\\" + LOG) as k:
+            limit, _ = winreg.QueryValueEx(k, "MaxSize")
+        size = os.path.getsize(os.path.join(
+            os.environ.get("SystemRoot", r"C:\Windows"), "System32", "winevt",
+            "Logs", LOG + ".evtx"))
+        return size / limit if limit else None
+    except Exception:
+        return None
+
+
 def archives():
     """Names of the archives Windows made when the log filled up. Listing
     them works from an ordinary account; reading them doesn't."""
