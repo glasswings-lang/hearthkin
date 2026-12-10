@@ -189,6 +189,11 @@ class MenusMixin:
         self.mnu_logbook = tools_menu.Append(
             wx.ID_ANY, "&What changed (the logbook)",
         )
+        # One file a month (10 Dec 2026); the menu item above opens this
+        # month's, this one the folder of every month.
+        self.mnu_logbook_months = tools_menu.Append(
+            wx.ID_ANY, "&Earlier months of the logbook (folder)",
+        )
         self.mnu_open_logs = tools_menu.Append(
             wx.ID_ANY, "Open &logs folder",
         )
@@ -290,6 +295,9 @@ class MenusMixin:
                   lambda _e: self._on_open_logbook(),
                   self.mnu_logbook)
         self.Bind(wx.EVT_MENU,
+                  lambda _e: self._on_open_logbook(folder=True),
+                  self.mnu_logbook_months)
+        self.Bind(wx.EVT_MENU,
                   lambda _e: self._on_open_logs_folder(),
                   self.mnu_open_logs)
         self.Bind(wx.EVT_MENU,
@@ -349,30 +357,37 @@ class MenusMixin:
         except Exception:
             pass
 
-    def _on_open_logbook(self):
-        """Open the logbook of what changed in the text editor, after
-        checking its seals. If it was changed outside Hearthkin, a line
-        saying so is written first and the status line says it too."""
+    def _on_open_logbook(self, folder=False):
+        """Open this month's logbook of what changed in the text editor (or,
+        with folder=True, the folder of every month), after checking its
+        seals. If it was changed outside Hearthkin, a line saying so is
+        written first and the status line says it too."""
         try:
             import logbook
             log, _seals = logbook._paths()
-            if not log.exists():
+            if not log.exists() and logbook.months():
+                logbook.record("A new month of the logbook begins. Earlier "
+                               "months are in the same folder, one file "
+                               "each.")
+            elif not log.exists():
                 logbook.record("The logbook begins. From here on, every "
                                "change to a kin's settings, places and tools, "
                                "every command a kin runs, and every file a "
                                "kin moves or replaces is written here.")
             tampered = logbook.note_if_tampered()
+            target = logbook.folder() if folder else log
             if sys.platform == "win32":
-                os.startfile(str(log))
+                os.startfile(str(target))
             elif sys.platform == "darwin":
                 import subprocess
-                subprocess.run(["open", str(log)])
+                subprocess.run(["open", str(target)])
             else:
                 import subprocess
-                subprocess.run(["xdg-open", str(log)])
+                subprocess.run(["xdg-open", str(target)])
             msg = ("Opened the logbook. It was changed outside Hearthkin; "
                    "the last line says where." if tampered
-                   else "Opened the logbook of what changed.")
+                   else "Opened the logbook's folder, one file a month."
+                   if folder else "Opened this month's logbook of what changed.")
             self._set_status(msg)
         except Exception as e:
             self._set_status(f"Couldn't open the logbook: {e}")

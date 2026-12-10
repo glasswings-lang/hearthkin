@@ -18,13 +18,18 @@ its own (where the summarizer has read up to, and the like): those would
 bury the rest. Secrets are never written: a changed token says "changed (not
 shown)".
 
-Where: logs/what-changed.txt. Every kin can read it; only Hearthkin writes
-it. Kin file tools refuse to write anywhere in the logs folder, on every
+Where: logs/what-changed/, one file a month ("what-changed 2026-12.txt"),
+so that a year of it never has to be opened at once (the person, 10 Dec
+2026: a year in one file "is a lot to ask of something like notepad").
+Nothing is ever deleted or trimmed. Every kin can read it; only Hearthkin
+writes it. Kin file tools refuse to write anywhere in the logs folder, on every
 surface (tools/_io.py). A kin allowed to run commands at full trust can
 still reach it, because full trust means everything the person's account
 can do. So each line is also sealed: what-changed.seals, beside it, holds a
-short fingerprint of every line, each worked out from the line before. A
-line changed or taken out breaks the chain from there on. check() finds the
+short fingerprint of every line, each worked out from the line before. The
+chain runs on across months: a month's first seal is worked out from the
+last seal of the month before, so a month changed, or taken out whole,
+breaks it too. A line changed or taken out breaks the chain from there on. check() finds the
 first broken line; note_if_tampered() then writes a line saying so, plainly,
 and the chain carries on from what the file now says. The seals file is not
 for reading.
@@ -35,13 +40,17 @@ Never raises: a logbook that fails must never stop what it records.
 import datetime
 import hashlib
 import os
+import re
 import threading
 import time
 
 from hearthkin_paths import logs_dir
 
-LOG_NAME = "what-changed.txt"
-SEAL_NAME = "what-changed.seals"
+FOLDER_NAME = "what-changed"
+# Before 10 Dec 2026 (the branch only): one file, logs/what-changed.txt.
+OLD_LOG_NAME = "what-changed.txt"
+OLD_SEAL_NAME = "what-changed.seals"
+_MONTH_RE = re.compile(r"^what-changed (\d{4}-\d{2})\.(txt|seals)$")
 _LOCK = threading.Lock()
 
 # Settings Hearthkin changes on its own, as bookkeeping. Logging these would
@@ -101,9 +110,59 @@ PLAIN = {
 }
 
 
-def _paths():
+def folder():
+    return logs_dir() / FOLDER_NAME
+
+
+def _month(now=None):
+    return (now or datetime.datetime.now()).strftime("%Y-%m")
+
+
+def _pair(key):
+    f = folder()
+    return f / f"what-changed {key}.txt", f / f"what-changed {key}.seals"
+
+
+def _paths(now=None):
+    """(this month's logbook, its seals)."""
+    return _pair(_month(now))
+
+
+def months():
+    """Every month with a logbook or seals file, oldest first ("2026-12")."""
+    try:
+        names = os.listdir(folder())
+    except OSError:
+        return []
+    return sorted({m.group(1) for n in names for m in [_MONTH_RE.match(n)] if m})
+
+
+def _move_old_single_file():
+    """The branch's one file becomes the first month, once, and only when
+    there are no months yet (else its chain wouldn't join theirs)."""
     d = logs_dir()
-    return d / LOG_NAME, d / SEAL_NAME
+    old_log, old_seals = d / OLD_LOG_NAME, d / OLD_SEAL_NAME
+    try:
+        if not old_log.exists() or months():
+            return
+        key = datetime.datetime.fromtimestamp(old_log.stat().st_mtime).strftime("%Y-%m")
+        new_log, new_seals = _pair(key)
+        new_log.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(old_log, new_log)
+        if old_seals.exists():
+            os.replace(old_seals, new_seals)
+    except OSError:
+        pass
+
+
+def _last_seal_before(key):
+    """The seal the month `key` chains from: the last one of the latest
+    earlier month, or "" for the first month."""
+    for k in reversed([m for m in months() if m < key]):
+        marks = _read_lines(_pair(k)[1])
+        if marks:
+            return marks[-1]
+    return ""
 
 
 def _stamp(now=None):
@@ -172,82 +231,227 @@ def _read_lines(path):
 
 
 def _append_raw(sentence, now=None):
-    log, seals = _paths()
+    log, seals = _paths(now)
+    log.parent.mkdir(parents=True, exist_ok=True)
     line = f"{_stamp(now)}. {sentence.strip()}"
     line = " ".join(line.split())          # one line, always
     prev_seals = _read_lines(seals)
-    prev = prev_seals[-1] if prev_seals else ""
+    prev = prev_seals[-1] if prev_seals else _last_seal_before(_month(now))
     with open(log, "a", encoding="utf-8", newline="\n") as fh:
         fh.write(line + "\n")
     with open(seals, "a", encoding="utf-8", newline="\n") as fh:
         fh.write(_seal(prev, line) + "\n")
+    # Windows' own copy, which no kin can change (eventlog_witness.py).
+    try:
+        import eventlog_witness
+        eventlog_witness.write(line)
+    except Exception:
+        pass
 
 
 def record(sentence, now=None):
     """Write one plain sentence to the logbook, sealed."""
     try:
-        log, seals = _paths()
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with _LOCK, _FileLock(str(log) + ".lock"):
-            _note_if_tampered_locked()
+        folder().mkdir(parents=True, exist_ok=True)
+        with _LOCK, _FileLock(str(_lock_path())):
+            _move_old_single_file()
+            _note_if_tampered_locked(now)
             _append_raw(sentence, now)
     except Exception:
         pass
 
 
-def check():
-    """None when every line matches its seal; otherwise the 1-based number
-    of the first line that doesn't (or that has no seal, or a seal with no
-    line)."""
-    log, seals = _paths()
-    lines, marks = _read_lines(log), _read_lines(seals)
+def _lock_path():
+    # One lock for the whole logbook, not per month: the chain crosses them.
+    return folder() / "what-changed.lock"
+
+
+def check_where():
+    """None when every line of every month matches its seal; otherwise
+    (month, line number) of the first that doesn't, or that has no seal, or
+    of a seal with no line. A month gone whole shows as the next month's
+    first line."""
     prev = ""
-    for i, line in enumerate(lines):
-        if i >= len(marks) or marks[i] != _seal(prev, line):
-            return i + 1
-        prev = marks[i]
-    if len(marks) > len(lines):
-        return len(lines) + 1
+    for key in months():
+        log, seals = _pair(key)
+        lines, marks = _read_lines(log), _read_lines(seals)
+        for i, line in enumerate(lines):
+            if i >= len(marks) or marks[i] != _seal(prev, line):
+                return key, i + 1
+            prev = marks[i]
+        if len(marks) > len(lines):
+            return key, len(lines) + 1
     return None
 
 
-def _note_if_tampered_locked():
-    bad = check()
-    if bad is None:
-        return False
-    log, seals = _paths()
-    lines = _read_lines(log)
-    before = lines[bad - 2] if bad >= 2 and bad - 2 < len(lines) else ""
-    when = before.split(". ", 1)[0] if before else "the start"
-    # Reseal what the file says now, then say what happened.
-    prev, fresh = "", []
-    for line in lines:
-        prev = _seal(prev, line)
-        fresh.append(prev)
+def check():
+    """None when the whole logbook checks; otherwise the line number of the
+    first break, within its month (check_where says which month)."""
+    w = check_where()
+    return None if w is None else w[1]
+
+
+def _month_words(key):
     try:
-        with open(seals, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write("".join(s + "\n" for s in fresh))
+        return datetime.datetime.strptime(key, "%Y-%m").strftime("%B %Y")
+    except ValueError:
+        return key
+
+
+def _note_if_tampered_locked(now=None):
+    w = check_where()
+    if w is None:
+        return False
+    bad_key, bad = w
+    lines = _read_lines(_pair(bad_key)[0])
+    before = lines[bad - 2] if bad >= 2 and bad - 2 < len(lines) else ""
+    when = before.split(". ", 1)[0] if before else ""
+    # Reseal what the files say now, from the broken month on, then say
+    # what happened.
+    prev = _last_seal_before(bad_key)
+    try:
+        for key in [m for m in months() if m >= bad_key]:
+            log, seals = _pair(key)
+            fresh = []
+            for line in _read_lines(log):
+                prev = _seal(prev, line)
+                fresh.append(prev)
+            if fresh or seals.exists():
+                with open(seals, "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write("".join(s + "\n" for s in fresh))
     except OSError:
         return False
-    where = ("from the very first line on" if bad == 1 else
-             f"from line {bad} on, after the entry for {when}")
+    month = _month_words(bad_key)
+    if bad == 1 and not any(m < bad_key for m in months()):
+        where = "from the very first line on"
+    elif bad == 1:
+        where = (f"from the first line of {month} on (that line, or the "
+                 f"month before it, was changed or taken out)")
+    else:
+        where = f"in {month}, from line {bad} on, after the entry for {when}"
     _append_raw(f"Hearthkin noticed this logbook was changed outside "
                 f"Hearthkin, {where}. The lines from there may not be what "
-                f"was first written.")
+                f"was first written.", now)
     return True
 
 
 def note_if_tampered():
-    """Check the seals; if anything was changed outside Hearthkin, write a
-    line saying so and carry on from there. True if it found something."""
+    """Check the seals, and the logbook against Windows' own copy; if
+    anything was changed outside Hearthkin, write a line saying so and carry
+    on from there. True if it found something."""
     try:
-        log, _ = _paths()
-        if not log.exists():
+        if not months() and not (logs_dir() / OLD_LOG_NAME).exists():
             return False
-        with _LOCK, _FileLock(str(log) + ".lock"):
-            return _note_if_tampered_locked()
+        folder().mkdir(parents=True, exist_ok=True)
+        with _LOCK, _FileLock(str(_lock_path())):
+            _move_old_single_file()
+            sealed = _note_if_tampered_locked()
+            witnessed = _note_witness_locked()
+            return sealed or witnessed
     except Exception:
         return False
+
+
+# ── Windows' own copy (eventlog_witness.py) ───────────────────────────────
+
+_QUOTE_MAX = 5
+
+
+def all_lines():
+    """Every line of every month, oldest first."""
+    out = []
+    for key in months():
+        out.extend(_read_lines(_pair(key)[0]))
+    return out
+
+
+def _quote(lines):
+    shown = "; ".join(f'"{l}"' for l in lines[:_QUOTE_MAX])
+    more = len(lines) - _QUOTE_MAX
+    return shown + (f"; and {more} more" if more > 0 else "")
+
+
+def witness_findings(witness=None, archives=None, lines=None):
+    """Plain sentences for whatever the logbook and Windows' copy disagree
+    on, that the logbook doesn't already say. [] when they agree, or when
+    there's no Windows copy to compare with."""
+    if witness is None:
+        import eventlog_witness
+        witness = eventlog_witness.read_all()
+        archives = eventlog_witness.archives() if archives is None else archives
+    archives = archives or []
+    if lines is None:
+        lines = all_lines()
+    out = []
+    text = "\n".join(lines)
+    if witness:
+        # In Windows' copy, not in the logbook (each line counted once).
+        pool = {}
+        for l in lines:
+            pool[l] = pool.get(l, 0) + 1
+        missing = []
+        for w in witness:
+            if pool.get(w):
+                pool[w] -= 1
+            else:
+                missing.append(w)
+        # In the logbook after Windows' copy began, not in Windows' copy.
+        wpool = {}
+        for w in witness:
+            wpool[w] = wpool.get(w, 0) + 1
+        start = next((i for i, l in enumerate(lines) if l in wpool), None)
+        extra = []
+        if start is not None:
+            for l in lines[start:]:
+                if wpool.get(l):
+                    wpool[l] -= 1
+                else:
+                    extra.append(l)
+        # Said already: quoted in one of Hearthkin's own notes, which is in
+        # both copies (a note made up in either one would itself differ).
+        both = set(lines) & set(witness)
+        notes = [l for l in both if "Hearthkin compared the logbook" in l]
+        said = lambda l: any(f'"{l}"' in n for n in notes)  # noqa: E731
+        missing = [m for m in missing if not said(m)]
+        extra = [e for e in extra if not said(e)]
+        bits = []
+        if missing:
+            bits.append(
+                f"{'This line is' if len(missing) == 1 else 'These lines are'} "
+                f"in Windows' copy but not in the logbook, so either "
+                f"{'it was' if len(missing) == 1 else 'they were'} taken out "
+                f"of the logbook or changed, or someone added "
+                f"{'it' if len(missing) == 1 else 'them'} to Windows' copy: "
+                + _quote(missing) + ".")
+        if extra:
+            bits.append(
+                f"{'This line is' if len(extra) == 1 else 'These lines are'} "
+                f"in the logbook but Windows never got "
+                f"{'it' if len(extra) == 1 else 'them'}, so "
+                f"{'it was' if len(extra) == 1 else 'they were'} probably "
+                f"added or changed outside Hearthkin: " + _quote(extra) + ".")
+        if bits:
+            out.append("Hearthkin compared the logbook with Windows' own "
+                       "copy of it, which no kin can change. " + " ".join(bits))
+    for name in archives:
+        if name not in text:
+            out.append(
+                f"Windows' copy of the logbook filled up and was archived "
+                f"({name}). In ordinary use that takes years; if it happened "
+                f"soon, something wrote a great many entries to it. Nothing "
+                f"in it was lost, but only an administrator can open the "
+                f"archive.")
+    return out
+
+
+def _note_witness_locked():
+    try:
+        found = witness_findings()
+    except Exception:
+        return False
+    for sentence in found:
+        _append_raw(sentence)
+    return bool(found)
 
 
 # ── Describing a settings change ──────────────────────────────────────────

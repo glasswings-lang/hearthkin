@@ -15,6 +15,27 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   to the end of the settings file made it unreadable, and the kin
   quietly fell back to a different model.
 
+## 10 December 2026 (Claude, with the maintainer), on a branch, not released
+
+- **The logbook is one file a month now.** Its person: a year of it in one
+  file "is a lot to ask of something like notepad". The Tools menu opens
+  this month's, and a new item opens the folder of every month. Nothing is
+  ever deleted, and the seals run on from one month to the next, so a month
+  changed or taken out is noticed too.
+- **Windows keeps its own copy of the logbook,** which no kin can change.
+  Its person spotted the gap: anyone running commands could edit the
+  logbook and redo its seals. Windows' event log can only be cleared or
+  changed by an administrator, so the installer keeps a copy of every line
+  there, and Hearthkin compares the two and quotes what was first written
+  if they differ. Tested on its person's machine first, which found one
+  more hole (a flood of fake entries pushed real ones out), now closed.
+- **Upgrading is safe to undo.** The new version copies the settings only
+  its person decides into their own place, but keeps the old copies filled
+  in, so opening an older Hearthkin afterwards still works. Only the new
+  copy counts. And the new version leaves a note of which version last
+  saved, so an older one opened after it says so plainly instead of
+  quietly getting things wrong.
+
 ## 9 December 2026 (Claude, with the maintainer), on a branch, not released
 
 - **A logbook of what changed.** One plain text file you can open from

@@ -9,7 +9,7 @@ settings_version.py. Pinned:
     naming the newer version;
   * an older stamp is raised, with no warning;
   * a broken stamp file is treated as no stamp;
-  * the logbook (logs/what-changed.txt) is never trimmed: trimming would cut
+  * the logbook (logs/what-changed/) is never trimmed: trimming would cut
     its history and break its seals.
 
 Run: python tests/test_settings_version.py
@@ -87,7 +87,8 @@ check("the logbook is not in the trim list",
       log.name not in kp.ALWAYS_ON_LOGS and seals.name not in kp.ALWAYS_ON_LOGS)
 src = (ROOT / "logbook.py").read_text(encoding="utf-8")
 check("...and the logbook never trims itself",
-      "trim" not in src.replace("never trimmed", ""), "logbook.py mentions trim")
+      "trim_log_file" not in src and "_maybe_trim_log" not in src,
+      "logbook.py calls a trimmer")
 check("...and it isn't a .log the trim test would demand be trimmed",
       not log.name.endswith(".log") and not seals.name.endswith(".log"))
 

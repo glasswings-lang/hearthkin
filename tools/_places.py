@@ -99,7 +99,7 @@ def entry_path(raw):
         return house_dir()
     if raw == LOGBOOK:
         from hearthkin_paths import logs_dir
-        return logs_dir() / "what-changed.txt"
+        return logs_dir() / "what-changed"     # one file a month
     return Path(str(raw)).expanduser()
 
 

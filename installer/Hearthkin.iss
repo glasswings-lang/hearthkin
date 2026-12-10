@@ -150,9 +150,20 @@ Name: "{commondesktop}\{#MyAppName}";      Filename: "{app}\{#MyAppExeName}"; Ic
 ; elevated" — 2016-06-29.)
 
 [Run]
-; Both run as the person who ran the installer (runasoriginaluser), not as
-; the administrator the installer runs as, so each writes and runs in that
-; person's own account.
+; 0. Windows' own copy of the logbook (eventlog_witness.py, 10 Dec 2026).
+;    These two run AS ADMINISTRATOR, on purpose: only an administrator can
+;    make an event log, and that's what makes it safe, since no kin's
+;    commands (which run as the person) can clear or change it. The log is
+;    made once and kept across reinstalls; uninstalling leaves it too, since
+;    it's history, and history isn't the installer's to throw away. Size
+;    100 MB, archived when full rather than dropping its oldest lines
+;    (tested 10 Dec: by default a flood of entries pushed real ones out).
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""if (-not [System.Diagnostics.EventLog]::SourceExists('Hearthkin logbook')) {{ New-EventLog -LogName Hearthkin -Source 'Hearthkin logbook' }"""; StatusMsg: "Setting up Windows' copy of the logbook..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\wevtutil.exe"; Parameters: "sl Hearthkin /ms:104857600 /rt:true /ab:true"; Flags: runhidden waituntilterminated
+;
+; The rest run as the person who ran the installer (runasoriginaluser), not
+; as the administrator the installer runs as, so each writes and runs in
+; that person's own account.
 ;
 ; 1. The "Start Hearthkin when Windows starts" box: set the login entry, no
 ;    window. Ticking it points the entry at this installed copy, whatever

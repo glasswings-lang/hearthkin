@@ -648,6 +648,25 @@ def main():
                 wx.OK | wx.ICON_WARNING, frame))
     except Exception:
         pass
+    # The logbook's seals, and Windows' own copy of it (eventlog_witness.py),
+    # checked once at start, off the main thread: reading a big event log
+    # takes a moment. Anything found is written in the logbook and said on
+    # the status line.
+    def _check_logbook():
+        try:
+            import logbook
+            if logbook.note_if_tampered():
+                wx.CallAfter(frame._set_status,
+                             "The logbook found something changed outside "
+                             "Hearthkin. Tools menu, What changed, last lines.")
+        except Exception:
+            pass
+    try:
+        import threading
+        threading.Thread(target=_check_logbook, daemon=True,
+                         name="logbook-check").start()
+    except Exception:
+        pass
     # wxFrame.Show() doesn't reliably bring the window to the
     # foreground on Windows — Explorer can keep focus during fast
     # launches, and Windows' foreground-lock protection silently
