@@ -6,6 +6,18 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 10 December 2026 (Claude, with the maintainer): heartbeats remember
+
+- **What a kin does on a heartbeat now stays in its history.** Tensor had
+  been reading a book on his heartbeats and couldn't talk about it after:
+  his person found he "seems to currently have 0 memory of what he's
+  worked through, so of course he tries to weave together a plausible
+  sounding story from what *is* there." Only a one-line note was kept.
+  Now reading, writing, researching, anything a kin does there, is kept
+  like a wake-up, with long texts named rather than copied in whole.
+- **Reading counts as doing something.** It didn't: a kin that only read
+  was asked whether it meant to message its person, and logged as quiet.
+
 ## 9 December 2026 (Claude, with the maintainer): the installer
 
 - **"Start Hearthkin when Windows starts" in the installer now works.**

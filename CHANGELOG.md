@@ -2,6 +2,16 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## Unreleased
+
+### Fixed
+
+- **What a kin did on a heartbeat wasn't kept.** Only the one-line `heartbeat_happened` note went into its history, so a kin that spent its heartbeats reading a book had none of it afterwards and, asked about it, pieced together something plausible from what was there. Now a heartbeat where the kin used a tool of its own or wrote 200+ characters is kept after its note, the way a wake-up is (`hearthkin_cron._save_heartbeat`): its tool calls, their results, and its reply, every row `source: "heartbeat"`. A tool result over 1,500 characters keeps its first 600 and a `[hearthkin: ...]` line with its size and how to see it again (`_heartbeat_for_history`), so a chapter isn't copied whole into the conversation that rides along every turn. The nudge exchange (its words, the question, its answer) is kept too. Resting still leaves only the note.
+- **Reading didn't count as work on a heartbeat.** Only `write_file`/`edit_file` did, so a kin that only read was asked whether it meant to reach out and logged `silent`. Any tool other than `reach_out`/`message_kin` now counts.
+- **The note names what was done** (`_heartbeat_did`): the file read or written, what was searched for, the page read, instead of "you worked on something of your own".
+- **The heartbeat frame** (version 6, offered in Prompt updates) tells the kin its work is kept and that its person can read its history; "Nobody reads a heartbeat reply" became "A heartbeat reply isn't sent to anyone".
+- Pinned by `tests/test_heartbeat_keeps_work.py`; `tests/test_heartbeat_remembered.py` updated.
+
 ## v0.13.19 — 2026-12-09
 
 ### Fixed

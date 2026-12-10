@@ -79,7 +79,10 @@ def run(result_or_error):
     finally:
         hc._cron_tool_loop = real
     rows = load_agent_conversation(KIN) or []
-    return rows[-1] if rows else {}
+    # The note, not what follows it: since 10 Dec 2026 a heartbeat where the
+    # kin did something is kept after its note (test_heartbeat_keeps_work).
+    notes = [r for r in rows if str(r.get("content", "")).startswith("[hearthkin: heartbeat")]
+    return notes[-1] if notes else {}
 
 
 def last_log():
@@ -123,11 +126,11 @@ check("...and logged as messaged-kin, not reached-out",
 row = run(Result(called("reach_out", "message_kin", "edit_file")))
 check("doing several things names them all",
       "you reached out to your person, you wrote to another kin and you "
-      "worked on something of your own" in row["content"])
+      "edited a file" in row["content"])
 
 row = run(Result(called("write_file")))
 check("working on its own things is named",
-      "you worked on something of your own" in row["content"])
+      "you wrote a file" in row["content"])
 
 row = run(Result([], content="", stopped=True))
 check("a heartbeat cut short says so", "cut short" in row["content"])

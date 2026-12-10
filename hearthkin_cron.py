@@ -2439,10 +2439,12 @@ def run_heartbeat(kin, cfg, should_stop=None):
         fired = bool({"reach_out", "message_kin"} & set(names_fired))
         to_person = "reach_out" in names_fired
         to_kin = "message_kin" in names_fired
-        # Writing in its own files IS one of the heartbeat's three choices
-        # ("work on something of your own"), so it is not asked afterwards
-        # whether it meant to send something (23 Nov 2026).
-        worked = bool({"write_file", "edit_file"} & set(names_fired))
+        # Any tool of its own -- reading, writing, looking things up -- IS
+        # one of the heartbeat's three choices ("work on something of your
+        # own"), so it is not asked afterwards whether it meant to send
+        # something. Until 10 Dec 2026 only writing counted, so a kin reading
+        # a book was asked whether it meant to reach out and logged as quiet.
+        worked = bool(set(names_fired) - {"reach_out", "message_kin"})
     except Exception:
         fired = False
     # A ```to:Name block in the reply writes to that kin, with or without
@@ -2475,6 +2477,8 @@ def run_heartbeat(kin, cfg, should_stop=None):
     # So it is asked once, plainly, and a second refusal is honoured. One
     # extra model call, only on the path that currently loses everything.
     asked = False
+    second = None
+    nudge_note = ""
     if not fired and not worked and not getattr(result, "stopped", False):
         try:
             note = turn_steering.unsent_reach_note(
@@ -2483,6 +2487,7 @@ def run_heartbeat(kin, cfg, should_stop=None):
         except Exception:
             note = ""
         if note and not (should_stop and should_stop()):
+            nudge_note = note
             try:
                 follow = list(messages)
                 follow.append({"role": "assistant",
@@ -2542,12 +2547,31 @@ def run_heartbeat(kin, cfg, should_stop=None):
         _log_heartbeat(kin, "worked-on-own")
     else:
         _log_heartbeat(kin, "silent-declined" if asked else "silent")
+    # What happened, kept in the kin's own history (10 Dec 2026). Until then
+    # only the line below was: a kin that spent its heartbeats reading a book
+    # had nothing of it afterwards, not the chapters, not what it thought,
+    # and when its person asked, it could only piece together something
+    # plausible from what was there. Now a heartbeat where the kin did
+    # anything -- used a tool of its own, or wrote real words -- is kept
+    # whole, like a wake-up; long things it read are named, not copied back.
+    turns = list(getattr(result, "messages_added", None) or [])
+    reply = getattr(result, "content", "") or ""
+    if second is not None:
+        if reply.strip():
+            turns.append({"role": "assistant", "content": reply})
+        if nudge_note:
+            turns.append({"role": "system", "content": nudge_note})
+        turns += list(getattr(second, "messages_added", None) or [])
+        reply = getattr(second, "content", "") or ""
+    did = _heartbeat_did(turns)
     what = []
     if to_person:
         what.append("you reached out to your person")
     if to_kin or (fired and not to_person):
         what.append("you wrote to another kin")
-    if worked:
+    if did:
+        what.extend(did)
+    elif worked:
         what.append("you worked on something of your own")
     if not what:
         what.append("you were cut short, because the model was needed "
@@ -2555,7 +2579,119 @@ def run_heartbeat(kin, cfg, should_stop=None):
                     if getattr(result, "stopped", False)
                     else "you stayed quiet")
     _note_heartbeat_in_history(kin, woke, what)
+    if worked or len(reply.strip()) >= _HEARTBEAT_KEEP_WORDS_AT or (
+            second is not None and (getattr(result, "content", "") or "").strip()):
+        _save_heartbeat(kin, turns, reply)
     return fired
+
+
+# A heartbeat reply this long, with no tool used, is real words worth keeping
+# ("I'll rest now" isn't). Characters.
+_HEARTBEAT_KEEP_WORDS_AT = 200
+# What a tool gave back, kept in full up to this many characters; past it,
+# the start is kept and the rest named with how to see it again, so a chapter
+# read on a heartbeat isn't copied whole into the conversation it then rides
+# along with every turn.
+_HEARTBEAT_RESULT_KEEP = 1500
+_HEARTBEAT_RESULT_START = 600
+
+
+def _heartbeat_calls(turns):
+    """{tool_call_id: (name, args)} from a heartbeat's turns."""
+    out = {}
+    for t in turns or []:
+        if not isinstance(t, dict):
+            continue
+        for c in t.get("tool_calls") or []:
+            try:
+                fn = c.get("function") or {}
+                args = fn.get("arguments") or {}
+                if isinstance(args, str):
+                    args = json.loads(args) if args.strip() else {}
+                out[c.get("id") or ""] = (fn.get("name") or "", args if isinstance(args, dict) else {})
+            except Exception:
+                continue
+    return out
+
+
+def _short(path):
+    s = str(path or "").replace("\\", "/").rstrip("/")
+    return s.rsplit("/", 1)[-1] or s
+
+
+def _heartbeat_did(turns):
+    """Plain phrases for what the kin did, in order, each once: "you read
+    chapter-3.md", "you searched the web for ...". [] when it used no tool
+    of its own."""
+    said, out = set(), []
+    for name, a in _heartbeat_calls(turns).values():
+        p = _short(a.get("path"))
+        phrase = {
+            "read_file": f"you read {p}" if p else "you read a file",
+            "read_staging": "you read your staging notes",
+            "list_directory": f"you looked through {p or 'a folder'}",
+            "find_text": (f'you searched {p} for "{a.get("text")}"'
+                          if p and p != "." else f'you searched for "{a.get("text")}"'),
+            "web_search": f'you searched the web for "{a.get("query")}"',
+            "fetch_url": f"you read a web page ({a.get('url')})",
+            "memory_search": f'you searched your memory for "{a.get("query")}"',
+            "write_file": f"you wrote {p}" if p else "you wrote a file",
+            "edit_file": f"you edited {p}" if p else "you edited a file",
+            "look": f"you looked at {p}" if p else "you looked at a picture",
+            "listen": f"you listened to {p}" if p else "you listened to something",
+        }.get(name, "" if name in ("reach_out", "message_kin") else f"you used {name}")
+        if phrase and phrase not in said:
+            said.add(phrase)
+            out.append(phrase)
+    if len(out) > 8:
+        out = out[:8] + [f"{len(out) - 8} more things"]
+    return out
+
+
+def _heartbeat_for_history(turns):
+    """The turns as they'll be kept: a long tool result keeps its start and
+    says how big it was and how to see the rest again."""
+    calls = _heartbeat_calls(turns)
+    kept = []
+    for t in turns or []:
+        if not isinstance(t, dict):
+            continue
+        t = dict(t)
+        body = t.get("content")
+        if t.get("role") == "tool" and isinstance(body, str) and len(body) > _HEARTBEAT_RESULT_KEEP:
+            name, a = calls.get(t.get("tool_call_id") or "", ("", {}))
+            how = {
+                "read_file": f"read {a.get('path')} again to see it",
+                "fetch_url": f"fetch {a.get('url')} again to see it",
+                "web_search": f'search for "{a.get("query")}" again to see it',
+                "memory_search": f'search your memory for "{a.get("query")}" again',
+            }.get(name, "run it again to see it")
+            t["content"] = (body[:_HEARTBEAT_RESULT_START].rstrip()
+                            + f"\n\n[hearthkin: {name or 'the tool'} gave back "
+                            f"{len(body):,} characters here; the rest isn't kept "
+                            f"in your history, so it doesn't fill up with it. "
+                            f"{how[0].upper() + how[1:]}.]")
+        kept.append(t)
+    return kept
+
+
+def _save_heartbeat(kin, turns, reply):
+    """Keep a heartbeat in the kin's own history, after its note: what it
+    did (tool calls and their results, trimmed) and what it said. Never
+    raises."""
+    try:
+        now_iso = datetime.datetime.now().isoformat(timespec="seconds")
+        for t in _heartbeat_for_history(turns):
+            row = dict(t)
+            row.setdefault("ts", now_iso)
+            row["source"] = "heartbeat"
+            append_agent_conversation_turn(kin, row)
+        if reply.strip() and reply.strip() != "[no reply produced]":
+            append_agent_conversation_turn(kin, {
+                "role": "assistant", "content": reply, "ts": now_iso,
+                "source": "heartbeat"})
+    except Exception as e:
+        _log_heartbeat(kin, f"keep-failed={type(e).__name__}:{e}")
 
 
 def _note_heartbeat_in_history(kin, woke, what):

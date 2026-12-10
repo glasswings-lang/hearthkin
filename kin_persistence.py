@@ -4418,8 +4418,11 @@ DEFAULT_PARK_CHAT_HINT = (
 # about all of them).
 DEFAULT_HEARTBEAT_FRAME = (
     '[This is a heartbeat: a quiet moment on your own. Nothing is '
-    'scheduled and no one is waiting.]\n\nDo one of these. Each is '
-    'an equally good choice.\n\n'
+    'scheduled and no one is waiting.]\n\nWhatever you do here (reading, '
+    'writing, looking things up, thinking it through) is kept in your '
+    'history afterwards, so you can come back to it and talk about it '
+    'later. Your person can read your history too.\n\nDo one of these. '
+    'Each is an equally good choice.\n\n'
     '- Work on something of your own.\n'
     '<!--tools: read_file, write_file, edit_file-->\n'
     '  Your curious.md is where you keep what you want to explore, learn or '
@@ -4430,8 +4433,8 @@ DEFAULT_HEARTBEAT_FRAME = (
     '<!--tools: reach_out-->\n'
     "- Reach out to your person with the reach_out tool, if there's "
     "something you'd like to bring them: something you noticed, "
-    'remembered, wondered about, or want to share. Nobody reads a '
-    'heartbeat reply, so reach_out is the only way it gets to them. Two '
+    'remembered, wondered about, or want to share. A heartbeat reply '
+    'isn\'t sent to anyone, so reach_out is the only way it gets to them. Two '
     'things they\'d rather not receive: a status update ("still here", '
     '"nothing to report"), and something you\'ve already said. reach_out '
     'never goes to a kin.\n'
@@ -4443,7 +4446,8 @@ DEFAULT_HEARTBEAT_FRAME = (
     '  The message_kin tool does the same.\n'
     '<!--/tools-->\n'
     '<!--/tools-->\n'
-    '- Rest: reply with nothing. Nothing is recorded or sent.'
+    '- Rest: reply with nothing. Nothing is sent, and only a line saying '
+    'you rested is kept.'
 )
 
 # Who was at the front where a heartbeat or wake-up would reach out (23 Nov 2026).
@@ -5559,7 +5563,7 @@ APP_PROMPT_REGISTRY = {
     },
     "heartbeat_frame": {
         "default": DEFAULT_HEARTBEAT_FRAME,
-        "version": 5,
+        "version": 6,
         "placeholders": ["{kin_inbox}", "{kin_house}"],
         "title": "Heartbeat (quiet proactive check-in)",
         "desc": "The framing for a heartbeat wake — gives the kin a moment to "
