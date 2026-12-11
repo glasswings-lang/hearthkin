@@ -295,10 +295,10 @@ class ToolSettingsDialog(wx.Dialog):
              "Reading the same piece again is always allowed. OFF: it can "
              "ask for piece after piece straight away.")
 
-        # Tools left out of scheduled wake-ups only (cron_tools_off). Added
+        # Tools left out of scheduled wake-ups and heartbeats (cron_tools_off). Added
         # 15 Nov 2026 after a kin's tending wake-ups spent every call on exec
         # searches it never needed, while exec was still wanted in chat.
-        # Lists the kin's enabled tools, plus anything already left out.
+        # Lists every tool (11 Dec 2026), plus anything already left out.
         off_now = cfg.get("cron_tools_off") or []
         off_now = [t for t in off_now if isinstance(t, str)] if isinstance(off_now, (list, tuple)) else []
         try:
@@ -306,13 +306,16 @@ class ToolSettingsDialog(wx.Dialog):
             enabled = list(load_kin_tools(kin_name) or []) if kin_name else []
         except Exception:
             enabled = []
-        from kin_persistence import wake_off_choices, proactive_on_for
-        self._wake_tool_names = wake_off_choices(
-            enabled, off_now, proactive_on_for(cfg))
+        from kin_persistence import (wake_off_choices, proactive_on_for,
+                                     wake_off_label)
+        _pro_on = proactive_on_for(cfg)
+        self._wake_tool_names = wake_off_choices(enabled, off_now, _pro_on)
+        _labels = [wake_off_label(n, enabled, _pro_on)
+                   for n in self._wake_tool_names]
         lbl = wx.StaticText(panel, label="&Leave these tools out of scheduled wake-ups and heartbeats:")
         sizer.Add(lbl, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
         self.wake_tools_off = TickList(panel, "Tools left out of wake-ups and heartbeats",
-                                       self._wake_tool_names)
+                                       _labels)
         self.wake_tools_off.SetMinSize((-1, 150))
         for i, name in enumerate(self._wake_tool_names):
             if name in off_now:
@@ -326,7 +329,9 @@ class ToolSettingsDialog(wx.Dialog):
              "its calls on something it doesn't need there, like commands "
              "during nightly tending, or to keep the web out of the times "
              "nobody is there. Space ticks or unticks; it saves at once. "
-             "Only tools this kin has switched on are listed.")
+             "Every tool is listed. One this kin doesn't have yet says so: "
+             "ticking it now means that if you switch it on later, it still "
+             "stays out of wake-ups and heartbeats.")
 
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         close_btn = wx.Button(panel, wx.ID_CLOSE, "&Close")

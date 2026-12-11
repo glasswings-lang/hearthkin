@@ -105,6 +105,28 @@ out = got["exec"]({"command": "dir", "background": True}) if got.get("exec") els
 check("...background commands are refused, naming the heartbeat",
       "NOT RUN" in out and "on a heartbeat" in out, out)
 
+# --- every tool is listed, so a tool can be kept out ahead of time (11 Dec) ---
+import kin_persistence as kp  # noqa: E402
+import tools as kt  # noqa: E402
+offer = kp.wake_off_choices(["read_file"], [], ["reach_out"])
+check("the list offers every tool, not only the ones switched on",
+      set(kt.list_available()) <= set(offer), sorted(set(kt.list_available()) - set(offer)))
+check("a tool the kin doesn't have says so",
+      kp.wake_off_label("web_search", ["read_file"], ["reach_out"])
+      == "web_search (not switched on for this kin yet)"
+      and kp.wake_off_label("read_file", ["read_file"], ["reach_out"]) == "read_file"
+      and "switched off for this kin" in kp.wake_off_label("message_kin", [], ["reach_out"]))
+# Ticked while off, then switched on: still kept out of both.
+TOOLS[:] = ["read_file", "write_file", "memory_search"]
+got = heartbeat(["web_search"])
+TOOLS[:] = ["read_file", "write_file", "memory_search", "web_search"]
+got = heartbeat(["web_search"])
+names = set(got.get("names") or [])
+_s, _e, wake = hc._load_cron_tools(KIN)
+check("a tool ticked before it was switched on stays out of heartbeats and wake-ups",
+      "web_search" not in names and "web_search" not in wake
+      and "memory_search" in names, (sorted(names), wake))
+
 src = (ROOT / "dialogs" / "tool_settings.py").read_text(encoding="utf-8")
 check("the window says both", "Leave these tools out of scheduled wake-ups and heartbeats" in src
       and "Tools left out of wake-ups and heartbeats" in src)

@@ -94,10 +94,16 @@ def main():
     wake = getattr(dlg, "wake_tools_off", None)
     check("the wake-up tools list is there", wake is not None)
     if wake is not None:
-        names = [wake.GetString(i) for i in range(wake.GetCount())]
-        check("...listing the kin's switched-on tools, and reach_out and "
-              "message_kin, which every wake-up is given (23 Nov 2026)",
-              names == ["edit_file", "exec", "message_kin", "reach_out", "read_file"])
+        lines = [wake.GetString(i) for i in range(wake.GetCount())]
+        names = [s.split(" ")[0] for s in lines]
+        import tools as _kt
+        check("...listing every tool, not only the kin's switched-on ones "
+              "(11 Dec 2026)", names == sorted(_kt.list_available()))
+        check("...the kin's own, and reach_out and message_kin, by name alone",
+              all(l in lines for l in ("edit_file", "exec", "read_file",
+                                       "message_kin", "reach_out")))
+        check("...and one it doesn't have saying so",
+              "web_search (not switched on for this kin yet)" in lines)
         check("...with exec ticked, as saved", [n for i, n in enumerate(names) if wake.IsChecked(i)] == ["exec"])
         panel = dlg.GetChildren()[0]
         check("...and it's a tab stop",

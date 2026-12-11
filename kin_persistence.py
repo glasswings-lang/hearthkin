@@ -7418,13 +7418,34 @@ def _restash_telegram_user_remainder(name, user_id, remainder, bot=None):
 def wake_off_choices(enabled, off, proactive_on=()):
     """The names offered in "Leave these tools out of scheduled wake-ups and
     heartbeats" (both, since 10 Dec 2026):
-    every tool a wake-up would be given (the kin's tools, and reach_out and
-    message_kin unless switched off for the kin), plus anything already left
-    out. One function so the window and tests/test_every_tool_has_a_switch.py
-    read the same rule. The proactive two were missing until 23 Nov 2026:
-    every wake-up got them and nobody could see or untick them."""
-    return sorted(set(enabled or []) | set(proactive_on or [])
+    every tool there is (since 11 Dec 2026), plus anything already left out.
+    Until then it listed only the tools the kin had switched on, so a tool
+    switched on later went straight onto its wake-ups and heartbeats, with no
+    chance to say beforehand "never with nobody watching"; and a list that
+    shows some tools and not others reads as if the rest don't exist. One
+    function so the window and tests/test_every_tool_has_a_switch.py read the
+    same rule. (The proactive two were missing until 23 Nov 2026.)"""
+    try:
+        from tools import list_available
+        everything = set(list_available())
+    except Exception:
+        everything = set()
+    return sorted(everything | set(enabled or []) | set(proactive_on or [])
                   | set(off or []))
+
+
+def wake_off_label(name, enabled, proactive_on=()):
+    """How a tool reads in that list: its name, and, when the kin doesn't
+    have it right now, that a tick there is decided ahead of time."""
+    try:
+        from tools import _PROACTIVE_TOOLS
+    except Exception:
+        _PROACTIVE_TOOLS = frozenset()
+    if name in _PROACTIVE_TOOLS:
+        return (name if name in set(proactive_on or [])
+                else f"{name} (switched off for this kin in its Tools tab)")
+    return (name if name in set(enabled or [])
+            else f"{name} (not switched on for this kin yet)")
 
 
 def proactive_on_for(cfg):

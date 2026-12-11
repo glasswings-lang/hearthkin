@@ -149,7 +149,8 @@ def saver(k, v):
 tsd = ToolSettingsDialog(None, load_agent_config(KIN), saver, lambda k, v: None,
                          kin_name=KIN)
 wl = tsd.wake_tools_off
-wnames = [wl.GetString(i) for i in range(wl.GetCount())]
+# Each line is the tool's name, then maybe a note in brackets (11 Dec 2026).
+wnames = [wl.GetString(i).split(" ")[0] for i in range(wl.GetCount())]
 for t in wake_gets:
     check(f"the wake-up leave-out list offers {t}", t in wnames)
 j = wnames.index("reach_out")
@@ -158,8 +159,8 @@ tsd._on_wake_tool_tick(None)
 schemas, _ex, _n = hc._load_cron_tools(KIN)
 after = {x.get("function", {}).get("name") for x in schemas}
 check("ticking reach_out there really leaves it out of wake-ups", "reach_out" not in after)
-check("...while a heartbeat still offers it (that list is for wake-ups only)",
-      "reach_out" in offered(proactive_wake=True))
+# Heartbeats follow the same list since 10 Dec 2026:
+# tests/test_heartbeat_tools_follow_list.py.
 tsd.Destroy()
 
 # --- "Show what reply blocks did", beside "Show tool calls" (23 Nov 2026) ---

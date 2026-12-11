@@ -14,6 +14,9 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   wake-ups; heartbeats had a short fixed set of their own. Now heartbeats
   get exactly what wake-ups get, the web and commands included, minus
   whatever is ticked, and the window says "wake-ups and heartbeats".
+- **That list now shows every tool,** not only the ones a kin has. A tool
+  it doesn't have yet says so; tick it, and if you ever switch it on, it
+  still stays out of the times nobody's watching.
 
 ## 10 December 2026 (Claude, with the maintainer): heartbeats remember
 
