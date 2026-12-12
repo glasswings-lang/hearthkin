@@ -64,6 +64,7 @@ from .message_kin import message_kin
 from .analyze_sound import analyze_sound
 from .listen import listen
 from .look import look
+from .switch_my_model import switch_my_model
 
 
 # ----- play-by-typing game registry ----------------------------------- #
@@ -114,6 +115,7 @@ _REGISTRY = {
     "analyze_sound": analyze_sound,
     "listen": listen,
     "look": look,
+    "switch_my_model": switch_my_model,
 }
 
 

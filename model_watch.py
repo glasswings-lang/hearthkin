@@ -34,6 +34,7 @@ import threading
 _LOCK = threading.Lock()
 _SEEN = set()
 listeners = []          # callables(sentence) the app registers: status line
+switch_listeners = []   # callables(kin, old, new, sentence): a kin's own switch
 
 MEMORY_NOTE = ("[hearthkin: some of the memory work done for you (the "
                "summarizer's notes, or a compaction) came from the model "
@@ -119,6 +120,27 @@ def take_notes(kin):
         return [n for n in notes if isinstance(n, str) and n.strip()]
     except Exception:
         return []
+
+
+def self_switched(kin, old, new, reason):
+    """A kin switched its own model (tools/switch_my_model.py). The logbook
+    line is written by the save; here the kin's note for its next turn and
+    the person's one line."""
+    try:
+        from kin_persistence import load_app_prompt
+        note = (load_app_prompt("self_model_swap_note", kin)
+                .replace("{old}", old or "(none)").replace("{new}", new)
+                .replace("{reason}", reason))
+        pending_note(kin, note)
+    except Exception:
+        pass
+    sentence = (f"{kin} switched its own model from {old or 'none'} to {new}, "
+                f"saying: \u201c{reason}\u201d")
+    for fn in list(switch_listeners):
+        try:
+            fn(kin, old, new, sentence)
+        except Exception:
+            pass
 
 
 def check(kin, requested, served, surface=None):

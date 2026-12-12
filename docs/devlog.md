@@ -22,6 +22,11 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   this month's, and a new item opens the folder of every month. Nothing is
   ever deleted, and the seals run on from one month to the next, so a month
   changed or taken out is noticed too.
+- **A kin can switch its own model now,** with a tool you switch on for
+  it. It says why in its own words, which goes in its model history; you
+  hear about it, the logbook records it, and the kin gets a note on its
+  next turn. It checks the model exists first, so a typo can't leave a kin
+  unable to answer.
 - **Hearthkin says when a reply came from a different model** than the
   kin is set to. Services sometimes swap in another model without saying
   so; now you hear it on the status line, it's in the logbook, and the

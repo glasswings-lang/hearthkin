@@ -3490,7 +3490,7 @@ def load_agent_config(name):
     return out
 
 
-def save_agent_config(name, cfg):
+def save_agent_config(name, cfg, by="hearthkin"):
     agent_dir(name).mkdir(parents=True, exist_ok=True)
     cfg_path = agent_dir(name) / "config.json"
     with _CFG_SAVE_LOCK:
@@ -3537,8 +3537,7 @@ def save_agent_config(name, cfg):
             if not _was_there:
                 logbook.record(f"Settings were made for a new kin, {name}.")
             elif _before is not None:
-                logbook.settings_changed(name, _before, dict(to_write),
-                                         "hearthkin")
+                logbook.settings_changed(name, _before, dict(to_write), by)
         except Exception:
             pass
         seen = copy.deepcopy(dict(to_write))
@@ -4744,6 +4743,14 @@ DEFAULT_MODEL_SWAP_NOTE = (
     "If things feel different, that's why. You're still you: your soul, "
     "memory and files are all the same. You can say how it feels.]"
 )
+# When a kin switches its own model with switch_my_model (12 Dec 2026): the
+# same note as when its person does, in its own words.
+DEFAULT_SELF_MODEL_SWAP_NOTE = (
+    "[hearthkin: you moved yourself from the model {old} to {new}, saying: "
+    "\u201c{reason}\u201d. If things feel different, that's why. You're still "
+    "you: your soul, memory and files are all the same. Your person has been "
+    "told.]"
+)
 DEFAULT_INVENTED_RESULT_NOTE = (
     "[hearthkin: no tool ran in your last reply, so anything you wrote there "
     "as what {tool_name} or a search returned, or what a file says, wasn't a "
@@ -5824,6 +5831,14 @@ APP_PROMPT_REGISTRY = {
         "desc": "Sent when you choose Chat, Compact this conversation. The "
                 "kin's answer becomes the note it carries on from. An "
                 "ordinary message, so a kin with no tools can answer it.",
+    },
+    "self_model_swap_note": {
+        "default": DEFAULT_SELF_MODEL_SWAP_NOTE,
+        "version": 1,
+        "placeholders": ["{old}", "{new}", "{reason}"],
+        "title": "When a kin switches its own model",
+        "desc": "Given to the kin on its next turn after it switched its own "
+                "chat model with switch_my_model, with the reason it gave.",
     },
     "model_swap_note": {
         "default": DEFAULT_MODEL_SWAP_NOTE,

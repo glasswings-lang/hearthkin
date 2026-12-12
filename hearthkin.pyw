@@ -656,6 +656,12 @@ def main():
         def _model_changed(sentence):
             wx.CallAfter(frame._set_status, sentence, speak=True)
         model_watch.listeners.append(_model_changed)
+
+        # A kin switched its own model (switch_my_model): said aloud, and if
+        # it's the kin open here, the next message goes out on the new one.
+        def _self_switched(kin, old, new, sentence):
+            wx.CallAfter(frame._adopt_model_from_disk, kin, sentence)
+        model_watch.switch_listeners.append(_self_switched)
     except Exception:
         pass
     # The logbook's seals, and Windows' own copy of it (eventlog_witness.py),

@@ -895,6 +895,41 @@ class KinMgmtMixin:
         self._probe_tool_calling_after_swap(new_clean)
         return True
 
+    def _adopt_model_from_disk(self, kin, sentence=""):
+        """The kin switched its own model (tools/switch_my_model.py), on any
+        surface: if it's the kin open here, take the new model from its
+        settings so the next message goes out on it, refresh what depends
+        on the model, and say so. Returns True if the model changed here."""
+        if not kin or kin != getattr(self, "current_agent", None):
+            if sentence:
+                self._set_status(sentence, speak=True)
+            return False
+        from model_utils import strip_model_annotation
+        disk = strip_model_annotation(
+            (load_agent_config(kin) or {}).get("model") or "").strip()
+        here = strip_model_annotation(
+            (self.agent_cfg or {}).get("model") or "").strip()
+        if not disk or disk == here:
+            if sentence:
+                self._set_status(sentence, speak=True)
+            return False
+        self.agent_cfg["model"] = disk
+        self._active_model = disk
+        try:
+            llm_backend.invalidate_last_reported(kin)
+        except Exception:
+            pass
+        try:
+            self._refresh_attach_button_state()
+        except Exception:
+            pass
+        self._set_status(sentence or f"{kin} is now on {disk}.", speak=True)
+        try:
+            self._probe_tool_calling_after_swap(disk)
+        except Exception:
+            pass
+        return True
+
     def _probe_tool_calling_after_swap(self, model):
         """After a swap, find out whether the new model will actually call
         this kin's tools -- and say so if it won't.

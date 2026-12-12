@@ -90,9 +90,14 @@ _WRITE = _READ | frozenset({
 })
 
 # Process-execution tools layered on top of write.
+# switch_my_model (12 Dec 2026) sits here, not in write: on Telegram or
+# Discord, only a person trusted with commands can lead a kin into changing
+# its own model. A stranger in a group could otherwise talk it onto an
+# expensive one. Its person and the kin on its own aren't limited by this.
 _FULL = _WRITE | frozenset({
     "exec",
     "kill_process",
+    "switch_my_model",
 })
 
 # Bucket name → set of tool names.

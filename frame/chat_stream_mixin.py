@@ -171,6 +171,14 @@ class ChatStreamMixin:
         # stops the next auto-persist from overwriting the snapshot
         # file with the reloaded conversation (audit H15).
         self.current_convo_file = None
+        # A kin that switched its own model somewhere else (a wake-up, which
+        # runs as its own program) writes to its conversation too: take the
+        # model from its settings, or the next message here goes out on the
+        # old one (switch_my_model, 12 Dec 2026).
+        try:
+            self._adopt_model_from_disk(self.current_agent)
+        except Exception:
+            pass
         fresh = load_agent_conversation(self.current_agent)
         prior_window = getattr(self, "_render_window", 0) or 0
         self.conversation = fresh
