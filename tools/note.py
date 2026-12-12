@@ -67,6 +67,17 @@ def note(content: str, file: str = "memory.md", agent_name: str = "") -> str:
     except ValueError:
         return f"note: {file!r} resolves outside the kin directory."
 
+    # A structured file can't take a note at its end (12 Dec 2026, found by
+    # the attacker test on the person-only branch): appended to config.json
+    # it left the file unreadable, so the kin ran on default settings --
+    # another model, everything. note writes plain text, so it refuses .json
+    # and .jsonl outright.
+    if target.suffix.lower() in (".json", ".jsonl"):
+        return (f"note: {file!r} is a settings or data file, not somewhere "
+                f"a note can go: text added to its end would leave it "
+                f"unreadable. Nothing was written. Notes go in memory.md, "
+                f"today's journal, or another .md file.")
+
     # soul.md is the kin's identity prompt — appending to it would change
     # the kin's system prompt on the next turn. Edits to it go through
     # the operator (or, deliberately, via write_file/edit_file when those

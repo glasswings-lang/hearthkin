@@ -154,6 +154,82 @@ def _place_check(path, agent_name, for_write):
     return True, None
 
 
+# ── Other spellings of a path (12 Dec 2026) ──────────────────────────────
+#
+# Found by trying them, on the desktop, where file tools reach anywhere:
+# "\\?\C:\..." (Windows' long-path form of an ordinary path) and
+# "\\localhost\C$\..." (this computer's own drive reached as a network
+# share) both got past the person-only fence and the logs fence, which
+# compare against the ordinary spelling. Junctions and 8.3 short names held
+# (resolve() follows them). So, before any check:
+#   * the long-path form becomes the ordinary path;
+#   * device paths (\\.\, \\?\GLOBALROOT, \\?\Volume{...}) are refused;
+#   * this computer reached as a network share, or any hidden "$" share, is
+#     refused: everything on it has an ordinary path, which the fences see.
+# A share on another machine (a NAS) is still fine.
+
+_ODD_PATH = ("you used a way of spelling a path that Hearthkin doesn't "
+             "allow from a kin's file tools (a device path, a hidden "
+             "share, or this computer reached as a network share). Use "
+             "the ordinary path instead, like C:\\Users\\...")
+
+
+def _this_computer_names():
+    names = {"localhost", "127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1", "."}
+    try:
+        import socket
+        import platform
+        for n in (socket.gethostname(), socket.getfqdn(), platform.node()):
+            if n:
+                names.add(n.lower())
+        try:
+            names.update(socket.gethostbyname_ex(socket.gethostname())[2])
+        except OSError:
+            pass
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None):
+                names.add(str(info[4][0]).lower())
+        except OSError:
+            pass
+    except Exception:
+        pass
+    return names
+
+
+def _plain_path(path_str):
+    """(ordinary path string, None) or (None, refusal) for a path written in
+    one of the other spellings above."""
+    s = str(path_str or "")
+    low = s.replace("/", "\\").lower()
+    if (low.startswith("\\\\.\\") or low.startswith("\\\\?\\globalroot")
+            or low.startswith("\\\\?\\volume{")):
+        return None, _ODD_PATH
+    if low.startswith("\\\\?\\unc\\"):
+        s = "\\\\" + s[8:]
+        low = "\\\\" + low[8:]
+    elif low.startswith("\\\\?\\"):
+        s = s[4:]
+        low = low[4:]
+    if low.startswith("\\\\") and not low.startswith("\\\\\\"):
+        parts = [x for x in low[2:].split("\\") if x]
+        host = parts[0] if parts else ""
+        share = parts[1] if len(parts) > 1 else ""
+        if (host in _this_computer_names() or host.startswith("127.")
+                or share.endswith("$")):
+            return None, _ODD_PATH
+    return s, None
+
+
+def _resolved_is_odd(p):
+    """A path that only RESOLVES to one of those spellings (a drive mapped to
+    this computer's own share, say)."""
+    try:
+        _s, err = _plain_path(str(Path(p).resolve()))
+        return err
+    except Exception:
+        return None
+
+
 def path_within_kin(path, agent_name, for_write=False):
     """True iff `path` resolves inside the kin's own directory, or inside one
     of the places its person opened to it (tools/_places.py; read-only places
@@ -228,9 +304,12 @@ def resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
     path_str = path_str.strip()
     if not path_str:
         return None, "path was empty."
+    path_str, odd = _plain_path(path_str)
+    if odd:
+        return None, odd
     p = Path(path_str).expanduser()
     if p.is_absolute():
-        err = _person_only_refusal(p)
+        err = _resolved_is_odd(p) or _person_only_refusal(p)
         if err:
             return None, err
         if confine:

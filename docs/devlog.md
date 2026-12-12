@@ -6,6 +6,15 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 12 December 2026 (Claude, with the maintainer): two holes closed
+
+- **Two unusual ways of writing a file's location got past the
+  person-only folder** on the desktop. Every ordinary way was already
+  refused; these two weren't. Now they are.
+- **The note tool can't break a kin's settings any more.** A note added
+  to the end of the settings file made it unreadable, and the kin
+  quietly fell back to a different model.
+
 ## 10 December 2026, later: one list for when nobody's watching
 
 - **"Leave these tools out" now covers heartbeats as well as wake-ups.**

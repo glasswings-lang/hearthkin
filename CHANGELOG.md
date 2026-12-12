@@ -2,6 +2,14 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
+## v0.13.22 — 2026-12-12
+
+### Fixed
+
+- **Other spellings of a path got past the person-only fence on the desktop** (found by trying them, 12 Dec 2026). `\\?\C:\...` (Windows' long-path form) and `\\localhost\C$\...` (this computer's own drive as a network share) read the person-only folder, where every other spelling was refused. `tools/_io._plain_path` turns the long-path form into the ordinary path before any check, and refuses device paths, hidden `$` shares and this computer reached as a share; a share on another machine still works. Junctions and 8.3 short names were tried too and held.
+- **`note` could break a kin's settings file.** Appended to `config.json` it left the file unreadable, so the kin fell back to default settings and another model. It now refuses `.json` and `.jsonl`.
+- Pinned by `tests/test_path_spellings.py`.
+
 ## v0.13.21 — 2026-12-11
 
 ### Fixed
