@@ -254,6 +254,14 @@ def take_waiting(kin_name, record=True):
     except Exception as e:
         _log(kin_name, "deliver", e)
         return []
+    # A kin that can run commands is reminded, at the letter, when the letter
+    # was written after a web read (tools/_places.exec_reminder, 12 Dec 2026).
+    try:
+        from tools._places import exec_reminder
+        for w in mine:
+            w["text"] = exec_reminder(kin_name, w.get("text")) + w["text"]
+    except Exception:
+        pass
     if record:
         for w in mine:
             _record(kin_name, waiting_row(w))

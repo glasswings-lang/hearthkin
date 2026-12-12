@@ -64,7 +64,8 @@ check("the explainer and the list are reachable by Tab and named",
       "What this list does" in names and "Places" in names, names)
 check("Can write here, Add folder, Add file, Remove, Save, Cancel are all reachable",
       all(any(want in l for l in labels) for want in
-          ("Can &write here", "Add &folder", "Add f&ile", "&Remove", "&Save", "&Cancel")),
+          ("Can &write here", "Only while &talking", "Add &folder", "Add f&ile",
+           "&Remove", "&Save", "&Cancel")),
       labels)
 lines = [dlg.lst.GetString(i) for i in range(dlg.lst.GetCount())]
 check("each place reads out what it is, where, and read and write",
@@ -81,6 +82,16 @@ dlg.write_check.SetValue(False)
 dlg._on_write(None)
 check("...and unticking it changes the line to read only",
       dlg.lst.GetString(1).endswith("read only"))
+check("Only while talking starts unticked, so nothing changes for old places",
+      not dlg.chat_only_check.GetValue())
+dlg.chat_only_check.SetValue(True)
+dlg._on_chat_only(None)
+check("...ticking it says so in the line (12 Dec 2026)",
+      dlg.lst.GetString(1).endswith("read only, only while talking"),
+      dlg.lst.GetString(1))
+dlg.lst.SetSelection(2)
+dlg._sync_write()
+check("...and it follows the selection", not dlg.chat_only_check.GetValue())
 
 asked = []
 msg = dlg.add_path(str(Path.home()), confirm=lambda q: asked.append(q) or False)
@@ -108,7 +119,7 @@ dlg.EndModal = lambda code: None
 dlg._on_save(None)
 saved = _places.load_raw("Sorrel")
 check("Save writes the list where kin can't reach it",
-      saved == [{"path": "house", "write": False},
+      saved == [{"path": "house", "write": False, "chat_only": True},
                 {"path": "logbook", "write": False},
                 {"path": str(books.resolve()), "write": False}], saved)
 dlg.Destroy()

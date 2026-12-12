@@ -170,13 +170,35 @@ class ToolSettingsDialog(wx.Dialog):
              "with nobody watching: scheduled wake-ups, and heartbeats. OFF "
              "(default): its file "
              "tools, and files it writes out in a reply, stay inside its own "
-             "folder; the kin inbox is the one shared file it can always use. "
-             "To give it something to read, put it in its folder. ON: it "
+             "folder and its places (\"Places this kin can reach\", in the "
+             "Tools tab), leaving out any place marked for while you're "
+             "talking only. ON: it "
              "reaches anywhere on this machine, as in desktop chat. A wake-up "
              "can read web pages while nobody watches, which is why this is "
              "off. Commands are separate: commands on wake-ups and heartbeats "
              "are turned off with \"Leave these tools out of scheduled "
              "wake-ups and heartbeats\", below.")
+
+        # The desktop (12 Dec 2026): off by default, as it has always been.
+        self.desktop_files_check = wx.CheckBox(
+            panel,
+            label="Keep file tools in &desktop chat to the kin folder and "
+                  "its places")
+        self.desktop_files_check.SetValue(
+            bool(cfg.get("desktop_confined_files", False)))
+        self.desktop_files_check.Bind(
+            wx.EVT_CHECKBOX,
+            lambda e: self._save_param("desktop_confined_files",
+                                       e.IsChecked()))
+        sizer.Add(self.desktop_files_check,
+                  flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
+        help("OFF (default): in desktop chat and desktop rooms, the kin's "
+             "file tools reach anywhere on this machine, as they always have, "
+             "except the folder of settings only you decide and Hearthkin's "
+             "logs. ON: they stay inside its own folder and its places, the "
+             "same as on Telegram, Discord, wake-ups and heartbeats. Commands "
+             "aren't affected: a kin that can run commands can still reach "
+             "anywhere through them.")
 
         self.toolhist_field = row(
             "Tool &history kept:",

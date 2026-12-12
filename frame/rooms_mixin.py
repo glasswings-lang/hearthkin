@@ -1508,9 +1508,11 @@ class RoomsMixin:
             room_tool_result_cap = int(room_kin_cfg.get("tool_result_cap", 8000))
         except (TypeError, ValueError):
             room_tool_result_cap = 8000
+        from frame.chat_send_mixin import desktop_confine
         schemas, executor = kin_tools.load_tools(
             enabled_tool_names,
-            context={"agent_name": kin_name},
+            context={"agent_name": kin_name,
+                     "confine_paths": desktop_confine(kin_name, False)},
             model=room_kin_model,
         )
         executor = self._wrap_exec_executor(executor, kin_name)
@@ -1851,8 +1853,10 @@ class RoomsMixin:
             _tools = list(load_kin_tools(_speaker) or [])
             _notes = []
             if reply_to_save and reply_to_save != "[no reply produced]":
+                from frame.chat_send_mixin import desktop_confine
                 kin_note, human_note = turn_steering.authoring_bridge_notes(
-                    _speaker, reply_to_save, _tools)
+                    _speaker, reply_to_save, _tools,
+                    confine=desktop_confine(_speaker, False))
                 if kin_note:
                     _notes.append(kin_note)
                 if human_note and self._room_shows("block_actions"):

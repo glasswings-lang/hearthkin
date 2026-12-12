@@ -359,7 +359,7 @@ def commit_authoring_writes(agent_name, writes, *, max_bytes=512 * 1024,
                 continue
             # Re-assert containment on a confined surface, as write_file does:
             # a symlink already inside the kin folder could point out of it.
-            if confine and not path_within_kin(target, agent_name, for_write=True):
+            if confine and not path_within_kin(target, agent_name, for_write=True, confine=confine):
                 results.append((w.path, False,
                                 "that path resolves outside your kin folder."))
                 continue

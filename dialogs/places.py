@@ -8,8 +8,10 @@ where, and whether the kin can write there. Adding something broad (a whole
 drive, the home folder, another kin's folder, Hearthkin's own folder) asks
 first and says what it would open. The person-only folder can't be added.
 
-Keyboard: the list, "Can write here" for the selected place, Add folder, Add
-file, Remove, Save, Cancel. Nothing is saved until Save.
+Keyboard: the list, "Can write here" and "Only while talking" for the
+selected place, Add folder, Add file, Remove, Save, Cancel. Nothing is saved
+until Save. "Only while talking" (12 Dec 2026): open in chat, shut on the
+kin's wake-ups and heartbeats, when nobody is watching.
 """
 
 from pathlib import Path
@@ -30,6 +32,8 @@ def label_for(entry):
             if raw == _places.LOGBOOK
             else ("Folder" if real.is_dir() else "File"))
     rw = "read and write" if entry.get("write") else "read only"
+    if entry.get("chat_only"):
+        rw += ", only while talking"
     return f"{name}: {real}, {rw}"
 
 
@@ -80,11 +84,15 @@ class PlacesDialog(wx.Dialog):
             | wx.TE_NO_VSCROLL,
             value=(f"Besides its own folder, {kin} can reach these places on "
                    f"Telegram, Discord, wake-ups and heartbeats. (On the "
-                   f"desktop its file tools reach anywhere already.) {kin} "
+                   f"desktop its file tools reach anywhere, unless you've "
+                   f"switched on \"Keep file tools in desktop chat to the "
+                   f"kin folder and its places\" in Tool settings.) A place "
+                   f"marked \"only while talking\" is shut on its wake-ups "
+                   f"and heartbeats, when nobody is watching. {kin} "
                    f"can't change this list; only you can, here. Anything a "
                    f"kin writes in a shared place in a turn where it read the "
                    f"web is marked, so the others know."))
-        intro.SetMinSize((-1, 70))
+        intro.SetMinSize((-1, 100))
         intro.SetName("What this list does")
         s.Add(intro, flag=wx.EXPAND | wx.ALL, border=8)
 
@@ -99,6 +107,11 @@ class PlacesDialog(wx.Dialog):
         self.write_check = wx.CheckBox(panel, label="Can &write here")
         self.write_check.Bind(wx.EVT_CHECKBOX, self._on_write)
         s.Add(self.write_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
+        self.chat_only_check = wx.CheckBox(
+            panel, label="Only while &talking, not on wake-ups or heartbeats")
+        self.chat_only_check.Bind(wx.EVT_CHECKBOX, self._on_chat_only)
+        s.Add(self.chat_only_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM,
+              border=8)
 
         row = wx.BoxSizer(wx.HORIZONTAL)
         self.add_folder_btn = wx.Button(panel, label="Add &folder…")
@@ -133,14 +146,24 @@ class PlacesDialog(wx.Dialog):
         i = self.lst.GetSelection()
         has = i != wx.NOT_FOUND and i < len(self.entries)
         self.write_check.Enable(has)
+        self.chat_only_check.Enable(has)
         self.remove_btn.Enable(has)
         self.write_check.SetValue(bool(has and self.entries[i].get("write")))
+        self.chat_only_check.SetValue(
+            bool(has and self.entries[i].get("chat_only")))
 
     def _on_write(self, _e):
         i = self.lst.GetSelection()
         if i == wx.NOT_FOUND:
             return
         self.entries[i]["write"] = self.write_check.GetValue()
+        self.lst.SetString(i, label_for(self.entries[i]))
+
+    def _on_chat_only(self, _e):
+        i = self.lst.GetSelection()
+        if i == wx.NOT_FOUND:
+            return
+        self.entries[i]["chat_only"] = self.chat_only_check.GetValue()
         self.lst.SetString(i, label_for(self.entries[i]))
 
     # -- adding ----------------------------------------------------------

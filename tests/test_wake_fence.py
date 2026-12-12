@@ -129,7 +129,7 @@ try:
     check("a heartbeat gets the kin's own file tools",
           all(t in seen["names"] for t in ("read_file", "write_file", "edit_file", "list_directory")))
     check("...still with reach_out", seen.get("proactive") is True)
-    check("...fenced to the kin's folder", seen["context"].get("confine_paths") is True)
+    check("...fenced to the kin's folder", seen["context"].get("confine_paths") == "unattended")
     save_kin_tools(KIN, ["read_file"])
     hc.run_heartbeat(KIN, cfg)
     check("only the file tools the kin has in chat",
@@ -140,7 +140,7 @@ try:
           "read_file" not in seen["names"] and seen.get("proactive") is True)
     cfg = setup(True, hb=False)
     hc.run_heartbeat(KIN, cfg)
-    check("the wake-up box doesn't open heartbeats", seen["context"].get("confine_paths") is True)
+    check("the wake-up box doesn't open heartbeats", seen["context"].get("confine_paths") == "unattended")
     cfg = setup(False, hb=True)
     hc.run_heartbeat(KIN, cfg)
     check("the heartbeat box lifts the heartbeat's fence", seen["context"].get("confine_paths") is False)

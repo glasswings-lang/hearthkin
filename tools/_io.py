@@ -176,13 +176,26 @@ def _hearthkin_write_refusal(path, for_write):
     return None
 
 
-def _place_check(path, agent_name, for_write):
+# The fence's value on a wake-up or a heartbeat (hearthkin_cron.wake_confine):
+# truthy like True, so every "if confine:" holds as before, and it also says
+# nobody is watching, so the places open only while talking stay shut
+# (12 Dec 2026). Passed down with the call, never read from shared state: a
+# heartbeat and a chat can run at the same moment in one process.
+UNATTENDED = "unattended"
+
+
+def _place_check(path, agent_name, for_write, unattended=False):
     """(allowed, error) for a path outside the kin's folder on a fenced
     surface: allowed if it's in one of the kin's places, and for a write,
     only a read-and-write place."""
     from ._places import describe, place_for
-    hit = place_for(path, agent_name)
+    hit = place_for(path, agent_name, unattended)
     if hit is None:
+        if unattended and place_for(path, agent_name) is not None:
+            return False, FenceRefusal(
+                f"{path} is in a place your person opened to you only while "
+                f"you're talking, not on wake-ups or heartbeats. Your places "
+                f"here: {describe(agent_name, True)}.")
         return False, None
     root, write, _raw = hit
     if for_write and not write:
@@ -268,7 +281,7 @@ def _resolved_is_odd(p):
         return None
 
 
-def path_within_kin(path, agent_name, for_write=False):
+def path_within_kin(path, agent_name, for_write=False, confine=True):
     """True iff `path` resolves inside the kin's own directory, or inside one
     of the places its person opened to it (tools/_places.py; read-only places
     count only when not writing).
@@ -277,7 +290,9 @@ def path_within_kin(path, agent_name, for_write=False):
     (remote) surface: `_fuzzy_walk` only descends into on-disk entries so it
     can't traverse `..`, but a symlink already inside the kin dir could point
     out. `.resolve()` follows symlinks, so this catches that residual case
-    (audit J1). Returns False on any error or missing agent_name."""
+    (audit J1). Returns False on any error or missing agent_name.
+    `confine` is the surface's fence value: UNATTENDED leaves out the places
+    open only while talking."""
     if not agent_name:
         return False
     try:
@@ -290,7 +305,8 @@ def path_within_kin(path, agent_name, for_write=False):
             return True
         except ValueError:
             pass
-        ok, _err = _place_check(rp, agent_name, for_write)
+        ok, _err = _place_check(rp, agent_name, for_write,
+                                confine == UNATTENDED)
         return ok
     except Exception:
         return False
@@ -370,7 +386,8 @@ def _resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
         if err:
             return None, err
         if confine:
-            ok, perr = _place_check(p, agent_name, for_write)
+            ok, perr = _place_check(p, agent_name, for_write,
+                                    confine == UNATTENDED)
             if ok:
                 return p.resolve(), None
             if perr:
@@ -380,7 +397,8 @@ def _resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
                 "absolute paths aren't allowed here, except the places your "
                 "person opened to you: on Telegram, Discord, wake-ups and "
                 "heartbeats your file tools stay inside your own kin folder "
-                f"and those places. Your places: {describe(agent_name)}. "
+                f"and those places. Your places: "
+                f"{describe(agent_name, confine == UNATTENDED)}. "
                 "Use a relative path like 'memory.md' or 'notes/today.md', or "
                 "a full path inside one of your places. "
                 "If you need to reach further from here, "
@@ -388,7 +406,8 @@ def _resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
                 "tab, \"Places this kin can reach\", or turn on \"Let remote "
                 "(Telegram/Discord) file tools reach outside the kin folder\" "
                 "(or the wake-up and heartbeat ones) under Tool behaviour "
-                "settings. (The desktop chat is not restricted.)"
+                "settings. (The desktop chat is restricted only if your "
+                "person switched that on.)"
             )
         return p, None
     if not agent_name:
@@ -406,7 +425,8 @@ def _resolve_kin_path(path_str, agent_name, confine=False, for_write=False):
     try:
         target.relative_to(kin_root)
     except ValueError:
-        ok, perr = _place_check(target, agent_name, for_write)   # "../inbox.md"
+        ok, perr = _place_check(target, agent_name, for_write,   # "../inbox.md"
+                                confine == UNATTENDED)
         if ok:
             return target, None
         if perr:

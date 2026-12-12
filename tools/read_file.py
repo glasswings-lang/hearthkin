@@ -107,6 +107,13 @@ def _conversation_result(p, text, total_bytes, start_line, line_count,
     return body + footer + heal_note
 
 
+def _remind(kin, result):
+    """The reminder for a kin that can run commands, before anything marked
+    as written after a web read (tools/_places.exec_reminder)."""
+    from ._places import exec_reminder
+    return exec_reminder(kin, result) + result
+
+
 def read_file(
     path: str,
     start_line: int = 0,
@@ -189,7 +196,7 @@ def read_file(
         # On a confined surface, re-assert containment after healing — a
         # symlink inside the kin dir could otherwise redirect the healed path
         # back out (audit J1).
-        if confine_paths and not path_within_kin(healed, agent_name):
+        if confine_paths and not path_within_kin(healed, agent_name, confine=confine_paths):
             return "read_file: that path resolves outside your kin folder."
         p = healed
         heal_note = (
@@ -224,10 +231,10 @@ def read_file(
             # never count as having seen the file whole -- writing those words
             # back with write_file would lose everything else in it.
             read_ledger.record_read(p, whole=False)
-        return _sliced_result(text, total_bytes, start_line, line_count,
-                              f"bytes of extracted text, the words taken "
-                              f"from this {describe(kind)}",
-                              heal_note)
+        return _remind(agent_name, _sliced_result(
+            text, total_bytes, start_line, line_count,
+            f"bytes of extracted text, the words taken from this "
+            f"{describe(kind)}", heal_note))
 
     total_bytes = len(data)
 
@@ -241,8 +248,9 @@ def read_file(
                 # What the kin saw is not the file as stored: it must never
                 # count as having seen it whole.
                 read_ledger.record_read(p, whole=False)
-            return _conversation_result(p, text, total_bytes, start_line,
-                                        line_count, agent_name, heal_note)
+            return _remind(agent_name, _conversation_result(
+                p, text, total_bytes, start_line, line_count, agent_name,
+                heal_note))
 
     # Decide the read shape: line-range or whole-file. Any non-zero
     # line argument switches to line-range mode.
@@ -262,7 +270,7 @@ def read_file(
             whole = (start_line <= 1 and (
                 line_count <= 0 or int(line_count) >= total_lines))
             read_ledger.record_read(p, whole=whole)
-        return result
+        return _remind(agent_name, result)
 
     # Whole-file mode: apply the byte cap to keep context safe, working on
     # the raw bytes first (matches the on-disk size the footer reports).
@@ -285,4 +293,4 @@ def read_file(
             f"\n\n[read_file: whole file ({total_lines:,} lines, "
             f"~{total_bytes:,} bytes).]"
         )
-    return text + heal_note
+    return _remind(agent_name, text + heal_note)

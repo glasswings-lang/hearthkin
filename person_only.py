@@ -63,7 +63,7 @@ from hearthkin_paths import config_dir, kin_dir
 TOP_KEYS = (
     "tool_trust", "remote_unattended_exec",
     "remote_unconfined_files", "wakeup_unconfined_files",
-    "heartbeat_unconfined_files",
+    "heartbeat_unconfined_files", "desktop_confined_files",
     "cron_tools_off", "proactive_tools_off",
     "remote_max_tool_calls", "max_calls_per_round", "max_tool_iterations",
     "telegram", "discord",

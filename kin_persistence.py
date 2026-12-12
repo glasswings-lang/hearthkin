@@ -1148,6 +1148,10 @@ DEFAULT_AGENT_CONFIG = {
     "desktop_show_tool_calls": True,
     "desktop_show_block_actions": True,
     "heartbeat_unconfined_files": False,
+    # And the desktop (12 Dec 2026): off, the desktop chat's file tools reach
+    # anywhere, as they always have; on, they stay in the kin's folder and
+    # its places, like everywhere else. The person's, not the kin's.
+    "desktop_confined_files": False,
     # Scheduled wake-ups. Each entry: {"time": "HH:MM", "prompt": str,
     # "enabled": bool}. An empty list (the default) means no scheduling
     # configured. The Settings Cron section reads and writes this list;

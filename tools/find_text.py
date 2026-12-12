@@ -18,7 +18,7 @@ import re
 from ._documents import DOCUMENT_EXTS, DocumentError, extract_text, kind_of
 from ._io import (find_existing_path, path_within_kin, resolve_kin_path,
                   robust_decode)
-from ._places import is_person_only
+from ._places import WEB_MARK_WORDS, exec_reminder, is_person_only
 from . import _conversation_view as _conv
 
 # What a folder search opens. Anything else (pictures, sound, programs) is
@@ -108,7 +108,7 @@ def find_text(
         healed = find_existing_path(p)
         if healed is None:
             return f"find_text: nothing at {p}"
-        if confine_paths and not path_within_kin(healed, agent_name):
+        if confine_paths and not path_within_kin(healed, agent_name, confine=confine_paths):
             return "find_text: that path resolves outside your kin folder."
         p = healed
         heal_note = (f"\n[find_text: the path you gave didn't exist exactly; "
@@ -148,11 +148,12 @@ def find_text(
 
     shown, total, files_hit, lines_hit = [], 0, 0, 0
     unreadable = 0
+    marked_hit = False
     _labellers = {}
     for f in files:
         # On a fenced surface, a link inside the folder must not lead out;
         # and the person-only folder is never read, on any surface.
-        if confine_paths and not path_within_kin(f.resolve(), agent_name):
+        if confine_paths and not path_within_kin(f.resolve(), agent_name, confine=confine_paths):
             continue
         if is_person_only(f):
             continue
@@ -204,6 +205,10 @@ def find_text(
                              + _snippet(hay, m.start(), m.end()) + more)
         if hit_here:
             files_hit += 1
+            # The web mark sits at the top of what it marks, not on the
+            # matching line, so it's looked for in the whole file.
+            if WEB_MARK_WORDS in content:
+                marked_hit = True
 
     where = f"{p}"
     if not total:
@@ -230,4 +235,5 @@ def find_text(
         out += (f"\n[find_text: {unreadable} file"
                 f"{' was' if unreadable == 1 else 's were'} too big or "
                 f"couldn't be opened, and weren't searched.]")
-    return out + heal_note
+    remind = exec_reminder(agent_name, WEB_MARK_WORDS if marked_hit else out)
+    return remind + out + heal_note

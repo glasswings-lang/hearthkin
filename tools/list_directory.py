@@ -60,7 +60,7 @@ def list_directory(
         healed = find_existing_path(p)
         if healed is None:
             return f"list_directory: no folder at {p}"
-        if confine_paths and not path_within_kin(healed, agent_name):
+        if confine_paths and not path_within_kin(healed, agent_name, confine=confine_paths):
             return "list_directory: that path resolves outside your kin folder."
         p = healed
         heal_note = (

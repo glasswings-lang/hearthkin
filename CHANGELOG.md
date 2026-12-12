@@ -6,6 +6,17 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 ### Added
 
+- **Places open only while talking** (12 Dec 2026). Each place has "Only while talking, not on wake-ups or heartbeats" (`chat_only`, saved only when set, logged when changed). `hearthkin_cron.wake_confine` now returns `tools/_io.UNATTENDED` (truthy) instead of `True`, passed down with each call (`_place_check`, `path_within_kin(confine=)`, `_places.places/place_for/describe(unattended)`), never read from shared state, since a heartbeat and a chat can run at once in one process. A refusal there says why and names the places open there. Pinned by `tests/test_chat_only_places.py`.
+- **"Keep file tools in desktop chat to the kin folder and its places"** (`desktop_confined_files`, person-only, off by default), for desktop chat and desktop rooms (`frame/chat_send_mixin.desktop_confine`).
+- **A reminder for a kin that can run commands** when it reads (`read_file`, conversation view included), searches (`find_text`, which looks for the mark in the whole matching file) or is given (`kin_mail.take_waiting`) something carrying the web mark (`tools/_places.exec_reminder`). The person's pick of 10 Dec 2026 over a one-turn wait after reading the web.
+
+### Fixed (on the branch)
+
+- **A wake-up delivered into the open desktop chat had no file fence.** With its kin open in the window, a wake-up runs through the desktop chat, which never set `confine_paths`, so "Let file tools on wake-ups reach outside the kin folder" held only when the kin wasn't open. It now gets the wake-up's fence there too (`desktop_confine(kin, wake_up=True)`).
+- Logbook wording: `cron_tools_off` is "tools left out of wake-ups and heartbeats" (it covers both since 0.13.21); `proactive_tools_off` is reaching out and writing to other kin, not "tools switched off on heartbeats". Tool settings' wake-up help no longer says the inbox is the only shared file a fenced kin can use.
+
+### Added earlier on the branch
+
 - **The logbook of what changed** (`logbook.py`). Plain text, one file a month (`logs/what-changed/what-changed 2026-12.txt`; the branch's single `logs/what-changed.txt` becomes the first month, once), never trimmed or deleted, of dated sentences: every change to a kin's settings, through Hearthkin (`save_agent_config`, against the file just before) or by the kin's own file tools on its `config.json` or `tools.json`; a new kin as one line; every change to a kin's places (`_places.save_raw`, not the first defaults); every command a kin runs (`tools/exec.py`, before it runs); every file a kin moves (`move_file`) or replaces whole (`write_file`). Not edits, notes, or bookkeeping (`logbook.BOOKKEEPING`: the distiller's offsets and the like). A secret's value is never written. Settings are named in plain words where known (`logbook.PLAIN`), as stored otherwise. Each line is sealed: `what-changed.seals` holds a chained fingerprint per line; a line changed or removed outside Hearthkin is found (`check()`), said in a line of its own, and the chain carries on. Written under a cross-process lock (wake-ups run in their own process). Tools menu, **What changed (the logbook)**, opens it after checking the seals. Asked for by every kin in the house, in their reviews of the person-only settings design.
 - **The logbook is a read-only place for every kin.** `DEFAULT_PLACES` gains `logbook`; a list from before it is offered it once (`logbook_offered`), and once taken off, stays off.
 

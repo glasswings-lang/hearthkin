@@ -180,7 +180,7 @@ def edit_file(path: str, old_string: str, new_string: str, agent_name: str = "",
         if healed is None:
             return f"edit_file: no file at {p}"
         # Re-assert containment after healing on a confined surface (audit J1).
-        if confine_paths and not path_within_kin(healed, agent_name, for_write=True):
+        if confine_paths and not path_within_kin(healed, agent_name, for_write=True, confine=confine_paths):
             return "edit_file: that path resolves outside your kin folder."
         p = healed
         path_heal_note = f" (matched path {p}, ignoring whitespace/case)"

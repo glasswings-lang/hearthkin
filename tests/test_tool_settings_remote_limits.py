@@ -120,6 +120,19 @@ def main():
         letters = [m.group(1).lower() for l in labels + [c.GetLabel() for c in stops]
                    for m in [re.search(r"&(\w)", l or "")] if m]
         check("shortcut letters are still all different", len(letters) == len(set(letters)))
+        # The desktop fence (12 Dec 2026): off by default, a tab stop, saves.
+        box = getattr(dlg, "desktop_files_check", None)
+        check("the desktop fence box is there, unticked by default",
+              box is not None and not box.GetValue())
+        check("...a tab stop, with Alt+D", box in stops
+              and "&desktop" in box.GetLabel())
+        if box is not None:
+            box.SetValue(True)
+            evt = wx.CommandEvent(wx.wxEVT_CHECKBOX, box.GetId())
+            evt.SetInt(1)
+            box.GetEventHandler().ProcessEvent(evt)
+            check("...and ticking it saves it",
+                  saved.get("desktop_confined_files") is True)
     dlg.Destroy()
 
     print()

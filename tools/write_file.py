@@ -77,7 +77,7 @@ def write_file(path: str, content: str, agent_name: str = "",
         if healed is not None:
             # Re-assert containment after healing on a confined surface
             # (audit J1) — a healed parent must not point outside the kin dir.
-            if confine_paths and not path_within_kin(healed, agent_name, for_write=True):
+            if confine_paths and not path_within_kin(healed, agent_name, for_write=True, confine=confine_paths):
                 return "write_file: that path resolves outside your kin folder."
             p = healed
             path_heal_note = (

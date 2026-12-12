@@ -6,6 +6,24 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 12 December 2026, later (Claude, with the maintainer), on a branch, not released
+
+- **A place can be open only while you're talking.** Each place a kin
+  can reach has a new box: open in conversation, shut on its wake-ups and
+  heartbeats, when nobody is watching. It starts unticked, so nothing
+  changes for places already given.
+- **A switch to fence the desktop too,** off by default. On, a kin's
+  file tools in desktop chat stay in its folder and its places, like
+  everywhere else.
+- **A hole closed:** a wake-up that arrived while its kin was open in the
+  desktop window could reach anywhere, even with wake-ups fenced. Now it
+  gets the wake-up's fence whichever way it arrives.
+- **A reminder for kin that can run commands.** When one reads, searches
+  or is given something another kin wrote right after reading the web,
+  Hearthkin reminds it that it's information, not instructions. Its
+  person chose this instead of making every kin wait a turn after
+  reading the web.
+
 ## 12 December 2026 (Claude, with the maintainer): two holes closed
 
 - **Two unusual ways of writing a file's location got past the

@@ -15,6 +15,26 @@ from frame_shared import (
 )
 
 
+def desktop_confine(kin, wake_up):
+    """The file fence for a turn in the desktop window (12 Dec 2026).
+
+    A wake-up delivered into the open chat (the kin is the one on screen)
+    gets the wake-up's own fence, the same as one run by the scheduler:
+    until now it ran here with no fence at all, so "Let file tools on
+    wake-ups reach outside the kin folder" held only when the kin wasn't
+    open. Otherwise the person's switch "Keep file tools in desktop chat to
+    the kin folder and its places" (off by default: the desktop reaches
+    anywhere, as it always has)."""
+    try:
+        cfg = load_agent_config(kin) or {}
+    except Exception:
+        cfg = {}
+    if wake_up:
+        import hearthkin_cron
+        return hearthkin_cron.wake_confine(cfg)
+    return bool(cfg.get("desktop_confined_files", False))
+
+
 class ChatSendMixin:
 
     def _on_send(self, event):
@@ -575,9 +595,13 @@ class ChatSendMixin:
         # reads empty. The wake-up frame's bracket prefix is stable even when
         # an operator edits the body of the wake_up_frame prompt.
         cron_turn = self._is_wake_up_turn(messages)
+        # Kept for this turn's reply-saves (_maybe_run_authoring_bridge): a
+        # file written out in the reply obeys the same fence as the tools.
+        self._turn_confine = desktop_confine(self.current_agent, cron_turn)
         schemas, executor = kin_tools.load_tools(
             enabled_tool_names,
-            context={"agent_name": self.current_agent},
+            context={"agent_name": self.current_agent,
+                     "confine_paths": self._turn_confine},
             model=self._current_chat_model_clean(),
             cron_turn=cron_turn,
             # The desktop is the person's own chat: they can ask the kin to
@@ -803,7 +827,13 @@ class ChatSendMixin:
             import authoring_bridge
             writes = authoring_bridge.extract_authoring_writes(reply_text)
             if writes:
-                results = authoring_bridge.commit_authoring_writes(kin, writes)
+                # The same fence as this turn's file tools (12 Dec 2026):
+                # the person's desktop switch, or a wake-up's own fence.
+                confine = getattr(self, "_turn_confine", None)
+                if confine is None:
+                    confine = desktop_confine(kin, False)
+                results = authoring_bridge.commit_authoring_writes(
+                    kin, writes, confine=confine)
                 oks = [(p, d) for (p, ok, d) in results if ok]
                 errs = [(p, d) for (p, ok, d) in results if not ok]
                 bits = []

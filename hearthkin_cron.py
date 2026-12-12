@@ -299,9 +299,14 @@ def wake_confine(cfg, heartbeat=False):
     side in Tool settings ("Let file tools on wake-ups / on heartbeats reach
     outside the kin folder"), off by default; NOT Telegram's box, since the
     person uses direct paths in chat but a kin "shouldn't be reaching on its
-    own". The kin inbox stays reachable (tools/_io.py)."""
+    own". The kin inbox stays reachable (tools/_io.py).
+    Fenced, the value is tools/_io.UNATTENDED (truthy, like True), so the
+    places the person opened only while talking stay shut (12 Dec 2026)."""
     key = "heartbeat_unconfined_files" if heartbeat else "wakeup_unconfined_files"
-    return not bool((cfg or {}).get(key))
+    if bool((cfg or {}).get(key)):
+        return False
+    from tools._io import UNATTENDED
+    return UNATTENDED
 
 
 def _load_cron_tools(kin, model=None):

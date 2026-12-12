@@ -106,8 +106,8 @@ def move_file(source: str, destination: str, agent_name: str = "",
         why = _protected(p, root)
         if why:
             return f"move_file: can't {which}: {why}"
-    if confine_paths and not (path_within_kin(src, agent_name, for_write=True)
-                              and path_within_kin(dst, agent_name, for_write=True)):
+    if confine_paths and not (path_within_kin(src, agent_name, for_write=True, confine=confine_paths)
+                              and path_within_kin(dst, agent_name, for_write=True, confine=confine_paths)):
         return ("move_file: both places have to be inside your kin folder, "
                 "or in a place your person opened to you to write, here.")
     # A place itself (the kin inbox, the house folder) stays where it is:

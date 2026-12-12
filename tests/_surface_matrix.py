@@ -1014,9 +1014,10 @@ CAPABILITIES = [
             "stopped",
         markers=("confine",),
         surfaces={
-            "desktop": NotHere(
-                "The operator's own surface; file tools there aren't "
-                "confined either, so there's no rule for a fence to escape."),
+            "desktop": Present(note="Only when the person switches on "
+                               "\"Keep file tools in desktop chat to the kin "
+                               "folder and its places\", or for a wake-up "
+                               "delivered into the window (12 Dec 2026)."),
             "telegram": Present(),
             "discord": Present(),
             "cron": Present(),
@@ -1210,9 +1211,9 @@ ROOMS = {
     "per_person_settings": NotHere(
         "One person, the operator, at the desktop. There is no list of "
         "people to read settings for."),
-    "fence_confinement": NotHere(
-        "As in the main window, a kin's file tools aren't confined at the "
-        "desktop, so there's no folder rule for a fence to match."),
+    "fence_confinement": Present(note="As in the main window: only when the "
+                                 "person's desktop switch is on (12 Dec "
+                                 "2026)."),
     "operator_identity": NotHere(
         "The only person in a room is the operator, at the desktop; there "
         "is no one else to tell apart."),

@@ -129,6 +129,10 @@ SETTINGS = {
     "desktop": {
         "desktop_show_tool_calls": EVERY("tool_calls_switch"),
         "desktop_show_block_actions": EVERY("block_lines_switch"),
+        # Each surface has its own fence switch (Telegram and Discord share
+        # one; wake-ups and heartbeats one each); this is the desktop's,
+        # covering desktop rooms too (12 Dec 2026).
+        "desktop_confined_files": EVERY("fence_confinement"),
     },
 }
 
