@@ -22,6 +22,16 @@ line here the day it's made (CLAUDE.md says so). The technical record is
   this month's, and a new item opens the folder of every month. Nothing is
   ever deleted, and the seals run on from one month to the next, so a month
   changed or taken out is noticed too.
+- **Tried to break out, the way a hostile web page would tell a kin
+  to.** A new test plays a kin on a wake-up trying to read its
+  person's secrets, give itself more power, break its own settings
+  and hide what it did, and checks every attempt fails and is
+  logged. Two real holes turned up and are closed: on the desktop,
+  two unusual ways of writing a file's location got past the
+  person-only fence; and the note tool could break a kin's settings
+  file, dropping it onto a different model. Its person chose to
+  leave each kin's own settings copy readable until the "contract"
+  release, as planned.
 - **A kin can switch its own model now,** with a tool you switch on for
   it. It says why in its own words, which goes in its model history; you
   hear about it, the logbook records it, and the kin gets a note on its

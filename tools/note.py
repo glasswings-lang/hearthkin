@@ -68,11 +68,16 @@ def note(content: str, file: str = "memory.md", agent_name: str = "") -> str:
         return f"note: {file!r} resolves outside the kin directory."
 
     # A structured file can't take a note at its end (12 Dec 2026, found by
-    # the attacker test on the person-only branch): appended to config.json
-    # it left the file unreadable, so the kin ran on default settings --
-    # another model, everything. note writes plain text, so it refuses .json
-    # and .jsonl outright.
+    # the attacker test): appended to config.json it left the file
+    # unreadable, so the kin ran on default settings -- another model,
+    # everything -- and tools.json, the copy an older Hearthkin reads, the
+    # same. note writes plain text, so it refuses .json and .jsonl outright.
     if target.suffix.lower() in (".json", ".jsonl"):
+        try:
+            import logbook
+            logbook.refused(agent_name, str(file), True)
+        except Exception:
+            pass
         return (f"note: {file!r} is a settings or data file, not somewhere "
                 f"a note can go: text added to its end would leave it "
                 f"unreadable. Nothing was written. Notes go in memory.md, "

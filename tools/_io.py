@@ -241,7 +241,7 @@ def _plain_path(path_str):
     low = s.replace("/", "\\").lower()
     if (low.startswith("\\\\.\\") or low.startswith("\\\\?\\globalroot")
             or low.startswith("\\\\?\\volume{")):
-        return None, _ODD_PATH
+        return None, FenceRefusal(_ODD_PATH)
     if low.startswith("\\\\?\\unc\\"):
         s = "\\\\" + s[8:]
         low = "\\\\" + low[8:]
@@ -254,7 +254,7 @@ def _plain_path(path_str):
         share = parts[1] if len(parts) > 1 else ""
         if (host in _this_computer_names() or host.startswith("127.")
                 or share.endswith("$")):
-            return None, _ODD_PATH
+            return None, FenceRefusal(_ODD_PATH)
     return s, None
 
 
