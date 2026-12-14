@@ -35,6 +35,20 @@ def desktop_confine(kin, wake_up):
     return bool(cfg.get("desktop_confined_files", False))
 
 
+def wake_tools_left_out(kin):
+    """What a wake-up doesn't get, wherever it runs: the tools no wake-up
+    has (hearthkin_cron._CRON_TOOL_DENYLIST) and the kin's own leave-out
+    list (cron_tools_off), reach_out and message_kin included."""
+    try:
+        import hearthkin_cron
+        cfg = load_agent_config(kin) or {}
+        off = cfg.get("cron_tools_off") or []
+        off = set(off) if isinstance(off, (list, tuple)) else set()
+        return off | set(hearthkin_cron._CRON_TOOL_DENYLIST)
+    except Exception:
+        return set()
+
+
 class ChatSendMixin:
 
     def _on_send(self, event):
@@ -598,6 +612,13 @@ class ChatSendMixin:
         # Kept for this turn's reply-saves (_maybe_run_authoring_bridge): a
         # file written out in the reply obeys the same fence as the tools.
         self._turn_confine = desktop_confine(self.current_agent, cron_turn)
+        # A wake-up here gets the wake-up's tools (14 Dec 2026): "Leave these
+        # tools out of scheduled wake-ups and heartbeats" and the tools no
+        # wake-up has held only when the kin wasn't open in this window.
+        wake_off = wake_tools_left_out(self.current_agent) if cron_turn else set()
+        if wake_off:
+            enabled_tool_names = [n for n in enabled_tool_names
+                                  if n not in wake_off]
         schemas, executor = kin_tools.load_tools(
             enabled_tool_names,
             context={"agent_name": self.current_agent,
@@ -608,6 +629,7 @@ class ChatSendMixin:
             # write to another kin (message_kin). A wake-up sent here is not
             # them, so it gets the wake-up's tools instead.
             person_present=not cron_turn,
+            exclude=wake_off,
         )
         # Wrap the exec executor with harness-side approval if it's in
         # the enabled set. Other executors pass through unchanged. The

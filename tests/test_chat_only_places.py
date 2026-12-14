@@ -178,6 +178,27 @@ own["desktop_confined_files"] = False
 check("...so the kin unticking it in its own config.json changes nothing",
       desktop_confine(KIN, False) is True)
 
+# -- a wake-up in the open window leaves out what any wake-up does (14 Dec) ---
+from frame.chat_send_mixin import wake_tools_left_out  # noqa: E402
+cfg = kp.load_agent_config(KIN)
+cfg["cron_tools_off"] = ["fetch_url", "reach_out"]
+kp.save_agent_config(KIN, cfg)
+off = wake_tools_left_out(KIN)
+check("a wake-up in the open window leaves out the kin's leave-out list",
+      {"fetch_url", "reach_out"} <= off, off)
+check("...and the tools no wake-up has",
+      set(hearthkin_cron._CRON_TOOL_DENYLIST) <= off, off)
+_s, ex = kin_tools.load_tools(
+    [n for n in ["read_file", "fetch_url", "use_webcam"] if n not in off],
+    context={"agent_name": KIN}, cron_turn=True, exclude=off)
+check("...so its tools are what a wake-up on its own would get",
+      "fetch_url" not in ex and "use_webcam" not in ex and "reach_out" not in ex
+      and "read_file" in ex and "message_kin" in ex, sorted(ex))
+src = (ROOT / "frame" / "chat_send_mixin.py").read_text(encoding="utf-8")
+check("...and the window's own turn uses it",
+      "wake_tools_left_out(self.current_agent) if cron_turn" in src
+      and "exclude=wake_off" in src)
+
 # -- the reminder for a kin that can run commands -----------------------------
 kp.save_kin_tools(CMD, ["read_file", "find_text", "exec"])
 kp.save_kin_tools(KIN, ["read_file", "find_text"])
