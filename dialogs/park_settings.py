@@ -29,7 +29,7 @@ from ._shared import _IntField
 
 _MODE_CHOICES = [
     ("off", "Off — this kin has no park"),
-    ("chat", "Chat — it can tend while you talk (a '> command' in a reply runs)"),
+    ("chat", "Chat — it can tend while you talk (a park block in a reply runs)"),
     ("keeper", "Keeper — tending is its job (scheduled wake-ups are park turns)"),
 ]
 

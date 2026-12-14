@@ -308,8 +308,16 @@ class RoomsMixin:
                 cfg["distill_to_memory"] = res["distill_to_memory"]
                 cfg["show_tool_calls"] = bool(res.get("show_tool_calls", True))
                 cfg["show_block_actions"] = bool(res.get("show_block_actions", True))
+                # The two sharing boxes, as editing a room saves them: a new
+                # room used to drop both, so they were off until the room
+                # was edited again (found 22 Nov 2026, fixed 14 Dec).
+                cfg["private_sees"] = bool(res.get("private_sees"))
+                cfg["sees_private"] = bool(res.get("sees_private"))
                 if create_room(name, cfg["members"]):
                     save_room_config(name, cfg)
+                    self._room_write_sharing(name, cfg["members"],
+                                             cfg["private_sees"],
+                                             cfg["sees_private"])
                     self._refresh_room_list(select=name)
                     self._refresh_rooms_state()
                     self._load_room(name)

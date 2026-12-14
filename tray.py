@@ -109,7 +109,7 @@ class HearthkinTaskBarIcon(wx.adv.TaskBarIcon):
         prefs_item = menu.Append(wx.ID_ANY, "&Preferences…")
         menu.Bind(wx.EVT_MENU, lambda _e: self._open_preferences(), prefs_item)
 
-        usage_item = menu.Append(wx.ID_ANY, "&Usage stats…")
+        usage_item = menu.Append(wx.ID_ANY, "Usage &stats…")
         menu.Bind(wx.EVT_MENU, lambda _e: self._open_usage(), usage_item)
 
         guide_item = menu.Append(wx.ID_ANY, "&User guide")

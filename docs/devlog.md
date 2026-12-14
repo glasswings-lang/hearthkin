@@ -8,6 +8,17 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 14 December 2026 (Claude, with the maintainer), on a branch, not released
 
+- **The user guide was badly out of date,** found when its person
+  followed it to a window that no longer looked like that. A review on 22
+  November had listed 37 problems and 27 were never fixed. Now a test
+  checks that every button, box and key the guide names really exists, and
+  the worst sections (Discord, the person window) are rewritten from the
+  windows themselves.
+- **Five small things fixed along the way:** a new room now keeps its two
+  sharing boxes; the ride-along window says seven files ride by default,
+  not five; Park settings describes park blocks, not the old '>' lines;
+  the tray menu's Usage stats has its own letter, S; and the distilling
+  sound can finally be changed or turned off on its own, in Sound cues.
 - **Searching a conversation now shows the newest matches first.** Kimi
   searched her own history for her journal wake-ups, saw only November
   (the oldest came first and the list stopped there), and concluded they

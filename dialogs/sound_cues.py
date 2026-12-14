@@ -12,7 +12,7 @@ queues behind it and is never heard. And a Windows toast lands in the same
 stack as Telegram, Signal and everything else, where it is immediately buried.
 Audio is the one channel nothing else is competing for.
 
-Five cues, rising in pitch with progress so the sequence is legible by ear
+Six cues, rising in pitch with progress so the sequence is legible by ear
 without anyone learning a code:
 
     sent     440 Hz   the request went out; nothing to show yet
@@ -21,6 +21,10 @@ without anyone learning a code:
     done     880 Hz   finished
     chunk    440->880 one chunk of a redistill done; pitch tracks how far
                       through it is, so an hour-long job is legible by ear
+    distilling 220 Hz a kin's memory is being distilled (repeats; climbs in
+                      steps once the summary starts arriving). It played
+                      with no row of its own until 14 Dec 2026, so it could
+                      only be silenced with every other sound.
 
 Each has its own switch and volume because they carry different information
 and are wanted in different amounts. "Finished" wants to be audible from
@@ -62,6 +66,12 @@ CUES = [
      "replaces the 'still working' repeat for the length of a redistill "
      "rather than adding to it. A chunk.wav of your own plays flat — a "
      "file can't be re-pitched.", 55),
+    ("distilling", "&Distilling (repeats)",
+     "Plays every so often while a kin's memory is being distilled, an "
+     "octave below the other sounds. A low flat note means it's still "
+     "reading; once the summary starts arriving it climbs in steps, so the "
+     "same note twice means no real progress since. A distilling.wav of "
+     "your own plays flat.", 40),
 ]
 
 
@@ -152,6 +162,23 @@ class SoundCuesDialog(wx.Dialog):
              "Long by default — these waits are measured in minutes, and a "
              "tick every few seconds would be maddening rather than useful.")
 
+        dist_row = wx.BoxSizer(wx.HORIZONTAL)
+        dist_row.Add(wx.StaticText(
+            panel,
+            label="Repeat the distillin&g sound every (seconds, 0 = never):"),
+            flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+        try:
+            dist_every = int(self.config.get("chime_distilling_secs", 20))
+        except (TypeError, ValueError):
+            dist_every = 20
+        self.distilling_every_field = _IntField(
+            panel, value=dist_every, min_val=0, max_val=600, size=(70, -1),
+            on_commit=self._commit_distilling_every)
+        dist_row.Add(self.distilling_every_field)
+        sizer.Add(dist_row, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=12)
+        help("How often the distilling sound plays while a kin's memory is "
+             "being distilled. Default 20.")
+
         btns = wx.BoxSizer(wx.HORIZONTAL)
         close_btn = wx.Button(panel, wx.ID_CLOSE, "&Close")
         close_btn.Bind(wx.EVT_BUTTON, self._on_close)
@@ -167,7 +194,7 @@ class SoundCuesDialog(wx.Dialog):
         # Grown for the fifth cue. The dialog is resizable and scroll-free,
         # so a size that clips the last row hides a control rather than
         # merely looking cramped.
-        self.SetInitialSize((600, 820))
+        self.SetInitialSize((600, 980))
         self.Layout()
 
     def _current(self):
@@ -190,6 +217,13 @@ class SoundCuesDialog(wx.Dialog):
 
     def _commit_every(self, value):
         self.config["chime_working_secs"] = int(value)
+        try:
+            self._save()
+        except Exception:
+            pass
+
+    def _commit_distilling_every(self, value):
+        self.config["chime_distilling_secs"] = int(value)
         try:
             self._save()
         except Exception:
@@ -220,6 +254,10 @@ class SoundCuesDialog(wx.Dialog):
                     freq = int(lo + (hi - lo) * (i / 2.0))
                     wx.CallLater(i * 260, play_chime,
                                  freq, 55, vol, "chunk")
+                return
+            if key == "distilling":
+                freq, dur = StatusVoiceMixin._DISTILLING_TONE
+                play_chime(freq, dur, volume=vol, name="distilling")
                 return
             freq, dur = StatusVoiceMixin._CHIME_TONES.get(key, (880, 140))
             play_chime(freq, dur, volume=vol, name=key)

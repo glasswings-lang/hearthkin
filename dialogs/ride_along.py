@@ -64,6 +64,15 @@ def total_line(rows, ticked_keys):
             f"little slower to start.")
 
 
+
+def _count_words(n):
+    """A small number as a word, for a sentence read aloud: the count comes
+    from the list itself (14 Dec 2026: it said "five" after the list grew
+    to seven)."""
+    words = ("none", "one", "two", "three", "four", "five", "six", "seven",
+             "eight", "nine", "ten", "eleven", "twelve")
+    return words[n] if 0 <= n < len(words) else str(n)
+
 class RideAlongDialog(wx.Dialog):
     def __init__(self, parent, kin, save_param):
         super().__init__(parent, title=f"What rides along with {kin}'s messages",
@@ -80,7 +89,8 @@ class RideAlongDialog(wx.Dialog):
             panel, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
             | wx.TE_NO_VSCROLL,
             value=(f"Ticked files are sent to {kin} with every message, and "
-                   f"to its memory notes. The first five ride by default. "
+                   f"to its memory notes. The first {_count_words(len(RIDE_ALONG_BUILTINS))} "
+                   f"ride by default. "
                    f"When {kin} asks for a file to be kept in front of it, "
                    f"tick it here."))
         intro.SetMinSize((-1, 50))
