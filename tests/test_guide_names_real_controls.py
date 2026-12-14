@@ -230,7 +230,20 @@ for lab, key in re.findall(
 check("every Alt key the guide gives for a control is that control's key",
       not wrong_keys, "\n".join(wrong_keys))
 
-# 4. Links inside the guide go somewhere.
+# 4. Every editable prompt is in the guide's list of them.
+sys.path.insert(0, str(ROOT))
+try:
+    import kin_persistence as _kp
+    _s = guide.index('id="prompt-list"')
+    _seg = guide[_s:guide.index("<h2", _s)]
+    unlisted = [k for k in _kp.APP_PROMPT_REGISTRY
+                if f"<code>{k}</code>" not in _seg]
+except Exception as e:
+    unlisted = [f"couldn't check: {e}"]
+check("every editable prompt is in the guide's list of them",
+      not unlisted, ", ".join(unlisted))
+
+# 5. Links inside the guide go somewhere.
 ids = set(re.findall(r'id="([^"]+)"', guide))
 broken = sorted(set(re.findall(r'href="#([^"]+)"', guide)) - ids)
 check("every link inside the guide goes to a section that exists",

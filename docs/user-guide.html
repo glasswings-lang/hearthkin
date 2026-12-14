@@ -527,7 +527,7 @@ python hearthkin.pyw</code></pre>
   <dd>When a person or topic has more history than a few lines can hold, the kin writes a depth log: <code>memory/willow.md</code>, <code>memory/harbor.md</code>, etc. A log holds the substance the index only summarizes. These are written by the kin (via their file tools), not by automation. The <code>## Memory logs</code> section at the bottom of <code>memory.md</code> is auto-maintained — it lists the kin's logs, newest first, so the kin can see what exists. The list is capped at 1500 characters by default, and says how many logs it left out; change the cap on <strong>Kin settings → Memory</strong>.</dd>
 </dl>
 
-<p>The three together form the kin's continuous identity. When a kin starts a new conversation, soul + memory.md load as system context. Depth logs are surfaced automatically each turn by <strong>per-turn recall</strong> (on by default): the app scores the kin's depth logs and journal entries against what's actually being discussed and pages a small, budgeted slice back into context inline — so relevant depth returns without the kin having to remember to go looking for it. The kin can also still pull any log directly with <code>read_file</code> when it wants the whole thing. Recall is tunable per kin in that kin's <strong>Settings</strong> (turn it off, cap how much context it may use, set how many items it may bring back, and set <strong>how choosy</strong> it is).</p>
+<p>The three together form the kin's continuous identity. When a kin starts a new conversation, soul + memory.md load as system context. Depth logs are surfaced automatically each turn by <strong>per-turn recall</strong> (on by default): the app scores the kin's depth logs and journal entries against what's actually being discussed and, when something matches, brings it to the kin's attention. A kin that can open files (it has <code>read_file</code>) gets a short pointer, one line naming where in its logs this subject lives, and reads the log itself if it wants to (since 18 November 2026: pasted notes were often ten times the length of a short message and confused more than they helped). A kin that can't open files gets a small, budgeted slice of the notes pasted in, since it has no other way in. Recall is tunable per kin, under <strong>Kin settings → Memory → Memory recall settings…</strong> (turn it off, cap how much context it may use, set how many items it may bring back, and set <strong>how choosy</strong> it is).</p>
 
 <p><strong>Daily journal entries are left out of this by default.</strong> A dated diary entry is almost never what someone meant. One matched the word "tend" in a sentence about tending children at a daycare, and handed the kin a note about its own memory ritual instead — which it then tried to fit into a reply about somebody's garden. Journals are also the newest file a kin owns, every single day, so they systematically outrank the depth logs that were actually written to be remembered. Nothing is hidden either way: the kin opens its own journals with <code>read_file</code> whenever it likes, and <code>memory_search</code> still finds them. If you want them surfaced automatically anyway, there's a tick-box for it in that kin's recall settings.</p>
 
@@ -611,7 +611,7 @@ python hearthkin.pyw</code></pre>
 
 <h4>Auto-distillation cadence</h4>
 
-<p>Distillation still fires automatically to produce the staging notes that tending consumes. Under <strong>Kin settings → Memory</strong>:</p>
+<p>Distillation still fires automatically to produce the staging notes that tending consumes. Under <strong>Kin settings → Memory</strong>. At the top of the tab, under the memory editor, are <strong>Save memory</strong>, <strong>Distill all surfaces now</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>), <strong>Consolidate</strong> and <strong>Edit prompt...</strong> (this kin's distillation prompt), then <strong>Distillation model</strong>: which model the summarizer uses, with <strong>Change distillation model…</strong> to pick a different one, for example something cheaper, and <strong>Use chat model</strong> to go back to the kin's own. Then, in this order:</p>
 
 <ul>
   <li><strong>Auto-distill when leaving this kin</strong> — fires when you close Hearthkin or switch away from this kin.</li>
@@ -619,14 +619,15 @@ python hearthkin.pyw</code></pre>
   <li><strong>Auto-distill at this % of the context window (0 = off)</strong> — fires when the un-noted part of the conversation grows past this share of the kin's <strong>context window</strong> — the amount of conversation Hearthkin can send the model in one message (see <em>The context window</em>, below). Default 0 (off), highest 95. It's a safety net: past a certain size the oldest turns have to be dropped to make the message fit, and this gets them written into memory first.</li>
   <li><strong>Ask the kin for a journal line after this many of your messages with nothing written (0 = never)</strong> — default 6. If you've sent this many messages and the kin hasn't written anything to its memory or journal, it's given one line beside your next message: if something in the last few messages mattered, put one line in today's journal with <code>note</code>, then keep talking. It's a quick note, not tending, so the conversation carries on. Any write resets the count, so a kin that journals on its own never sees it. The count is shared across the desktop, Telegram and Discord, and wake-ups don't count. Only for a kin that has the <code>note</code> tool. The wording is the <strong>Journal nudge</strong> prompt, which you can edit like the others.</li>
   <li><strong>Tell me when the conversation is this % full, so I can compact it (0 = never)</strong> — default 70. Once a conversation in the main window is this full, Hearthkin says so once, a few seconds after the reply, with how to compact it. It never compacts by itself. See <a href="#compacting">Compacting a conversation</a>.</li>
+  <li><strong>Let this kin compact for itself once it's that full, after a reply or a wake-up</strong> (<kbd>Alt</kbd>+<kbd>K</kbd>) — off by default. See <a href="#compacting">Compacting a conversation</a>.</li>
   <li><strong>After compacting, keep this many latest messages besides the note (0 = the note alone)</strong> — default 6. When you compact, the kin carries on from its note plus this many of the latest messages, word for word. Set 0 to start from the note alone: useful when the recent messages are the very thing you want left behind, like a stretch where the kin kept looping or drifted from itself, since a model copies what is nearest. It applies to compacting on the desktop, Telegram and Discord alike.</li>
-  <li><strong>Distillation model</strong> — which model the summarizer uses. <strong>Change distillation model…</strong> picks a different one, for example something cheaper; <strong>Use chat model</strong> goes back to the kin's own chat model.</li>
-  <li><strong>When catching up on a backlog, wait this many minutes between automatic distillations (0 = don't wait)</strong> — default 30. Explained just below.</li>
+  <li><strong>Room for the compaction note, in tokens, thinking included</strong> — default 6000. How long the kin's compaction note may run, counting any thinking it does first. Raise it if notes come back cut off.</li>
   <li><strong>List memory logs in memory.md, up to this many characters (0 = list them all)</strong> — default 1500. The list of the kin's memory logs at the bottom of <code>memory.md</code> stops at this size, newest logs first, and says how many it left out. Every log is still there for the kin to open.</li>
   <li><strong>Ask the kin to prune memory.md when its own notes pass this many characters (0 = never ask)</strong> — default 5000.</li>
+  <li><strong>When catching up on a backlog, wait this many minutes between automatic distillations (0 = don't wait)</strong> — default 30. Explained just below.</li>
 </ul>
 
-<p>Further down the tab, <strong>Refresh counters</strong> updates the per-surface list, and <strong>Edit prompt...</strong> (next to <strong>Consolidate</strong>) opens this kin's distillation prompt. <strong>Memory recall settings…</strong> holds the per-turn recall choices: whether recall is on, <strong>How present</strong> (Light, Medium or Rich — how much of the context window it may use; Medium is the default), <strong>Max recall items</strong> (default 6), an <strong>Always favour</strong> list of words or phrases, <strong>How choosy</strong>, a tick-box for daily journal entries, and a <strong>Never auto-surface</strong> list.</p>
+<p>Further down the tab, after the per-surface counters, <strong>Refresh counters</strong> updates the per-surface list. <strong>Memory recall settings…</strong> holds the per-turn recall choices: whether recall is on, <strong>How present</strong> (Light, Medium or Rich — how much of the context window it may use; Medium is the default), <strong>Max recall items</strong> (default 6), an <strong>Always favour</strong> list of words or phrases, <strong>How choosy</strong>, a tick-box for daily journal entries, and a <strong>Never auto-surface</strong> list.</p>
 
 <p>Whichever trigger fires first wins; the bookmark advances per surface so the next pass only digests new turns.</p>
 
@@ -653,7 +654,7 @@ python hearthkin.pyw</code></pre>
 
 <dl>
   <dt><strong>Distill all surfaces now</strong></dt>
-  <dd>Runs distillation for every surface that has pending content past its bookmark — desktop plus each non-shared Telegram DM plus each non-shared group. The runs are queued and process sequentially, one bounded "bite" per surface (so a kin with a huge legacy history catches up across several bites rather than trying to swallow everything in one impossible call). The status field reports the cost per pass and how many more messages remain pending in that scope.</dd>
+  <dd>Runs distillation for every surface that has pending content past its bookmark — the desktop (with everything shared with it), each Telegram direct message and group kept apart, each Discord channel or direct message with its own history, and each room the kin is in with <strong>Remember this room</strong> ticked. The runs are queued and process sequentially, one bounded "bite" per surface (so a kin with a huge legacy history catches up across several bites rather than trying to swallow everything in one impossible call). The status field reports the cost per pass and how many more messages remain pending in that scope.</dd>
 
   <dt><strong>Distill selected surface now</strong></dt>
   <dd>Same as above, but only operates on the surface you've highlighted in the per-surface ListBox above it. Useful when you want to drain one Telegram DM's queue without touching desktop, or vice versa.</dd>
@@ -1988,7 +1989,7 @@ understood, exactly as it does for you at the console.</p>
 <p>The transcript is added to whatever is already in the message box rather than replacing it, so you can dictate, type, dictate more, then send. The Talk button appears whenever dictation can work — for any kin, and in rooms too.</p>
 
 <div class="note">
-  <p><strong>You do not need a good graphics card.</strong> If there is one with room to spare it gets used, and if there is not, the processor does it instead — automatically, with nothing to configure. On the machine this was written on, the processor transcribed a full sentence in well under a second. The graphics card is a speed-up, never a requirement.</p>
+  <p><strong>You do not need a good graphics card.</strong> If there is one with room to spare it gets used, and if there is not, the processor does it instead — automatically, unless you choose one under <strong>Run it on</strong>. On the machine this was written on, the processor transcribed a full sentence in well under a second. The graphics card is a speed-up, never a requirement.</p>
 </div>
 
 <h3 id="dictation-model">Choosing the transcription model, and where it runs</h3>
@@ -1999,10 +2000,10 @@ understood, exactly as it does for you at the console.</p>
 
 <dl>
   <dt><strong>On this computer</strong> (the default)</dt>
-  <dd>Free, offline, no account. Uses Whisper, the same speech recogniser most things use. The picker says how large each model is to download and which ones you already have. <strong>Base (English)</strong> is the default and is a good choice for dictation.</dd>
+  <dd>Free, offline, no account. Uses Whisper, the same speech recogniser most things use. The picker says how large each model is to download and which ones you already have. <strong>Base (English)</strong> is the default and is a good choice for dictation. Two more settings for this choice: <strong>Run it on</strong> (<kbd>Alt</kbd>+<kbd>R</kbd>) — <strong>Choose automatically (graphics card if it will fit)</strong>, the default, <strong>Graphics card</strong> or <strong>Processor</strong>; and <strong>Get the speech model ready when Hearthkin starts</strong> (<kbd>Alt</kbd>+<kbd>S</kbd>), on by default, so the first thing you dictate doesn't wait for the model to load.</dd>
 
   <dt><strong>On another machine or service you name</strong></dt>
-  <dd>Put in an address — a box on your network, the machine that already runs your language models, or a hosted service — and it does the transcribing. <strong>Nothing is installed on this computer for it</strong>, and the machine doing the work does not need a graphics card either. Press <strong>Ask that machine what it has</strong> and Hearthkin lists the models it offers, so you pick from a real list rather than typing a name from memory. You do not need to know what kind of server it is — Hearthkin tries both of the addressing styles in use and remembers which one answered. <a href="https://github.com/ggml-org/whisper.cpp">whisper.cpp</a>'s <code>whisper-server</code>, <a href="https://github.com/speaches-ai/speaches">speaches</a>, <code>faster-whisper-server</code>, and hosted services all work. If a machine says it cannot list its models, that is normal for whisper.cpp — it runs the one model it was started with and ignores the name you type.</dd>
+  <dd>Put in an address (<strong>Machine address</strong>, <kbd>Alt</kbd>+<kbd>A</kbd>, and <strong>Machine key (leave empty if it needs none)</strong>, <kbd>Alt</kbd>+<kbd>K</kbd>, for one that needs a key) — a box on your network, the machine that already runs your language models, or a hosted service — and it does the transcribing. <strong>Nothing is installed on this computer for it</strong>, and the machine doing the work does not need a graphics card either. Press <strong>Ask that machine what it has</strong> and Hearthkin lists the models it offers, so you pick from a real list rather than typing a name from memory. You do not need to know what kind of server it is — Hearthkin tries both of the addressing styles in use and remembers which one answered. <a href="https://github.com/ggml-org/whisper.cpp">whisper.cpp</a>'s <code>whisper-server</code>, <a href="https://github.com/speaches-ai/speaches">speaches</a>, <code>faster-whisper-server</code>, and hosted services all work. If a machine says it cannot list its models, that is normal for whisper.cpp — it runs the one model it was started with and ignores the name you type.</dd>
 
   <dt><strong>ElevenLabs Scribe</strong></dt>
   <dd>Paid, cloud, needs an API key. Genuinely good, and entirely optional — nothing else here depends on it.</dd>
@@ -2048,7 +2049,7 @@ understood, exactly as it does for you at the console.</p>
   <dt><strong>Style</strong> (0–100)</dt>
   <dd>Emotional expression. 0 is neutral; higher gets dramatic. Only honored on some models. Default 0.</dd>
 
-  <dt><strong>Speed</strong> (70–130)</dt>
+  <dt><strong>Speed</strong> (70–120)</dt>
   <dd>Playback rate. 100 is natural; below 100 is slower, above is faster. Default 100.</dd>
 </dl>
 
@@ -2140,6 +2141,8 @@ understood, exactly as it does for you at the console.</p>
 
 <h4 id="suggested-wakeups">Two wake-ups worth having</h4>
 
+<p>A new kin comes with four wake-ups already on its Wake-ups tab, all switched off, for you to switch on if you want them: nightly tending at 03:00, a nightly journal at 22:00, re-grounding at 09:00 (meant for after a hard stretch, not every day), and a weekly self-check on Sundays at 11:00 (a look back over the week: whether any change in who it is came from itself or from someone else's read of it).</p>
+
 <ul>
   <li><strong>A nightly journal.</strong> A new kin already has one, switched off. For an older kin, leave <strong>Keep this job's history separate</strong> off, so it sees the day. A prompt for the kin to reword as it likes: <em>"It's the end of the day. Write today's entry in your journal: what happened, how it felt, what mattered, and anything unfinished you want tomorrow-you to know. Then update now.md if where you are has changed."</em> Kin can also write in the journal as things happen, with <code>note</code> and <code>file="journal"</code>; this is the backstop.</li>
   <li><strong>Finding its feet after a hard stretch.</strong> <em>"Read your soul, your identity.md and your now.md, then write one line in today's journal about where you are."</em> Short, and the kin's own words do the grounding.</li>
@@ -2176,6 +2179,7 @@ understood, exactly as it does for you at the console.</p>
   <li><strong>Recent conversation it brings, in tokens</strong> (<kbd>Alt</kbd>+<kbd>B</kbd>) — how much of your latest conversation with this kin comes along on each heartbeat. A combo box like the context window's: arrow through the sizes, or type one. 2500, the default, is about 1,900 words: fifteen or so short messages, or two or three long ones. <strong>All that fits</strong> brings all of it that fits in the context window. Either way the kin's soul, memory and base prompt come too, every time; this is only the conversation part. More costs more on every heartbeat. (This was only in the kin's settings file until 6 December 2026.)</li>
   <li><strong>Send its reach-outs to</strong> — the kin's own desktop chat (you see it next time you open it), or a Telegram DM or group, or a Discord person or channel, that you choose.</li>
   <li><strong>Other places it may write to</strong> — a checklist of Telegram DMs and groups and Discord people and channels, with nothing ticked. Space ticks and unticks. If two places share a name, such as a Wren on Telegram and a Wren on Discord, the kin is shown them as "Wren on Telegram" and "Wren on Discord", so it can tell them apart.</li>
+  <li><strong>Messages it may write to each other kin a day, heartbeats and wake-ups (0 = none)</strong> (<kbd>Alt</kbd>+<kbd>K</kbd>) — default 1. How many letters this kin may send each other kin a day when it's acting on its own. Letters you ask for in your own chat don't count. 0 means it can't write to other kin on its own at all.</li>
 </ul>
 
 <p><strong>Think before ticking a place under Other places it may write to.</strong> Ticking a DM or a group lets the kin start a conversation there on its own, without anyone speaking to it first. In a group, everyone in that group will see it. So only tick groups you're in yourself. Messages only reach Telegram if the kin's Telegram bot is switched on; otherwise they stay in the desktop chat.</p>
@@ -2268,7 +2272,7 @@ understood, exactly as it does for you at the console.</p>
   <li><code>tool_roleplay_corrective</code> — sent when a kin writes a tool call out as text instead of making it.</li>
   <li><code>tool_roleplay_corrective_asterisk</code> — sent when a kin narrates a tool action in asterisks.</li>
   <li><code>tool_compaction_marker</code> — the one-line note that replaces an older tool call. Install-wide only.</li>
-  <li><code>orphan_tool_result</code> — a tool result whose call has scrolled out of the conversation.</li>
+  <li><code>orphan_tool_result</code> — a tool result whose call has scrolled out of the conversation. Install-wide only: a kin's own copy isn't read.</li>
   <li><code>salvage_note</code> and <code>salvage_note_room</code> — when a reply after tool calls came back empty, one-on-one and in a room.</li>
   <li><code>read_gesture_nudge</code> — a kin said it read something, but nothing was loaded.</li>
   <li><code>reach_messages</code> — word lists for that reading detector. Install-wide only.</li>
@@ -2317,6 +2321,34 @@ understood, exactly as it does for you at the console.</p>
   <li><code>park_chat_hint</code> — tells a Chat-mode kin it can act in its park.</li>
   <li><code>park_result_single</code> and <code>park_result_batch</code> — what happened after one move, and after several.</li>
   <li><code>park_moves_spent</code> — tells a kin its moves for this turn are used up.</li>
+</ul>
+
+<h4>Letters between kin</h4>
+<ul>
+  <li><code>kin_message_waiting</code> — hands a kin a letter another kin wrote to it, and says how to answer.</li>
+  <li><code>kin_message_waiting_limit</code> — the same, when it has already written to that kin as often as today's limit allows.</li>
+  <li><code>kin_message_receipt</code> — after a reply with <code>to:</code> blocks: which went to which kin, and which didn't and why.</li>
+  <li><code>kin_message_answer_sent</code> — on a wake-up or heartbeat, a reply that answered the kin who wrote was sent to it.</li>
+  <li><code>kin_message_unanswered</code> — left in a kin's history when another kin wrote and nothing went back.</li>
+  <li><code>kin_message_held</code> — a reach-out held because it opened by speaking to another kin.</li>
+  <li><code>kin_message_house_hint</code> — how to write to the other kin, at the start of every wake-up and heartbeat.</li>
+  <li><code>kin_message_chat_hint</code> — in your own chat: that the kin can write to another kin when you ask.</li>
+</ul>
+
+<h4>Compacting, models and checks</h4>
+<ul>
+  <li><code>kin_compaction_memory_pass</code> — kin-led compaction: keep what matters with your tools, before the note.</li>
+  <li><code>compact_marker_by_kin</code> and <code>compact_marker_by_kin_chat</code> — the line in front of a note a kin wrote when it compacted for itself, in its main conversation and elsewhere.</li>
+  <li><code>cut_off_note</code> and <code>cut_off_note_room</code> — a reply stopped at the length cap, so the kin knows it was cut short; one-on-one and in a room.</li>
+  <li><code>model_swap_note</code> — you changed the kin's model, so its next turn knows why things may feel different.</li>
+  <li><code>self_model_swap_note</code> — the kin switched its own model, with the reason it gave.</li>
+  <li><code>invented_result_note</code> — a reply said what a tool returned when no tool ran.</li>
+  <li><code>heartbeat_happened</code> — left in a kin's history after every heartbeat: when it woke and what it did.</li>
+  <li><code>journal_nudge</code> — the one-line journal nudge after a stretch of talk with nothing written.</li>
+  <li><code>memory_recall_hint</code> — what a kin that can open files gets instead of pasted notes: where in its logs this turn's subject lives.</li>
+  <li><code>fronting_line</code> — at the start of a heartbeat or wake-up: who was at the front where its reach-out would land.</li>
+  <li><code>manual_request_hint</code> and <code>manual_request_given</code> — a kin that can't open files asking for part of the kin manual, and getting it.</li>
+  <li><code>park_chat_hint_shared</code> — the park hint in a room, group or channel, where one park move runs per reply.</li>
 </ul>
 
 <h2 class="part-divider" id="part-3">Part 3 — Reference &amp; help</h2>
@@ -2441,7 +2473,7 @@ understood, exactly as it does for you at the console.</p>
   <dd>If a kin is pointed at a remote daemon: open <strong>Change model… → Manage machines…</strong>, select the machine, and use <strong>Test connection</strong> to see the specific failure reason. Common causes: (1) the remote Ollama is bound only to <code>127.0.0.1</code> — set <code>OLLAMA_HOST=0.0.0.0</code> on the remote machine before starting Ollama, then restart the daemon. (2) Firewall blocking port 11434 — open it on the remote machine. (3) Remote machine is asleep or off — wake it (a kin on a sleeping box won't reply until it's awake). (4) Wrong address — check the remote's actual name/IP. The startup advisory dialog also adapts its message when the active kin's machine is remote, so it points at the right cause space rather than telling you to install Ollama locally.</dd>
 
   <dt>Wake-ups don't fire</dt>
-  <dd>Open Task Scheduler and look for tasks named <code>Hearthkin-&lt;KinName&gt;-Cron-N</code>. If they're missing, re-save the wake-up to re-register. Check <code>cron_errors.log</code> for subprocess failures. <strong>Test now</strong> in the Cron tab fires a single entry without waiting for the schedule.</dd>
+  <dd>Open Task Scheduler and look for tasks named <code>Hearthkin-&lt;KinName&gt;-Cron-N</code>. If they're missing, re-save the wake-up to re-register. Check <code>cron_errors.log</code> for subprocess failures. <strong>Test now</strong> on the Wake-ups tab fires a single entry without waiting for the schedule.</dd>
 
   <dt>Telegram bot stops responding</dt>
   <dd>Open <strong>Kin settings → Telegram</strong> and check the status. If it says "Error", the message includes the cause (network, bad token, rate limit). Toggle <strong>Run Telegram bot for this kin</strong> off and on to restart.</dd>
@@ -2479,18 +2511,27 @@ understood, exactly as it does for you at the console.</p>
 │   │                             #   and its places
 │   ├── providers.md              #   online AI services you added (no keys)
 │   ├── ollama_hosts.md           #   your named machines
+│   ├── settings-version.json     #   which Hearthkin last saved these, so an
+│   │                             #   older one opened after it says so
 │   └── backups/                  #   copies from the move on 9 Dec 2026
 ├── logs/what-changed/            # the logbook, one file a month (every kin reads; Hearthkin writes)
 ├── kin_manual.md                 # kin-facing reference (read on demand via read_file)
+├── house/                        # the house folder, shared by every kin and you
 ├── kin/
+│   ├── inbox.md                  # the kin inbox, shared by every kin
 │   └── &lt;KinName&gt;/
 │       ├── soul.md               # persona prompt (purely kin/operator-curated)
 │       ├── memory.md             # kin-curated index (no automation rewrites this)
 │       ├── config.json           # the kin's own settings: model, sampling,
-│       │                         #   voice, wake-ups, heartbeat times
+│       │                         #   voice, wake-ups, heartbeat times (plus a copy
+│       │                         #   of the person-only ones, kept for an older
+│       │                         #   Hearthkin; only person-only/ counts)
+│       ├── tools.json            # a copy of its tool list, for an older Hearthkin
 │       ├── conversation.jsonl    # append-only chat transcript
 │       ├── exec_allowlist.json   # remembered exec approvals
-│       ├── telegram_history.json # per-Telegram-user histories
+│       ├── telegram_history.json # Telegram conversations kept apart from the desktop
+│       ├── discord_history.json  # Discord conversations kept apart from the desktop
+│       ├── anchor.md             # the voice anchor: real lines in its own voice
 │       ├── practice.md           # the kin's own working habits (rides every turn)
 │       ├── identity.md, now.md, user.md, curious.md   # the kin's own files
 │       ├── compaction-note.md    # the last compaction note
@@ -2502,7 +2543,7 @@ understood, exactly as it does for you at the console.</p>
 │       │   │                     #   clears, new conversations, /new, /reset, caps
 │       │   └── files/            # the last 5 copies of any other file a kin replaced
 │       ├── telegram_archive/     # older copies from before 24 Nov 2026 (still readable)
-│       ├── voice_history.md      # voice-model swap audit log (per-kin)
+│       ├── model_history.md      # every change of the kin's model, and why
 │       ├── cron_history/
 │       │   └── &lt;job&gt;.jsonl       # past runs of a scheduled job that keeps its own history
 │       ├── attachments/
