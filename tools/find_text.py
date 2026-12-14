@@ -91,7 +91,9 @@ def find_text(
     conversation file (`.jsonl`) it also says who said it and when, and
     in a notes or letters file (`.md`) the heading it sits under (in
     letters between kin, that's who wrote it and when), so you can tell
-    your own words from someone else's. To see more around
+    your own words from someone else's. In a conversation file the
+    newest matches come first, so recent talk isn't hidden behind old.
+    To see more around
     a match, read_file with `start_line` a few lines before it. The end
     says how many matches there were in all, so nothing is silently cut.
 
@@ -149,6 +151,7 @@ def find_text(
     shown, total, files_hit, lines_hit = [], 0, 0, 0
     unreadable = 0
     marked_hit = False
+    newest_first = []
     _labellers = {}
     for f in files:
         # On a fenced surface, a link inside the folder must not lead out;
@@ -177,6 +180,7 @@ def find_text(
         is_md = f.suffix.lower() == ".md" or f.suffix.lower() in DOCUMENT_EXTS
         hit_here = False
         heading = None
+        mine = []      # (entry, carries_web_mark) for this file, in file order
         for lineno, line in enumerate(content.splitlines(), 1):
             label, hay = None, line
             if is_conv:
@@ -195,19 +199,35 @@ def find_text(
             total += len(found)
             lines_hit += 1
             hit_here = True
-            if len(shown) < cap:
-                # One entry per line, however many times it matches there.
-                m = found[0]
-                who = f" ({label})" if label else ""
-                more = (f" [{len(found)} times on this line]"
-                        if len(found) > 1 else "")
-                shown.append(f"{rel}:{lineno}{who}: "
-                             + _snippet(hay, m.start(), m.end()) + more)
+            # One entry per line, however many times it matches there.
+            m = found[0]
+            who = f" ({label})" if label else ""
+            more = (f" [{len(found)} times on this line]"
+                    if len(found) > 1 else "")
+            mine.append((f"{rel}:{lineno}{who}: "
+                         + _snippet(hay, m.start(), m.end()) + more,
+                         WEB_MARK_WORDS in line))
         if hit_here:
             files_hit += 1
-            # The web mark sits at the top of what it marks, not on the
-            # matching line, so it's looked for in the whole file.
-            if WEB_MARK_WORDS in content:
+        # A conversation is searched newest first (14 Dec 2026): with a
+        # limit on what's shown, oldest first hid everything recent, and a
+        # kin searching its own history concluded the recent rows weren't
+        # there at all.
+        if is_conv and mine:
+            mine.reverse()
+            newest_first.append(rel)
+        room = cap - len(shown)
+        took = mine[:max(0, room)]
+        shown.extend(e for e, _m in took)
+        # The reminder for a kin that runs commands: only when something
+        # marked as written after a web read is among what it's shown. In a
+        # conversation the mark is on the row itself; in a notes file it
+        # sits at the top of what it marks, so the file counts.
+        if took:
+            if is_conv:
+                if any(mk for _e, mk in took):
+                    marked_hit = True
+            elif WEB_MARK_WORDS in content:
                 marked_hit = True
 
     where = f"{p}"
@@ -227,6 +247,10 @@ def find_text(
                     f"{lines_hit} lines with a match. Narrow the path, use "
                     f"whole_word, or pass a larger max_results (up to "
                     f"{_MAX_RESULTS}) to see more.]")
+        if newest_first:
+            out += (f"\n[find_text: in a conversation ("
+                    + ", ".join(newest_first)
+                    + "), matches are shown newest first.]")
     if skipped_files:
         out += (f"\n[find_text: this folder has more than {_MAX_FILES} text "
                 f"files; {skipped_files} weren't searched. Search a smaller "

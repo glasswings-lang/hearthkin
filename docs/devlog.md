@@ -6,6 +6,16 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 14 December 2026 (Claude, with the maintainer), on a branch, not released
+
+- **Searching a conversation now shows the newest matches first.** Kimi
+  searched her own history for her journal wake-ups, saw only November
+  (the oldest came first and the list stopped there), and concluded they
+  weren't kept. They were.
+- **The reminder for kin that run commands is quieter:** it comes only
+  when something marked is actually among what's shown, not whenever a
+  marked letter sits somewhere in a long file.
+
 ## 12 December 2026, later (Claude, with the maintainer), on a branch, not released
 
 - **A place can be open only while you're talking.** Each place a kin

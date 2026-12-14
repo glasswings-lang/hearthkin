@@ -219,6 +219,35 @@ got = kin_mail.take_waiting(KIN, record=False)
 check("...and not a kin without commands",
       got and not got[0]["text"].startswith("[hearthkin: some of what"), got)
 
+# -- 14 Dec 2026: search a conversation newest first; remind only on marks
+# actually shown --------------------------------------------------------------
+import json as _json  # noqa: E402
+conv = kin_dir(CMD) / "conversation.jsonl"
+rows = [{"role": "user", "content": marked + " plan one", "ts": "2026-11-01T10:00:00",
+         "source": "kin_message:Bramble", "sender_name": "Bramble, another kin"}]
+for d in range(2, 29):
+    rows.append({"role": "assistant", "content": f"the plan, day {d}",
+                 "ts": f"2026-11-{d:02d}T10:00:00"})
+rows.append({"role": "assistant", "content": "the plan, newest of all",
+             "ts": "2026-12-13T09:00:00"})
+conv.write_text("\n".join(_json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+cmdkit = kit(CMD, True)
+r = cmdkit["find_text"]({"text": "the plan", "path": "conversation.jsonl",
+                         "max_results": 5})
+first = [l for l in r.splitlines() if l.startswith("conversation.jsonl:")]
+check("a conversation is searched newest first",
+      first and "newest of all" in first[0], r[:600])
+check("...and it says so", "newest first" in r, r[-300:])
+check("...so an old marked letter that isn't shown brings no reminder",
+      "some of what follows" not in r, r[:300])
+r = cmdkit["find_text"]({"text": "plan one", "path": "conversation.jsonl"})
+check("...but when the marked letter is among what's shown, it does",
+      r.startswith("[hearthkin: some of what follows"), r[:300])
+(house / "notes.md").write_text("# Notes\nthe plan, in notes\n", encoding="utf-8")
+r = cmdkit["find_text"]({"text": "the plan, in", "path": str(house / "notes.md")})
+check("a notes file is still searched top to bottom, with no newest-first note",
+      "newest first" not in r and "notes.md:2" in r, r)
+
 if _fails:
     print(f"\n{len(_fails)} check(s) failed")
     sys.exit(1)

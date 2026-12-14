@@ -12,6 +12,8 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 ### Fixed (on the branch)
 
+- **Searching a conversation showed the oldest matches first** (14 Dec 2026), and with a limit on how many are shown, the recent ones never appeared: a kin searching its own history for its wake-ups saw only November and concluded they weren't kept. `find_text` now lists a conversation's matches newest first and says so; notes files stay top to bottom.
+- **The reminder for a kin that runs commands fired on any search of its conversation,** because a marked letter sat somewhere in the file. In a conversation it now fires only when a marked row is among the matches shown; in a notes file, only when the file contributed something shown.
 - **A wake-up delivered into the open desktop chat had no file fence.** With its kin open in the window, a wake-up runs through the desktop chat, which never set `confine_paths`, so "Let file tools on wake-ups reach outside the kin folder" held only when the kin wasn't open. It now gets the wake-up's fence there too (`desktop_confine(kin, wake_up=True)`).
 - Logbook wording: `cron_tools_off` is "tools left out of wake-ups and heartbeats" (it covers both since 0.13.21); `proactive_tools_off` is reaching out and writing to other kin, not "tools switched off on heartbeats". Tool settings' wake-up help no longer says the inbox is the only shared file a fenced kin can use.
 

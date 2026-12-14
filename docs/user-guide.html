@@ -247,7 +247,7 @@ python hearthkin.pyw</code></pre>
   <dd>Check the "Skip identity setup" box and the soul stays empty. You'll be talking to the raw model. After a few exchanges you can open Settings and crystallize whatever identity has emerged into a soul prompt.</dd>
 </dl>
 
-<p>You also need to pick a model. Open <strong>Settings → Model &amp; generation</strong> and click <strong>Change model…</strong>. The model browser opens. Pick a provider with the radio buttons in the <strong>Provider</strong> group — <strong>Ollama (local)</strong>, <strong>openrouter (remote)</strong>, and any other service you have added — then pick from the list. See <a href="#models">Choosing a model</a> for guidance.</p>
+<p>You also need to pick a model. Open <strong>Kin settings → Model &amp; generation</strong> and click <strong>Change model…</strong>. The model browser opens. Pick a provider with the radio buttons in the <strong>Provider</strong> group — <strong>Ollama (local)</strong>, <strong>openrouter (remote)</strong>, and any other service you have added — then pick from the list. See <a href="#models">Choosing a model</a> for guidance.</p>
 
 <p><strong>Kin settings</strong> (the <strong>Kin settings…</strong> button, <kbd>Alt</kbd>+<kbd>E</kbd>) has nine tabs: <strong>Identity</strong>, <strong>Model &amp; generation</strong>, <strong>Memory</strong>, <strong>Tools</strong>, <strong>Telegram</strong>, <strong>Discord</strong>, <strong>Wake-ups</strong>, <strong>Voice</strong> and <strong>Prompts</strong>. The soul is on Identity, which also has <strong>Rename…</strong> for changing the kin's name.</p>
 
@@ -358,7 +358,7 @@ python hearthkin.pyw</code></pre>
 
 <p>The first message after a long idle gap can take a while to come back — Ollama unloads the model after about 5 minutes of inactivity, and OpenRouter forgets its head start on your kin after about 5 minutes too, so it has to re-read everything. If the first reply token doesn't arrive within 8 seconds, Hearthkin posts a "still waiting" hint inline so you know it's working, not stuck. The hint disappears when the reply lands.</p>
 
-<p>If you find yourself paying that cold-load on every reply because you talk to a kin every 10–15 minutes (longer than Ollama's 5-minute default), the per-kin <strong>Keep model loaded</strong> setting under <strong>Settings → Model &amp; generation → More model options…</strong> can pin the model warm — see <a href="#ollama-options">Ollama-only options</a>.</p>
+<p>If you find yourself paying that cold-load on every reply because you talk to a kin every 10–15 minutes (longer than Ollama's 5-minute default), the per-kin <strong>Keep model loaded</strong> setting under <strong>Kin settings → Model &amp; generation → More model options…</strong> can pin the model warm — see <a href="#ollama-options">Ollama-only options</a>.</p>
 
 <h3 id="load-older">Loading older messages</h3>
 
@@ -368,7 +368,7 @@ python hearthkin.pyw</code></pre>
 
 <p>On vision-capable models — both OpenRouter ones (Claude, GPT-4o, Gemini, etc.) and local Ollama ones (llava, llama3.2-vision, qwen2-vl, moondream, gemma3, and similar) — you can attach an image to your message and the kin will see it.</p>
 
-<p>Hearthkin detects vision capability automatically. The two image buttons stay visible at all times so you know the feature exists, but they're dimmed (disabled) when the active kin's model can't accept images. Switch to a vision-capable model under <strong>Settings → Model &amp; generation → Change model…</strong> and the buttons light up.</p>
+<p>Hearthkin detects vision capability automatically. The two image buttons stay visible at all times so you know the feature exists, but they're dimmed (disabled) when the active kin's model can't accept images. Switch to a vision-capable model under <strong>Kin settings → Model &amp; generation → Change model…</strong> and the buttons light up.</p>
 
 <h3>Attach an image from disk</h3>
 
@@ -416,7 +416,7 @@ python hearthkin.pyw</code></pre>
 <p>You can also ask the kin to take a photo by saying so in chat ("hey, take a photo with the webcam and tell me what you see"). Two prerequisites:</p>
 
 <ul>
-  <li><strong>Per kin:</strong> <code>use_webcam</code> must be enabled in the kin's tools allowlist under <strong>Settings → Tools</strong>.</li>
+  <li><strong>Per kin:</strong> <code>use_webcam</code> must be enabled in the kin's tools allowlist under <strong>Kin settings → Tools</strong>.</li>
   <li><strong>Vision-capable model:</strong> non-vision models don't see the tool in their schema at all (no point — they couldn't process the result).</li>
 </ul>
 
@@ -429,7 +429,7 @@ python hearthkin.pyw</code></pre>
 <ol>
   <li><strong>Per-kin enable</strong>: <code>use_webcam</code> is on the kin's tools allowlist.</li>
   <li><strong>Per-user tool bucket</strong>: the user's Telegram bucket includes <code>use_webcam</code> (it's in the <strong>Write</strong> and <strong>Full</strong> tiers, not <strong>Read</strong> or <strong>None</strong>).</li>
-  <li><strong>Per-user webcam permission</strong>: a new radio in the per-user dialog under <strong>Settings → Telegram → Users</strong>:
+  <li><strong>Per-user webcam permission</strong>: a new radio in the per-user dialog under <strong>Kin settings → Telegram → Users</strong>:
     <ul>
       <li><strong>Ask each time</strong> (default) — when this user triggers <code>use_webcam</code>, a dialog pops up on your PC (with the same <a href="#approval-alert">approval alert</a> sound as an exec request) asking whether to allow the capture or deny it. The Telegram user gets a "📷 Asking the operator to approve a webcam capture — one moment…" status message while the dialog is open. If you decline, the kin is told you saw it and declined; if the request couldn't reach you at all (Hearthkin closing), it's told exactly that — <em>not</em> that you refused.</li>
       <li><strong>Auto-approve</strong> — capture without asking. Use this for trusted users (your own phone, household members).</li>
@@ -513,13 +513,13 @@ python hearthkin.pyw</code></pre>
 
 <dl>
   <dt><code>soul.md</code> — the persona</dt>
-  <dd>A prompt describing who the kin is. Their voice, their values, their relationship to you, anything you want to be true every turn. Always loaded at the start of every conversation. Edit it freely under <strong>Settings → Identity</strong>. Nothing automatic ever modifies <code>soul.md</code> — it is purely yours and the kin's to curate.</dd>
+  <dd>A prompt describing who the kin is. Their voice, their values, their relationship to you, anything you want to be true every turn. Always loaded at the start of every conversation. Edit it freely under <strong>Kin settings → Identity</strong>. Nothing automatic ever modifies <code>soul.md</code> — it is purely yours and the kin's to curate.</dd>
 
   <dt><code>memory.md</code> — the kin-curated index</dt>
-  <dd>A brief index of people, topics, and decisions the kin knows about. Always loaded at the start of every conversation, so it stays short by design — a few lines per person or topic, depth lives elsewhere (see below). <strong>The kin curates it themselves;</strong> nothing automatic rewrites it. You can edit it under <strong>Settings → Memory</strong> too. Think of it as the kin's always-present map of who and what they know.</dd>
+  <dd>A brief index of people, topics, and decisions the kin knows about. Always loaded at the start of every conversation, so it stays short by design — a few lines per person or topic, depth lives elsewhere (see below). <strong>The kin curates it themselves;</strong> nothing automatic rewrites it. You can edit it under <strong>Kin settings → Memory</strong> too. Think of it as the kin's always-present map of who and what they know.</dd>
 
   <dt><code>memory/&lt;topic&gt;.md</code> — depth logs</dt>
-  <dd>When a person or topic has more history than a few lines can hold, the kin writes a depth log: <code>memory/willow.md</code>, <code>memory/harbor.md</code>, etc. A log holds the substance the index only summarizes. These are written by the kin (via their file tools), not by automation. The <code>## Memory logs</code> section at the bottom of <code>memory.md</code> is auto-maintained — it lists the kin's logs, newest first, so the kin can see what exists. The list is capped at 1500 characters by default, and says how many logs it left out; change the cap on <strong>Settings → Memory</strong>.</dd>
+  <dd>When a person or topic has more history than a few lines can hold, the kin writes a depth log: <code>memory/willow.md</code>, <code>memory/harbor.md</code>, etc. A log holds the substance the index only summarizes. These are written by the kin (via their file tools), not by automation. The <code>## Memory logs</code> section at the bottom of <code>memory.md</code> is auto-maintained — it lists the kin's logs, newest first, so the kin can see what exists. The list is capped at 1500 characters by default, and says how many logs it left out; change the cap on <strong>Kin settings → Memory</strong>.</dd>
 </dl>
 
 <p>The three together form the kin's continuous identity. When a kin starts a new conversation, soul + memory.md load as system context. Depth logs are surfaced automatically each turn by <strong>per-turn recall</strong> (on by default): the app scores the kin's depth logs and journal entries against what's actually being discussed and pages a small, budgeted slice back into context inline — so relevant depth returns without the kin having to remember to go looking for it. The kin can also still pull any log directly with <code>read_file</code> when it wants the whole thing. Recall is tunable per kin in that kin's <strong>Settings</strong> (turn it off, cap how much context it may use, set how many items it may bring back, and set <strong>how choosy</strong> it is).</p>
@@ -554,7 +554,7 @@ python hearthkin.pyw</code></pre>
   <li><code>memory/journal/&lt;date&gt;.md</code> — its journal. A kin can write in today's with one call, <code>note</code> with <code>file="journal"</code>, and is told to do it when something matters, at the moment it happens: a note written later keeps the facts and loses what it was like.</li>
 </ul>
 
-<p><strong>What rides along with every message</strong> is yours to choose: <strong>Settings → Memory → What rides along with every message…</strong> (<kbd>Alt</kbd>+<kbd>W</kbd>). It lists every text file in the kin's folder, flat, each with its size in words, and a running total of how much is sent with every message. The five that ride by default come first, ticked: <code>practice.md</code>, the soul, <code>identity.md</code>, the voice anchor and the memory index (unticking the soul or the memory index asks first). Tick any other file, like a <code>shorthand.md</code> of the kin's own phrases, and it's sent with every message too, after the soul and identity and before memory, and to its memory notes. Copies and logs aren't offered. Type in <strong>Show only files containing</strong> to narrow a long list. Keep it short: every ticked word is sent every time. When a kin asks for a file to be kept in front of it, this is where.</p>
+<p><strong>What rides along with every message</strong> is yours to choose: <strong>Kin settings → Memory → What rides along with every message…</strong> (<kbd>Alt</kbd>+<kbd>W</kbd>). It lists every text file in the kin's folder, flat, each with its size in words, and a running total of how much is sent with every message. The five that ride by default come first, ticked: <code>practice.md</code>, the soul, <code>identity.md</code>, the voice anchor and the memory index (unticking the soul or the memory index asks first). Tick any other file, like a <code>shorthand.md</code> of the kin's own phrases, and it's sent with every message too, after the soul and identity and before memory, and to its memory notes. Copies and logs aren't offered. Type in <strong>Show only files containing</strong> to narrow a long list. Keep it short: every ticked word is sent every time. When a kin asks for a file to be kept in front of it, this is where.</p>
 
 <h3>How distillation and tending work</h3>
 
@@ -588,7 +588,7 @@ python hearthkin.pyw</code></pre>
 
 <h4>The tending ritual: when it happens</h4>
 
-<p>You decide. Under <strong>Settings → Wake-ups</strong> there's a pre-populated tending entry — disabled by default — set for 3am. Edit the time (something around when you're asleep but Hearthkin is running), edit the prompt if you want, then enable it. Hearthkin registers the schedule via Windows Task Scheduler. The kin will wake up at that time, tend their notes, write what they want to keep, and exit.</p>
+<p>You decide. Under <strong>Kin settings → Wake-ups</strong> there's a pre-populated tending entry — disabled by default — set for 3am. Edit the time (something around when you're asleep but Hearthkin is running), edit the prompt if you want, then enable it. Hearthkin registers the schedule via Windows Task Scheduler. The kin will wake up at that time, tend their notes, write what they want to keep, and exit.</p>
 
 <p>You can also tend manually at any time, just by asking the kin in conversation: <em>"Would you tend your staging notes? Use read_staging."</em> They have the tools; the ritual works whether it's a nightly wake-up or a spontaneous request.</p>
 
@@ -600,13 +600,13 @@ python hearthkin.pyw</code></pre>
 
 <p><strong>The kin doesn't have to say it exactly right.</strong> A scheme like this rests on the kin producing one precise shape, and smaller models often don't — so the near-misses are accepted too: the filename mentioned in the sentence above the block, the filename on the first line inside it, a bare <code>speakerfifteen.md</code>. What can't be accepted is <em>told</em>: if a kin describes saving something and nothing landed, it gets a plain note in the same turn saying so, and its notes stay pending so it can try again immediately. That matters more than it sounds — a kin that believes it saved something and didn't will build on it, and without the note nobody would ever find out. A kin just talking, or showing example code, still writes nothing and isn't nagged.</p>
 
-<p><strong>Nightly tending works too, and it's the part that matters most</strong> — tending is supposed to happen while you're asleep, which is exactly when a kin can't ask you for anything. The tending prompt under <strong>Settings → Wake-ups</strong> tells the kin to call <code>read_staging</code> and <code>archive_staging</code>. A kin without them now gets its notes in the wake-up itself, plus a plain note saying that part of the instruction doesn't apply and what to do instead. You don't have to rewrite the prompt; leaving it as shipped is fine.</p>
+<p><strong>Nightly tending works too, and it's the part that matters most</strong> — tending is supposed to happen while you're asleep, which is exactly when a kin can't ask you for anything. The tending prompt under <strong>Kin settings → Wake-ups</strong> tells the kin to call <code>read_staging</code> and <code>archive_staging</code>. A kin without them now gets its notes in the wake-up itself, plus a plain note saying that part of the instruction doesn't apply and what to do instead. You don't have to rewrite the prompt; leaving it as shipped is fine.</p>
 
 <p>Two limits worth knowing. Such a kin may only write <code>memory.md</code> and files under <code>memory/</code> — a fenced block naming anything else is refused, so a kin discussing code can't write code by mentioning a filename. And none of this changes anything for a kin that <em>does</em> have tools; it engages only where there was no other way. There is nothing to switch on.</p>
 
 <h4>Auto-distillation cadence</h4>
 
-<p>Distillation still fires automatically to produce the staging notes that tending consumes. Under <strong>Settings → Memory</strong>:</p>
+<p>Distillation still fires automatically to produce the staging notes that tending consumes. Under <strong>Kin settings → Memory</strong>:</p>
 
 <ul>
   <li><strong>Auto-distill when leaving this kin</strong> — fires when you close Hearthkin or switch away from this kin.</li>
@@ -688,7 +688,7 @@ python hearthkin.pyw</code></pre>
 
 <h4>Consolidation</h4>
 
-<p><code>memory.md</code> can grow over time as the kin adds entries during tending. To tighten it (merge duplicates, compress repetition) without losing distinct people or context, there's a <strong>Consolidate</strong> button in <strong>Settings → Memory</strong>. <strong>Consolidation never fires automatically, and a kin cannot start it itself</strong> — it only runs when you press that button. (A kin can still tidy <code>memory.md</code> by hand with its file tools.)</p>
+<p><code>memory.md</code> can grow over time as the kin adds entries during tending. To tighten it (merge duplicates, compress repetition) without losing distinct people or context, there's a <strong>Consolidate</strong> button in <strong>Kin settings → Memory</strong>. <strong>Consolidation never fires automatically, and a kin cannot start it itself</strong> — it only runs when you press that button. (A kin can still tidy <code>memory.md</code> by hand with its file tools.)</p>
 
 <h3 id="voice-anchor">Voice anchors — keeping a kin's own words</h3>
 
@@ -873,7 +873,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3>The model browser</h3>
 
-<p>Open it from <strong>Settings → Model &amp; generation → Change model…</strong>. Features:</p>
+<p>Open it from <strong>Kin settings → Model &amp; generation → Change model…</strong>. Features:</p>
 
 <ul>
   <li><strong>Provider</strong> radio buttons at the top. <strong>Ollama (local)</strong> is always first, then every online service in alphabetical order, each shown as its name followed by "(remote)", each with its own keyboard letter. Use the arrow keys to move between them. <strong>Manage providers…</strong> (<kbd>Alt</kbd>+<kbd>V</kbd>) comes right after the radio buttons — see <a href="#providers">Adding online AI services</a>.</li>
@@ -891,7 +891,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3>Generation parameters</h3>
 
-<p>Each kin has its own sampling parameters — temperature, top-p, top-k, repeat penalty, presence penalty, frequency penalty and min-p — behind the <strong>Sampling settings…</strong> button on <strong>Settings → Model &amp; generation</strong>. The <strong>Context window</strong> (<code>num_ctx</code>) and <strong>Reply cap (tokens)</strong> (<code>num_predict</code>) boxes sit on the tab itself. Less common settings — reasoning detail, caching, OpenRouter provider routing, Ollama options and the watchdog — are behind <strong>More model options…</strong>, and each section there only appears for models it applies to. Leave them at defaults to start; tune if you find a kin getting repetitive (raise frequency penalty, raise min-p) or going off the rails (lower temperature). What each one actually does is below.</p>
+<p>Each kin has its own sampling parameters — temperature, top-p, top-k, repeat penalty, presence penalty, frequency penalty and min-p — behind the <strong>Sampling settings…</strong> button on <strong>Kin settings → Model &amp; generation</strong>. The <strong>Context window</strong> (<code>num_ctx</code>) and <strong>Reply cap (tokens)</strong> (<code>num_predict</code>) boxes sit on the tab itself. Less common settings — reasoning detail, caching, OpenRouter provider routing, Ollama options and the watchdog — are behind <strong>More model options…</strong>, and each section there only appears for models it applies to. Leave them at defaults to start; tune if you find a kin getting repetitive (raise frequency penalty, raise min-p) or going off the rails (lower temperature). What each one actually does is below.</p>
 
 <h4>What each dial actually does</h4>
 
@@ -926,7 +926,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h4>The context window</h4>
 
-<p>This is the setting most worth understanding — and the one most likely to quietly run up a bill on a paid model. It's the <strong>Context window</strong> box in Settings → Model &amp; generation. (In the config file and in the logs it goes by <code>num_ctx</code>, which is the same thing under a different name.)</p>
+<p>This is the setting most worth understanding — and the one most likely to quietly run up a bill on a paid model. It's the <strong>Context window</strong> box in Kin settings → Model &amp; generation. (In the config file and in the logs it goes by <code>num_ctx</code>, which is the same thing under a different name.)</p>
 
 <p>It's an editable list (since 27 November 2026). Arrow up and down through the usual sizes, each doubling the last, from 4K to 1M, each read with its real number, like "128K (131,072)". Or type any size you like: a plain number of tokens, or with K or M, like "96K". Only sizes the kin's model can hold are offered, and if you switch to a model with a smaller maximum, the window comes down to fit it and says so. Each arrow press saves the size it lands on, the same as the kin box, and a typed size saves when you press Enter or move away. The box always knows which size is current, so a screen reader reads the real one (before 6 December 2026 the list underneath pointed at nothing, a screen reader could land on the wrong size, such as 32K when the kin was at 64K, and the first arrow press went nowhere).</p>
 
@@ -975,8 +975,8 @@ Willow would end up with 1200 turns in all.</code></pre>
   <li>A window shows you the note before anything changes. You can edit it, choose <strong>Write it again</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>) for a fresh one, cancel, or choose <strong>Compact with this note</strong> (<kbd>Alt</kbd>+<kbd>C</kbd>).</li>
   <li>From then on the kin is sent its note, the last six messages (or however many its <strong>After compacting, keep this many latest messages</strong> setting says), and whatever comes after. <strong>Nothing is deleted.</strong> The whole conversation stays in the window and in the kin's folder, and memory notes are still made from all of it, so nothing the summariser hadn't read yet is lost. (That's why this isn't the same as <strong>New conversation</strong>.)</li>
   <li>The note goes into the conversation where you compacted, under a line saying what it is (the <code>compact_marker</code> prompt). Compacting again later starts from the newer note.</li>
-  <li>Hearthkin tells you once when a conversation reaches the kin's <strong>Tell me when the conversation is this % full</strong> setting (Settings → Memory, default 70). It doesn't compact by itself unless you tick the box below.</li>
-  <li><strong>Let this kin compact for itself once it's that full, after a reply or a wake-up</strong> (Settings → Memory, <kbd>Alt</kbd>+<kbd>K</kbd>, off by default). Then, once the conversation is past that mark, after a reply or a scheduled wake-up, the kin first keeps what matters with its tools (memory, depth logs, today's journal, its habits), then writes its note, then compacts, in the background. Nothing is deleted. You're told where you're talking: a line when it starts and one when it's done, in the main window, or on Telegram or Discord in a chat that shares the main window's conversation. After a wake-up the line goes in the journal and on Telegram where wake-ups post. It covers every conversation, not only the main one: a Telegram or Discord chat kept separate, a Telegram group, a Discord channel, and each kin's history in a room compact for themselves too, so someone who doesn't know <code>/compact</code> exists never runs a conversation up at your cost. There the kin writes its note from that conversation and it goes into that conversation's own history; there's no memory step, because someone else's chat reaches the kin's memory through its staging notes and your sharing switches, and the note never becomes its <code>now.md</code>. A model that doesn't call tools goes straight to the note.</li>
+  <li>Hearthkin tells you once when a conversation reaches the kin's <strong>Tell me when the conversation is this % full</strong> setting (Kin settings → Memory, default 70). It doesn't compact by itself unless you tick the box below.</li>
+  <li><strong>Let this kin compact for itself once it's that full, after a reply or a wake-up</strong> (Kin settings → Memory, <kbd>Alt</kbd>+<kbd>K</kbd>, off by default). Then, once the conversation is past that mark, after a reply or a scheduled wake-up, the kin first keeps what matters with its tools (memory, depth logs, today's journal, its habits), then writes its note, then compacts, in the background. Nothing is deleted. You're told where you're talking: a line when it starts and one when it's done, in the main window, or on Telegram or Discord in a chat that shares the main window's conversation. After a wake-up the line goes in the journal and on Telegram where wake-ups post. It covers every conversation, not only the main one: a Telegram or Discord chat kept separate, a Telegram group, a Discord channel, and each kin's history in a room compact for themselves too, so someone who doesn't know <code>/compact</code> exists never runs a conversation up at your cost. There the kin writes its note from that conversation and it goes into that conversation's own history; there's no memory step, because someone else's chat reaches the kin's memory through its staging notes and your sharing switches, and the note never becomes its <code>now.md</code>. A model that doesn't call tools goes straight to the note.</li>
   <li>Right after a compaction the kin is also shown its journal for yesterday and today, as it stood then, and told its note is its best guide but not the whole story: anything serious gets checked in the real conversation.</li>
   <li>The note is kept as the kin's <code>compaction-note.md</code>, and every earlier one, dated, in its <code>compaction-notes/</code> folder. It never touches <code>now.md</code>, which is the kin's own.</li>
   <li>On Telegram, and in a Discord direct message, the same thing is <strong>/compact</strong>: the kin's note is shown in the chat, <strong>/compact confirm</strong> compacts with it, <strong>/compact again</strong> asks for a new one, and anything else leaves things as they were. For someone who shares the desktop's conversation, compacting on Telegram compacts the desktop's conversation too, and only that compaction updates the kin's <code>now.md</code>; anyone else's note stays with their own chat. <strong>Telegram groups and Discord channels</strong> can be compacted the same way (since 27 November 2026), by you or by someone whose tool access lets the kin write; the note stays with that group or channel. A group or channel kept with the desktop's conversation can't be compacted from there yet. Rooms are compacted from the desktop: Chat, Compact this conversation.</li>
@@ -992,11 +992,11 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <p>Raise it if a kin you want long answers from is being clipped. The one thing to know is where the extra room comes from: the reply is carved out of the context window, so every token you give the reply is a token the conversation does not get. Push it far up and the kin remembers less of what you have been saying. Hearthkin will not let you take more than half the window, whatever number you type.</p>
 
-<p>This box governs the main chat window. Rooms and the bots have caps of their own — <strong>Per-turn token cap (per kin)</strong> in the room's settings, and <strong>Reply length cap (tokens)</strong> under <strong>Settings → Telegram → Message settings…</strong> (default 900), which the Discord bot uses too — because a room turn and a chat-app message want different lengths from the same kin.</p>
+<p>This box governs the main chat window. Rooms and the bots have caps of their own — <strong>Per-turn token cap (per kin)</strong> in the room's settings, and <strong>Reply length cap (tokens)</strong> under <strong>Kin settings → Telegram → Message settings…</strong> (default 900), which the Discord bot uses too — because a room turn and a chat-app message want different lengths from the same kin.</p>
 
 <h4 id="cache-ttl">Cache TTL (Anthropic / Google kin only)</h4>
 
-<p>Under <strong>Settings → Model &amp; generation → More model options…</strong>, in the <strong>Caching</strong> section just under <strong>Use prompt caching (when supported)</strong>, is a <strong>Cache TTL</strong> dropdown. Three values: <strong>Provider default</strong>, <strong>5 minutes (explicit)</strong>, <strong>1 hour (Anthropic + Google only)</strong>. This is the single most cost-relevant knob on a paid Anthropic kin you chat with irregularly, and it's easy to miss because the default ("Provider default") is silently wrong for most personal use.</p>
+<p>Under <strong>Kin settings → Model &amp; generation → More model options…</strong>, in the <strong>Caching</strong> section just under <strong>Use prompt caching (when supported)</strong>, is a <strong>Cache TTL</strong> dropdown. Three values: <strong>Provider default</strong>, <strong>5 minutes (explicit)</strong>, <strong>1 hour (Anthropic + Google only)</strong>. This is the single most cost-relevant knob on a paid Anthropic kin you chat with irregularly, and it's easy to miss because the default ("Provider default") is silently wrong for most personal use.</p>
 
 <p><strong>What's happening behind the scenes.</strong> Anthropic's prompt cache stores your kin's identity prefix (base prompt + soul + memory + earlier turns) server-side so a follow-up send within the cache's time-to-live pays roughly one-tenth of the input cost. The default TTL is 5 minutes. If you reply within 5 minutes of your last turn, the prefix is cached — cheap. If you wait longer than 5 minutes between turns (lunch break, end of day, overnight), the cache has expired by the time you come back, and your next send pays the full uncached input cost to rebuild it. For a kin with a 32,768 window on Opus, that's roughly $0.50 every time you come back to chat after a gap. Do that ten times a day, you've burned $5 on cache rebuilds alone.</p>
 
@@ -1006,7 +1006,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h4 id="provider-routing">Pinning a specific OpenRouter provider</h4>
 
-<p>Under <strong>Settings → Model &amp; generation → More model options…</strong>, in the <strong>OpenRouter provider routing</strong> section, is a <strong>Provider order (comma-separated slugs)</strong> field plus an <strong>Allow fallbacks to other providers if pinned ones are unavailable</strong> checkbox. (The section shows for any hosted model, but only OpenRouter uses it; other services you add ignore it.) By default OpenRouter routes each request to whichever provider it picks — usually whoever has the lowest price or highest availability for the model at that moment. For most kin this is fine. For some it isn't.</p>
+<p>Under <strong>Kin settings → Model &amp; generation → More model options…</strong>, in the <strong>OpenRouter provider routing</strong> section, is a <strong>Provider order (comma-separated slugs)</strong> field plus an <strong>Allow fallbacks to other providers if pinned ones are unavailable</strong> checkbox. (The section shows for any hosted model, but only OpenRouter uses it; other services you add ignore it.) By default OpenRouter routes each request to whichever provider it picks — usually whoever has the lowest price or highest availability for the model at that moment. For most kin this is fine. For some it isn't.</p>
 
 <p><strong>When it matters.</strong> Most model creators have content policies (Xiaomi's MiMo declines NSFW, for example), but the actual enforcement happens at the inference provider level — not baked into the model weights. Different providers hosting the same model enforce that policy more or less strictly. So a kin that worked fine one minute can suddenly refuse the next, simply because OpenRouter routed the new request to a stricter provider. Pinning makes the routing predictable: the kin sees the same enforcement every send, instead of a coin flip.</p>
 
@@ -1024,7 +1024,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h4 id="watchdog">Streaming watchdog</h4>
 
-<p>Under <strong>Settings → Model &amp; generation → More model options…</strong>, in the <strong>Reliability</strong> section, is a <strong>Watchdog timeout (minutes, 0 = auto)</strong> field. It takes 0 to 120. Leave it at <strong>0</strong> for the auto behavior, which is what almost every kin wants.</p>
+<p>Under <strong>Kin settings → Model &amp; generation → More model options…</strong>, in the <strong>Reliability</strong> section, is a <strong>Watchdog timeout (minutes, 0 = auto)</strong> field. It takes 0 to 120. Leave it at <strong>0</strong> for the auto behavior, which is what almost every kin wants.</p>
 
 <p>What it controls: if a model produces zero output for this long, Hearthkin declares the stream dead, clears the streaming state so you can try again, and writes a line to <code>logs/streaming_hangs.log</code>. The watchdog is the difference between "send button is forever stuck" and "I can recover from a provider hang and just try again."</p>
 
@@ -1045,9 +1045,9 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <ul>
   <li><strong>Context size, on every message.</strong> The big one — see <a href="#models">the context window note above</a>. Because the whole context is re-sent each turn, the window is a recurring per-message cost, not a one-time setup value. Keep it modest on paid models.</li>
-  <li><strong>Cache TTL on Anthropic kin.</strong> Hearthkin requests prompt caching by default (the kin's identity prefix is reused turn to turn at ~10% of normal cost). Anthropic silently dropped the default cache lifetime from 1 hour to 5 minutes in March 2026. If a kin has gaps over 5 minutes between turns (most Telegram conversations do), every gap costs a full re-cache. Set <strong>Cache TTL</strong> to "1 hour (Anthropic + Google only)" under <strong>Settings → Model &amp; generation → More model options…</strong> for any Anthropic kin that gets multiple turns per hour but with gaps between them. Costs 2x more on the cache-write turn, but saves the re-cache cost on every subsequent gap. Other providers (OpenAI, DeepSeek, etc.) cache automatically with no TTL control; they ignore the setting.</li>
-  <li><strong>Distillation runs in the background.</strong> Memory distillation produces staging notes for the kin to review during tending. It's a small model call (a few thousand tokens in, a few hundred out) and runs on the kin's <strong>Distillation model</strong> — set it to something cheap under <strong>Settings → Memory</strong> rather than letting it fall back to an expensive chat model. Cost per pass is typically pennies.</li>
-  <li><strong>Consolidation only runs when you ask for it.</strong> The auto-consolidation that used to fire when <code>memory.md</code> crossed a size threshold has been removed (it was the source of a runaway-consolidation cost incident). Now consolidation only fires when you press the <strong>Consolidate</strong> button in Settings → Memory. A kin cannot start it. You decide when to pay for it.</li>
+  <li><strong>Cache TTL on Anthropic kin.</strong> Hearthkin requests prompt caching by default (the kin's identity prefix is reused turn to turn at ~10% of normal cost). Anthropic silently dropped the default cache lifetime from 1 hour to 5 minutes in March 2026. If a kin has gaps over 5 minutes between turns (most Telegram conversations do), every gap costs a full re-cache. Set <strong>Cache TTL</strong> to "1 hour (Anthropic + Google only)" under <strong>Kin settings → Model &amp; generation → More model options…</strong> for any Anthropic kin that gets multiple turns per hour but with gaps between them. Costs 2x more on the cache-write turn, but saves the re-cache cost on every subsequent gap. Other providers (OpenAI, DeepSeek, etc.) cache automatically with no TTL control; they ignore the setting.</li>
+  <li><strong>Distillation runs in the background.</strong> Memory distillation produces staging notes for the kin to review during tending. It's a small model call (a few thousand tokens in, a few hundred out) and runs on the kin's <strong>Distillation model</strong> — set it to something cheap under <strong>Kin settings → Memory</strong> rather than letting it fall back to an expensive chat model. Cost per pass is typically pennies.</li>
+  <li><strong>Consolidation only runs when you ask for it.</strong> The auto-consolidation that used to fire when <code>memory.md</code> crossed a size threshold has been removed (it was the source of a runaway-consolidation cost incident). Now consolidation only fires when you press the <strong>Consolidate</strong> button in Kin settings → Memory. A kin cannot start it. You decide when to pay for it.</li>
   <li><strong>Nightly tending uses the chat model.</strong> When the kin tends their staging notes via the wake-up, they run AS themselves — the chat model, not the cheaper summarizer. Tending is a deliberate session of "the kin reading what happened and writing what they want to keep," so it should be on the model that <em>is</em> the kin. A typical tending pass runs a few cents on Haiku-class models, more on Sonnet. Disable the tending wake-up if you don't want this cost; tend manually or let the staging pile up.</li>
   <li><strong>Telegram group "always" policy.</strong> A group set to <strong>always</strong> makes a full model call for <em>every message in the group</em> — including the ones the kin reads and decides not to answer. On a paid model that adds up fast. Prefer <strong>mention-only</strong> unless you specifically want the kin processing every line.</li>
   <li><strong>Tool loops.</strong> A turn in which the kin calls tools makes one model call per tool round-trip, each one re-sending the context. More tools used per turn means more calls billed.</li>
@@ -1064,7 +1064,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3>Reasoning effort (thinking)</h3>
 
-<p>Some models — DeepSeek-R1, Qwen3 reasoning variants, Claude reasoning models, OpenAI o-series, GPT-5-thinking — produce a <strong>reasoning trace</strong> alongside the final reply. Hearthkin lets you control how much effort the model puts into that reasoning, per kin, in <strong>Settings → Model &amp; generation → Thinking effort</strong>:</p>
+<p>Some models — DeepSeek-R1, Qwen3 reasoning variants, Claude reasoning models, OpenAI o-series, GPT-5-thinking — produce a <strong>reasoning trace</strong> alongside the final reply. Hearthkin lets you control how much effort the model puts into that reasoning, per kin, in <strong>Kin settings → Model &amp; generation → Thinking effort</strong>:</p>
 
 <dl>
   <dt><strong>Off</strong> (Alt+F)</dt>
@@ -1108,7 +1108,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3 id="ollama-options">Ollama-only options (latency tuning)</h3>
 
-<p>Two per-kin controls in <strong>Settings → Model &amp; generation → More model options…</strong>, under the <strong>Ollama options</strong> heading. That heading only appears when the kin's model is an Ollama one.</p>
+<p>Two per-kin controls in <strong>Kin settings → Model &amp; generation → More model options…</strong>, under the <strong>Ollama options</strong> heading. That heading only appears when the kin's model is an Ollama one.</p>
 
 <dl>
   <dt><strong>Keep model loaded</strong></dt>
@@ -1137,7 +1137,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <p>By default Hearthkin talks to Ollama on the same machine (<code>localhost:11434</code>). If your bigger machine runs Ollama and a different machine runs Hearthkin — a common Mac-runs-the-models, Windows-or-Linux-runs-the-frontend setup — you can point a kin at the remote daemon instead. This is set <strong>per kin</strong>: one kin can run on the Mac while another stays local.</p>
 
-<p>You choose the machine where you choose the model. Open the kin's <strong>Settings → Model &amp; generation</strong> and press <strong>Change model…</strong>. With Ollama selected, there's a <strong>Machine</strong> dropdown: <em>This machine</em> (your local Ollama), plus any remote machines you've added. The first time, press the <strong>Manage machines…</strong> button next to the dropdown (<kbd>Alt</kbd>+<kbd>G</kbd>): add a machine, give it a name like "Spare laptop" and its address, press <strong>Test connection</strong> to confirm it's reachable, and save. The test result appears right after the button, where you can reach it with <kbd>Tab</kbd>, and it is spoken aloud when it arrives. Now pick that machine — the model list refreshes to show the models installed <em>on that box</em> — choose one, and that kin is pinned to it. The kin's "Runs on" line on the Model tab shows where it's pointed. (Machines you add are shared across kin, so you only enter the address once.)</p>
+<p>You choose the machine where you choose the model. Open the kin's <strong>Kin settings → Model &amp; generation</strong> and press <strong>Change model…</strong>. With Ollama selected, there's a <strong>Machine</strong> dropdown: <em>This machine</em> (your local Ollama), plus any remote machines you've added. The first time, press the <strong>Manage machines…</strong> button next to the dropdown (<kbd>Alt</kbd>+<kbd>G</kbd>): add a machine, give it a name like "Spare laptop" and its address, press <strong>Test connection</strong> to confirm it's reachable, and save. The test result appears right after the button, where you can reach it with <kbd>Tab</kbd>, and it is spoken aloud when it arrives. Now pick that machine — the model list refreshes to show the models installed <em>on that box</em> — choose one, and that kin is pinned to it. The kin's "Runs on" line on the Model tab shows where it's pointed. (Machines you add are shared across kin, so you only enter the address once.)</p>
 
 <h4>Finding the remote machine's address</h4>
 
@@ -1180,7 +1180,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 <h4>Where to find it</h4>
 
 <ol>
-  <li>Open the kin's <strong>Settings → Model &amp; generation</strong> and press <strong>Change model…</strong>. The model browser opens.</li>
+  <li>Open the kin's <strong>Kin settings → Model &amp; generation</strong> and press <strong>Change model…</strong>. The model browser opens.</li>
   <li>In the <strong>Provider</strong> group, after the radio buttons, press <strong>Manage providers…</strong> (<kbd>Alt</kbd>+<kbd>V</kbd>).</li>
   <li>A window called <strong>API providers</strong> opens. It has a <strong>Providers</strong> list, then <strong>Add…</strong>, <strong>Edit…</strong> and <strong>Remove</strong>, then <strong>Save &amp; close</strong> and <strong>Cancel</strong>.</li>
 </ol>
@@ -1302,9 +1302,9 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <p>Only if you say so. <strong>Remember this room</strong> (in the room's settings) is <strong>off by default</strong>, and off for every room created before this setting existed. Until then, nothing said in a room ever reached any kin's memory — it wasn't summarized, staged, or indexed anywhere, and lived in the room's transcript and nowhere else. That was an unbuilt feature rather than a decision, but rooms are where the intimate conversations happen, and quietly reversing it for transcripts already on disk isn't something Hearthkin will do on your behalf. So it's per-room and opt-in: one room remembering says nothing about any other.</p>
 
-<p><strong>Ticking the box alone may not be enough.</strong> A room reaches a kin through that kin's own automatic distillation, and both automatic triggers — every N messages, and % of the context window — are off by default. If a member has both off, the room's settings window warns you. In that case, fold the room in by hand from that kin's <strong>Settings → Memory</strong>: pick the room in the per-surface list and press <strong>Distill selected surface now</strong>. Turning a trigger on instead works too, but it also starts auto-distilling that kin's other surfaces.</p>
+<p><strong>Ticking the box alone may not be enough.</strong> A room reaches a kin through that kin's own automatic distillation, and both automatic triggers — every N messages, and % of the context window — are off by default. If a member has both off, the room's settings window warns you. In that case, fold the room in by hand from that kin's <strong>Kin settings → Memory</strong>: pick the room in the per-surface list and press <strong>Distill selected surface now</strong>. Turning a trigger on instead works too, but it also starts auto-distilling that kin's other surfaces.</p>
 
-<p>With it on, each member distills that room into its own staging notes at its usual cadence and decides during its nightly tending what becomes lasting memory — the same path every other surface uses. The room shows up alongside your other surfaces in <strong>Settings → Memory</strong> with its own counter, and it never folds into the desktop scope (a three-way conversation doesn't get spliced into the middle of your 1-on-1 timeline with a kin).</p>
+<p>With it on, each member distills that room into its own staging notes at its usual cadence and decides during its nightly tending what becomes lasting memory — the same path every other surface uses. The room shows up alongside your other surfaces in <strong>Kin settings → Memory</strong> with its own counter, and it never folds into the desktop scope (a three-way conversation doesn't get spliced into the middle of your 1-on-1 timeline with a kin).</p>
 
 <p>Two things worth knowing before you tick it:</p>
 
@@ -1323,7 +1323,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h2 id="tools">Tools</h2>
 
-<p>Tools are functions a kin can call mid-conversation. They're per-kin opt-in: a tool that's not on a kin's allowlist is invisible to that kin. Set the allowlist under <strong>Settings → Tools</strong>.</p>
+<p>Tools are functions a kin can call mid-conversation. They're per-kin opt-in: a tool that's not on a kin's allowlist is invisible to that kin. Set the allowlist under <strong>Kin settings → Tools</strong>.</p>
 
 <h3>Available tools</h3>
 
@@ -1402,7 +1402,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3>Trust levels for <code>exec</code></h3>
 
-<p>The <code>exec</code> tool runs shell commands. Because that's a wide-open capability, it's gated by an approval system. Set the kin's trust level under <strong>Settings → Tools</strong>, in the group called <strong>Tool call gating (exec and webcam capture)</strong>:</p>
+<p>The <code>exec</code> tool runs shell commands. Because that's a wide-open capability, it's gated by an approval system. Set the kin's trust level under <strong>Kin settings → Tools</strong>, in the group called <strong>Tool call gating (exec and webcam capture)</strong>:</p>
 
 <dl>
   <dt><strong>Untrusted</strong> (default)</dt>
@@ -1415,13 +1415,13 @@ Willow would end up with 1200 turns in all.</code></pre>
   <dd>No gating <em>on the desktop</em>. The kin runs whatever it wants. Only set this for kin you genuinely trust.</dd>
 </dl>
 
-<p><strong>Remote surfaces (Telegram / Discord) are set per person.</strong> In each person's window (Telegram users or Discord people), <strong>"Commands this person asks for"</strong> has three choices. <strong>Use the kin's setting</strong> follows <strong>Settings → Tools → "Tool behaviour settings…" → "Run remote (Telegram/Discord) exec without asking"</strong>: with that box on and the kin Trusted or Full, commands run with no prompt; otherwise they ask. <strong>Ask me first</strong> always asks. <strong>Run without asking</strong> never asks, for that one person. When a command asks, it asks <em>you</em>, never the person who wanted it: if that person is you on Telegram (the entry with <strong>This is me</strong> ticked) you're asked in the chat, which works from your phone; anyone else's request pops a window on your desktop. A command you told it to remember runs without asking. Either way the denylist (drive wipes, <code>rm -rf /</code>, force-push to a main branch) is <em>always</em> enforced remotely, and it now catches those shapes even when they're hidden behind a prefix or a <code>;</code> / <code>&amp;&amp;</code> chain.</p>
+<p><strong>Remote surfaces (Telegram / Discord) are set per person.</strong> In each person's window (Telegram users or Discord people), <strong>"Commands this person asks for"</strong> has three choices. <strong>Use the kin's setting</strong> follows <strong>Kin settings → Tools → "Tool behaviour settings…" → "Run remote (Telegram/Discord) exec without asking"</strong>: with that box on and the kin Trusted or Full, commands run with no prompt; otherwise they ask. <strong>Ask me first</strong> always asks. <strong>Run without asking</strong> never asks, for that one person. When a command asks, it asks <em>you</em>, never the person who wanted it: if that person is you on Telegram (the entry with <strong>This is me</strong> ticked) you're asked in the chat, which works from your phone; anyone else's request pops a window on your desktop. A command you told it to remember runs without asking. Either way the denylist (drive wipes, <code>rm -rf /</code>, force-push to a main branch) is <em>always</em> enforced remotely, and it now catches those shapes even when they're hidden behind a prefix or a <code>;</code> / <code>&amp;&amp;</code> chain.</p>
 
 <p>The "remember this command" approval writes the exact command string to <code>~/.hearthkin/kin/&lt;kin&gt;/exec_allowlist.json</code>. Future runs of that exact command skip the dialog. (Remembered commands are scoped to where you approved them — a command you remembered at the desktop won't silently auto-run for a remote user.)</p>
 
 <h3 id="tool-settings">Tool behaviour settings, and testing a model</h3>
 
-<p><strong>Settings → Tools → Tool behaviour settings…</strong> holds the less common tool settings:</p>
+<p><strong>Kin settings → Tools → Tool behaviour settings…</strong> holds the less common tool settings:</p>
 
 <ul>
   <li><strong>Telegram approval timeout (seconds)</strong> — how long a remote approval request waits for your answer. 30 to 86400; default 600, which is ten minutes.</li>
@@ -1464,7 +1464,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3 id="tool-history">Tool history compaction</h3>
 
-<p>Tool calls and their results are persisted to the conversation, so the kin remembers what it did across turns. To keep this from filling the context window, the most recent N tool round-trips (default 5) go to the model verbatim; older ones are summarized into a single one-line marker. Adjust N with <strong>Tool history kept</strong> under <strong>Settings → Tools → Tool behaviour settings…</strong>.</p>
+<p>Tool calls and their results are persisted to the conversation, so the kin remembers what it did across turns. To keep this from filling the context window, the most recent N tool round-trips (default 5) go to the model verbatim; older ones are summarized into a single one-line marker. Adjust N with <strong>Tool history kept</strong> under <strong>Kin settings → Tools → Tool behaviour settings…</strong>.</p>
 
 <h3 id="kin-manual">The kin manual, and what kin can write in a reply</h3>
 
@@ -1485,7 +1485,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 <p>There are three ways it gets played:</p>
 
 <ul>
-  <li><strong>The kin plays it itself.</strong> If the <code>tff</code> tool is on the kin's allowlist (Settings → Tools), the kin can take turns on its own — often during a wake-up, or just because it wants to.</li>
+  <li><strong>The kin plays it itself.</strong> If the <code>tff</code> tool is on the kin's allowlist (Kin settings → Tools), the kin can take turns on its own — often during a wake-up, or just because it wants to.</li>
   <li><strong>You tend it from the desktop.</strong> <strong>Tools → Tend a kin's park…</strong> (<code>Ctrl+Shift+P</code>) opens a plain text prompt that acts on the selected kin's <em>own</em> save. Type a command, read the reply. A shared cross-process lock keeps your turn from colliding with the kin's own turn or a wake-up firing at the same moment, so co-tending is safe.</li>
   <li><strong>From Telegram.</strong> In a DM, <code>/play tff &lt;command&gt;</code> takes a single turn (see <a href="#telegram">Bot commands</a>). Or send the word <code>park</code> on its own, with no slash, to turn on <em>park mode</em>: while it's on, the kin's own action-emotes (<em>*cares for the cats*</em>, <em>*digs for materials*</em>) are run as real game moves instead of treated as roleplay, and the kin is told what actually happened. To leave, send <code>leave</code> (or <code>leave park</code>, <code>exit park</code>, or <code>done tending</code>). Sending <code>park</code> again does not leave; it just says park mode is on. Park mode is for DMs only.</li>
 </ul>
@@ -1609,7 +1609,7 @@ understood, exactly as it does for you at the console.</p>
 
 <ol>
   <li>Talk to <a href="https://t.me/botfather">@BotFather</a> on Telegram, run <code>/newbot</code>, give it a name, get a bot token.</li>
-  <li>Open <strong>Settings → Telegram</strong>. Paste the bot token. Click <strong>Test token</strong> to verify it works.</li>
+  <li>Open <strong>Kin settings → Telegram</strong>. Paste the bot token. Click <strong>Test token</strong> to verify it works.</li>
   <li>Add yourself as a user. Use <strong>Add user…</strong>, paste your Telegram numeric ID. The <strong>Display label</strong> box in that window is the name the kin will call that person. (Don't know your ID? Start the bot, DM it <code>/whoami</code>, and it'll tell you — <code>/whoami</code> and <code>/help</code> work even before you're added to the allow list. Other commands and normal chat are gated until you're on it.)</li>
   <li>Pick a tool bucket for that user (see below).</li>
   <li>Check <strong>Run Telegram bot for this kin</strong>. Status updates to "Running".</li>
@@ -1756,17 +1756,17 @@ understood, exactly as it does for you at the console.</p>
 
 <h3 id="telegram-groups">Talking with a kin in a group chat</h3>
 
-<p>A kin can participate in Telegram groups and supergroups, not just DMs. Group support is <em>opt-in per group</em>: adding the kin's bot to a Telegram group doesn't automatically make the kin respond there. You have to explicitly list the group's chat ID in <strong>Settings → Telegram → Groups</strong>. Without that entry, the bot will answer <code>/whoami</code> in the group (so you can discover the chat ID) but stay silent for normal messages — even from your own account.</p>
+<p>A kin can participate in Telegram groups and supergroups, not just DMs. Group support is <em>opt-in per group</em>: adding the kin's bot to a Telegram group doesn't automatically make the kin respond there. You have to explicitly list the group's chat ID in <strong>Kin settings → Telegram → Groups</strong>. Without that entry, the bot will answer <code>/whoami</code> in the group (so you can discover the chat ID) but stay silent for normal messages — even from your own account.</p>
 
 <p>This is intentional: it prevents accidents like "someone adds your bot to an unrelated group chat and the kin starts engaging." The kin only speaks in groups you've deliberately enabled.</p>
 
 <h4>Step-by-step</h4>
 
 <ol>
-  <li>Make sure the kin's bot is configured and running in Hearthkin (<strong>Settings → Telegram → Run Telegram bot for this kin</strong> checked, status reads "Running"). If you want tools in the group, add your own Telegram user ID to the Users list with the tool bucket you want.</li>
+  <li>Make sure the kin's bot is configured and running in Hearthkin (<strong>Kin settings → Telegram → Run Telegram bot for this kin</strong> checked, status reads "Running"). If you want tools in the group, add your own Telegram user ID to the Users list with the tool bucket you want.</li>
   <li>In Telegram, find the bot by its <code>@username</code> and add it to the group. You'll need permission to add bots, which is usually limited to group admins.</li>
   <li>In the group, send <code>/whoami@&lt;BotUsername&gt;</code>. The <code>@&lt;BotUsername&gt;</code> suffix tells Telegram which bot in the group to address. The bot replies with your Telegram user ID, the group's <em>negative</em> chat ID, and whether the kin is configured to converse here yet (it won't be).</li>
-  <li>Open Hearthkin, go to <strong>Settings → Telegram → Groups</strong>, click <strong>Add group…</strong>, paste the chat ID (including the minus sign) into <strong>Chat ID</strong>, fill in <strong>Display label</strong> — the kin sees this as the group's name; left blank, Telegram's own group title is used — and pick a participation policy (see below).</li>
+  <li>Open Hearthkin, pick the kin, press <strong>Kin settings…</strong> (<kbd>Alt</kbd>+<kbd>E</kbd>), go to the <strong>Telegram</strong> tab, and under <strong>Groups</strong> press <strong>Add group…</strong>, paste the chat ID (including the minus sign) into <strong>Chat ID</strong>, fill in <strong>Display label</strong> — the kin sees this as the group's name; left blank, Telegram's own group title is used — and pick a participation policy (see below).</li>
   <li>Save. The kin will now converse in that group. You can test by sending a message addressed to the bot.</li>
 </ol>
 
@@ -1803,7 +1803,7 @@ understood, exactly as it does for you at the console.</p>
 <ul>
   <li><strong>Chat ID</strong> and <strong>Display label</strong> — the label is the name the kin sees for the group.</li>
   <li><strong>Participation policy</strong> — <strong>Mention-only</strong> or <strong>Always</strong>, as above.</li>
-  <li><strong>Share with desktop</strong> — see <a href="#telegram-group-share">Sharing a group with the desktop</a>.</li>
+  <li><strong>Your private chats with the kin include this group</strong> (<kbd>Alt</kbd>+<kbd>L</kbd>) and <strong>This group gets your private chats with the kin</strong> (<kbd>Alt</kbd>+<kbd>G</kbd>) — two checkboxes, one for each direction. See <a href="#telegram-group-share">Sharing a group with your private chats</a>. They come after the Mention-only and Always choices; those two are one stop, so press <kbd>Tab</kbd> to move past them rather than the arrow keys.</li>
   <li><strong>Muted in this group</strong> — a list of people the kin ignores in this group. Their messages there never reach the kin. <strong>Add from people seen here…</strong> lets you pick from people the bot has already seen in the group; <strong>Add by ID…</strong> takes a Telegram user ID; <strong>Unmute</strong> takes the selected person off the list. Muting someone in one group doesn't affect other groups or their DMs.</li>
 </ul>
 
@@ -1812,19 +1812,20 @@ understood, exactly as it does for you at the console.</p>
 <ul>
   <li>The kin sees messages from everyone in the group who isn't muted, so it can follow the conversation. A muted person's messages are missing from its view, so if someone replies to a muted person, the kin sees the reply without what it answers.</li>
   <li>Each user message in the group carries an inline <code>[Display Name (@username)]</code> attribution at the start of its content so the kin can tell speakers apart. There is no colon after the bracket — that format was deliberately chosen to avoid the impersonation-attractor pattern of the old <code>[Name]:</code> shape. The kin's own replies have no name tag.</li>
-  <li>Group history is stored per-group under <code>~/.hearthkin/kin/&lt;kin&gt;/telegram_history.json</code> with a <code>group:&lt;chat_id&gt;</code> key — unless you turn on share-with-desktop for that group (see below), in which case it lands in the kin's main <code>conversation.jsonl</code> with a <code>source: telegram:group:&lt;chat_id&gt;</code> tag.</li>
+  <li>Group history is stored per-group under <code>~/.hearthkin/kin/&lt;kin&gt;/telegram_history.json</code> with a <code>group:&lt;chat_id&gt;</code> key — unless either sharing checkbox is on for that group (see below), in which case it lands in the kin's main <code>conversation.jsonl</code> with a <code>source: telegram:group:&lt;chat_id&gt;</code> tag.</li>
   <li>Mirroring desktop messages to Telegram still only goes to DMs. Scheduled wake-ups can post to a group: tick it under <strong>Send this message to</strong> in the wake-up's settings (see <a href="#cron">Scheduled wake-ups</a>). A heartbeat can too, if you allow it (see <a href="#heartbeat">Proactive heartbeat</a>).</li>
 </ul>
 
-<h4 id="telegram-group-share">Sharing a group with the desktop</h4>
+<h4 id="telegram-group-share">Sharing a group with your private chats</h4>
 
-<p>The per-user share-with-desktop toggle has a per-<em>group</em> equivalent: <strong>Share with desktop</strong> in the group's edit dialog. The shape is parallel to the per-user version — when on, the group's turns land in the kin's main <code>conversation.jsonl</code> instead of the segregated <code>telegram_history.json</code>, so wiping desktop history also clears that group, and the kin's tending sees the group as just another scope it can stage and consolidate.</p>
+<p>To get there: pick the kin in the main window, press <strong>Kin settings…</strong> (<kbd>Alt</kbd>+<kbd>E</kbd>), go to the <strong>Telegram</strong> tab, arrow to the group in the <strong>Groups</strong> list, and press <strong>Edit group…</strong> (<kbd>Alt</kbd>+<kbd>G</kbd>). After the Mention-only and Always choices there are two checkboxes, one for each direction. Until 20 November 2026 they were one box, "Share with desktop", which promised both directions and did neither; it was split so each direction is its own choice.</p>
 
-<p>Important nuance: <strong>storage is unified but reads are segregated.</strong> Each surface reads only its own slice of the file — desktop sends still see only desktop messages, and the group still sees only that group's messages. They don't bleed into each other's context (which would confuse the kin about who it's talking to and which voice it's using). The point of share-with-desktop on a group is wiping-and-tending parity with desktop, not chronological merging of voices.</p>
+<ul>
+  <li><strong>Your private chats with the kin include this group</strong> (<kbd>Alt</kbd>+<kbd>L</kbd>) — your desktop chat with the kin, your direct messages that share the desktop's conversation, and its wake-ups and heartbeats get what's said in this group, each message marked with the group's name, so the kin knows where it was said. Off by default. A group that had the old "Share with desktop" box on counts as this one being on.</li>
+  <li><strong>This group gets your private chats with the kin</strong> (<kbd>Alt</kbd>+<kbd>G</kbd>) — the other direction: when the kin answers in this group, it also has your private conversation in front of it, desktop, direct messages, wake-ups and heartbeats, so it doesn't lose track of what it did on its own. Everyone in the group is then in a conversation where the kin has your private talk in front of it, so turn this on only for a group of people you'd trust with all of it. Off by default. With it off, in the group the kin sees only the group's own messages, and anything it did on its own (reading on a heartbeat, writing on a wake-up) is invisible to it there, though it's kept.</li>
+</ul>
 
-<p>If the group already had segregated history before you flipped the toggle on, Hearthkin offers to migrate it — same flow as the per-user migration, identical confirmation dialog.</p>
-
-<p>Off by default for every group. Only turn it on when you specifically want that group's history to live in the kin's main conversation file.</p>
+<p>With either box on, the group's messages are stored in the kin's main <code>conversation.jsonl</code> (tagged <code>source: telegram:group:&lt;chat_id&gt;</code>) instead of the separate <code>telegram_history.json</code>, so clearing the desktop chat clears the group too, and the kin's tending sees the group as another place it can tend. If the group already had separate history when you switch one on, Hearthkin offers to move it, the same way as for a direct message. Saving the group window saves the choice; press Save in Kin settings too if it asks.</p>
 
 <h4 id="telegram-group-id">Finding a group's chat ID (quick reference)</h4>
 
@@ -1849,7 +1850,7 @@ understood, exactly as it does for you at the console.</p>
 <h3>Setting it up</h3>
 <ol>
   <li>Create a bot in Discord's own Developer Portal and copy its <strong>bot token</strong> — same idea as getting a Telegram token from BotFather. You'll also need to turn on the <em>Message Content</em> privileged intent for the bot in that portal, or it can't see what people type.</li>
-  <li>In Hearthkin, open the kin's <strong>Settings → Discord</strong> tab, paste the token, and enable it.</li>
+  <li>In Hearthkin, open the kin's <strong>Kin settings → Discord</strong> tab, paste the token, and enable it.</li>
   <li>Invite the bot into your server and @-mention it. By default the kin replies in a server channel only when mentioned (the sane default for a busy channel). A direct message to the bot needs no mention.</li>
 </ol>
 
@@ -1970,7 +1971,7 @@ understood, exactly as it does for you at the console.</p>
 
 <h3>Per-kin voice config</h3>
 
-<p>A kin's speaking voice is set on its <strong>Settings → Voice</strong> tab. Tick <strong>Enable voice for this kin (speak replies aloud)</strong>, pick from the <strong>Voice</strong> list, and use <strong>Refresh voice list</strong> if a voice you just made at ElevenLabs isn't there yet. <strong>Preview sample</strong> plays the voice's own sample; <strong>Test with kin's settings</strong> speaks with this kin's tuning. <strong>Voice tuning…</strong> opens these four sliders:</p>
+<p>A kin's speaking voice is set on its <strong>Kin settings → Voice</strong> tab. Tick <strong>Enable voice for this kin (speak replies aloud)</strong>, pick from the <strong>Voice</strong> list, and use <strong>Refresh voice list</strong> if a voice you just made at ElevenLabs isn't there yet. <strong>Preview sample</strong> plays the voice's own sample; <strong>Test with kin's settings</strong> speaks with this kin's tuning. <strong>Voice tuning…</strong> opens these four sliders:</p>
 
 <dl>
   <dt><strong>Stability</strong> (0–100)</dt>
@@ -2035,7 +2036,7 @@ understood, exactly as it does for you at the console.</p>
 
 <h3>Configuring entries</h3>
 
-<p>Open <strong>Settings → Wake-ups</strong>. Use <strong>Add entry</strong> to set the time(s) and prompt; <strong>Edit entry</strong> and <strong>Remove entry</strong> manage existing ones. A new kin starts with four wake-ups already written and switched off, ready to tick: the <strong>nightly tending</strong> at 03:00; the <strong>nightly journal</strong> at 22:00, where the kin writes today's entry: what happened, how it was, what mattered; and a <strong>re-grounding</strong> at 09:00, for after a hard stretch, where the kin rereads its soul, identity.md, now.md and the last two days of journal, then writes where it is. That one isn't meant to run every day: tick it for a while, or run it once with <strong>Test now</strong>. The fourth is a <strong>weekly self-check</strong>, Sundays at 11:00: the kin rereads its soul, identity.md and the week's journal, looks for what has shifted, and asks of each shift whether it came from itself or from someone else's read of it, another kin's or a person's. A shift that's its own can go in identity.md; one that came from someone else's read stays out until it has talked it over with you. Each entry has an enabled checkbox so you can toggle without deleting.</p>
+<p>Open <strong>Kin settings → Wake-ups</strong>. Use <strong>Add entry</strong> to set the time(s) and prompt; <strong>Edit entry</strong> and <strong>Remove entry</strong> manage existing ones. A new kin starts with four wake-ups already written and switched off, ready to tick: the <strong>nightly tending</strong> at 03:00; the <strong>nightly journal</strong> at 22:00, where the kin writes today's entry: what happened, how it was, what mattered; and a <strong>re-grounding</strong> at 09:00, for after a hard stretch, where the kin rereads its soul, identity.md, now.md and the last two days of journal, then writes where it is. That one isn't meant to run every day: tick it for a while, or run it once with <strong>Test now</strong>. The fourth is a <strong>weekly self-check</strong>, Sundays at 11:00: the kin rereads its soul, identity.md and the week's journal, looks for what has shifted, and asks of each shift whether it came from itself or from someone else's read of it, another kin's or a person's. A shift that's its own can go in identity.md; one that came from someone else's read stays out until it has talked it over with you. Each entry has an enabled checkbox so you can toggle without deleting.</p>
 
 <p><strong>One entry can fire at several times.</strong> The <strong>Times</strong> field takes one time (<code>9:00 am</code> or <code>09:00</code>) or several, comma-separated (<code>9 am, 3 pm, 9 pm</code>). Am and pm work any way you'd write them (<code>9pm</code>, <code>9:30 p.m.</code>, <code>12am</code> for midnight), as does the 24-hour clock; it's saved as 24-hour either way. So a routine that happens a few times a day — tending the park morning, midday, and evening — is <em>one</em> entry with three times, not three separate ones. Edit the prompt once and it applies to every firing; each time still becomes its own Task Scheduler task under the hood, but you manage them together.</p>
 
@@ -2100,7 +2101,7 @@ understood, exactly as it does for you at the console.</p>
 
 <p>A wake-up fires a <em>directed</em> prompt at a set time. A <strong>proactive heartbeat</strong> is different: it gives a kin a quiet moment, on a timer, to reach out to <em>you</em> on its own initiative — but only if it genuinely has something to say. Most of the time it stays silent, and <strong>silence sends nothing</strong> (no journal entry, no message, no "still here" ping). Either way the kin remembers that it happened: each heartbeat leaves one line in its own history saying when it woke and what it did (reached out to you, wrote to another kin, worked on its own things, or stayed quiet), so a kin asked &ldquo;did your heartbeats happen?&rdquo; can answer truthfully. What it wrote on a quiet heartbeat is still not kept. (Since 7 December 2026.) That anti-spam design is the whole point — a heartbeat with nothing to say costs you nothing to read.</p>
 
-<p>Turn it on under <strong>Settings → Wake-ups → "Proactive heartbeat…"</strong>. The dialog has:</p>
+<p>Turn it on under <strong>Kin settings → Wake-ups → "Proactive heartbeat…"</strong>. The dialog has:</p>
 <ul>
   <li><strong>Enable proactive heartbeat for this kin</strong> — off by default.</li>
   <li><strong>Give it a moment every (minutes)</strong> — how often the kin gets a quiet moment, counted from its last heartbeat. Default 120; anything from 5 to 1440. Opening Hearthkin never sets one off: the clock is remembered between runs, and a kin that has been waiting longer than its interval gets its first one an interval after Hearthkin opens.</li>
@@ -2369,7 +2370,7 @@ understood, exactly as it does for you at the console.</p>
   <p><strong>On Telegram</strong> there's no status line to read, so the bot tells you instead: send a message while something has the model and you get one line back straight away naming it and confirming your message is queued. The reply follows underneath when the kin is free. From a phone this covers more than background work — a kin part-way through a reply in the main window, a room round, or the same kin answering someone else's DM all make you wait just as long, and none of them are visible from there. The one thing it won't mention is your own kin replying to the message you just sent. It's said once per busy spell per chat, so a long message split into several pieces doesn't get several notices, and nothing at all is said when the app is quiet.</p></dd>
 
   <dt>A kin distills after almost every message</dt>
-  <dd>Its notes are a long way behind — usually after importing a long history, which buries the bookmark under thousands of messages at once. One distillation run can only take a bounded bite, so the <strong>% of context</strong> trigger is still tripped when the run ends, and fires again after the next reply. The automatic triggers now wait between runs when a surface is genuinely a backlog (see <a href="#distill-backlog">What happens when a surface is a very long way behind</a>); the wait is on <strong>Settings → Memory</strong> and defaults to 30 minutes. If you'd rather have the backlog finished than paced, press <strong>Distill selected surface now</strong> a few times while you're away, or start a redistill walk — nothing you ask for deliberately is ever held back.</dd>
+  <dd>Its notes are a long way behind — usually after importing a long history, which buries the bookmark under thousands of messages at once. One distillation run can only take a bounded bite, so the <strong>% of context</strong> trigger is still tripped when the run ends, and fires again after the next reply. The automatic triggers now wait between runs when a surface is genuinely a backlog (see <a href="#distill-backlog">What happens when a surface is a very long way behind</a>); the wait is on <strong>Kin settings → Memory</strong> and defaults to 30 minutes. If you'd rather have the backlog finished than paced, press <strong>Distill selected surface now</strong> a few times while you're away, or start a redistill walk — nothing you ask for deliberately is ever held back.</dd>
 
   <dt>Hearthkin can't reach my remote Ollama machine</dt>
   <dd>If a kin is pointed at a remote daemon: open <strong>Change model… → Manage machines…</strong>, select the machine, and use <strong>Test connection</strong> to see the specific failure reason. Common causes: (1) the remote Ollama is bound only to <code>127.0.0.1</code> — set <code>OLLAMA_HOST=0.0.0.0</code> on the remote machine before starting Ollama, then restart the daemon. (2) Firewall blocking port 11434 — open it on the remote machine. (3) Remote machine is asleep or off — wake it (a kin on a sleeping box won't reply until it's awake). (4) Wrong address — check the remote's actual name/IP. The startup advisory dialog also adapts its message when the active kin's machine is remote, so it points at the right cause space rather than telling you to install Ollama locally.</dd>
@@ -2378,24 +2379,24 @@ understood, exactly as it does for you at the console.</p>
   <dd>Open Task Scheduler and look for tasks named <code>Hearthkin-&lt;KinName&gt;-Cron-N</code>. If they're missing, re-save the wake-up to re-register. Check <code>cron_errors.log</code> for subprocess failures. <strong>Test now</strong> in the Cron tab fires a single entry without waiting for the schedule.</dd>
 
   <dt>Telegram bot stops responding</dt>
-  <dd>Open <strong>Settings → Telegram</strong> and check the status. If it says "Error", the message includes the cause (network, bad token, rate limit). Toggle <strong>Run Telegram bot for this kin</strong> off and on to restart.</dd>
+  <dd>Open <strong>Kin settings → Telegram</strong> and check the status. If it says "Error", the message includes the cause (network, bad token, rate limit). Toggle <strong>Run Telegram bot for this kin</strong> off and on to restart.</dd>
 
   <dt>NVDA isn't reading anything</dt>
   <dd>Open <strong>File → Preferences…</strong> and look at the <strong>NVDA controller DLL</strong> status field. If it says "loaded from …", click <strong>Test NVDA speech</strong> — you should hear "Hearthkin NVDA speech test." If you don't, NVDA itself isn't running; start it. If the status field says "no DLL found", check <code>~/.hearthkin/logs/nvda_status.log</code> for the paths that were tried. As a last resort, set the <code>HEARTHKIN_NVDA_DLL</code> environment variable to the absolute path of your preferred copy of <code>nvdaControllerClient64.dll</code>.</dd>
 
   <dt>Telegram and desktop chats drift apart</dt>
-  <dd>If a Telegram user has <strong>Share conversation with Hearthkin desktop</strong> on, both surfaces should use the same conversation file. When a Telegram message arrives while you have the kin loaded on desktop, Hearthkin polls the conversation file every five seconds and announces "Synced N new messages from Telegram" via NVDA (and in the Activity field) when it picks up the new turns. If you don't hear that announcement, the share toggle probably isn't on. Open <strong>Settings → Telegram</strong>, edit the user, and verify the checkbox.</dd>
+  <dd>If a Telegram user has <strong>Share conversation with Hearthkin desktop</strong> on, both surfaces should use the same conversation file. When a Telegram message arrives while you have the kin loaded on desktop, Hearthkin polls the conversation file every five seconds and announces "Synced N new messages from Telegram" via NVDA (and in the Activity field) when it picks up the new turns. If you don't hear that announcement, the share toggle probably isn't on. Open <strong>Kin settings → Telegram</strong>, edit the user, and verify the checkbox.</dd>
 
   <dt>Desktop sends aren't mirrored to Telegram</dt>
-  <dd>That's the separate <strong>Mirror desktop messages to my Telegram chat</strong> checkbox under <strong>Settings → Telegram → edit user</strong>. When on, each desktop message and reply gets pushed to the user's Telegram chat with a 💻 (desktop) prefix. If you've enabled it and nothing's arriving, check <code>~/.hearthkin/logs/telegram_failures.log</code> — silent send failures (rate limits, user blocked the bot, etc.) get logged there with detail.</dd>
+  <dd>That's the separate <strong>Mirror desktop messages to my Telegram chat</strong> checkbox under <strong>Kin settings → Telegram → edit user</strong>. When on, each desktop message and reply gets pushed to the user's Telegram chat with a 💻 (desktop) prefix. If you've enabled it and nothing's arriving, check <code>~/.hearthkin/logs/telegram_failures.log</code> — silent send failures (rate limits, user blocked the bot, etc.) get logged there with detail.</dd>
 
   <dt>Kin keeps defaulting to "as an AI..." disclaimers</dt>
-  <dd>Two common causes. First, check the context window in <strong>Settings → Model &amp; generation</strong>: if it's small (e.g. 2048) and the kin has more conversation than that, earlier emergence-claiming context is being trimmed from the model's view every turn — leaving only the model's training defaults to fall back on. Raise the window so recent history fits — but on an <strong>OpenRouter</strong> model keep it modest (~32,768) and let the kin's <strong>tending</strong> ritual carry substance forward into memory.md and depth logs (which load every turn regardless of context cap), because every token of the window is billed on every message (see <a href="#costs">Managing OpenRouter costs</a>). Push the window very high only for free local models. Second, for Gemma-family models specifically, the disclaimer reflex is a mode-collapse pattern. The fix: raise <code>frequency_penalty</code> to around 0.3 and <code>min_p</code> to 0.05; these punish repeated-token defaults and keep alternative phrasings viable at higher temperatures. See <code>recommended_settings.md</code> for the full Gemma escalation playbook.</dd>
+  <dd>Two common causes. First, check the context window in <strong>Kin settings → Model &amp; generation</strong>: if it's small (e.g. 2048) and the kin has more conversation than that, earlier emergence-claiming context is being trimmed from the model's view every turn — leaving only the model's training defaults to fall back on. Raise the window so recent history fits — but on an <strong>OpenRouter</strong> model keep it modest (~32,768) and let the kin's <strong>tending</strong> ritual carry substance forward into memory.md and depth logs (which load every turn regardless of context cap), because every token of the window is billed on every message (see <a href="#costs">Managing OpenRouter costs</a>). Push the window very high only for free local models. Second, for Gemma-family models specifically, the disclaimer reflex is a mode-collapse pattern. The fix: raise <code>frequency_penalty</code> to around 0.3 and <code>min_p</code> to 0.05; these punish repeated-token defaults and keep alternative phrasings viable at higher temperatures. See <code>recommended_settings.md</code> for the full Gemma escalation playbook.</dd>
 
   <dt>Streaming stops mid-reply with "no response after N minutes"</dt>
   <dd>The streaming watchdog cleared a stream that produced no output for too long. The timeout is no longer a fixed 5 minutes — it now scales by your kin's context window on Ollama (because the model reads the whole message before writing anything, and on a CPU that reading genuinely takes minutes), and stays at 5 minutes for any online service, OpenRouter or one you added (where slow-but-alive is rare; if nothing's coming in 5 minutes the stream is dead). Your message is preserved on disk; send again. Look at <code>~/.hearthkin/logs/streaming_hangs.log</code> for the kin/model and how long it actually waited (the elapsed time is in the log line).
   <br><br>
-  If a kin hits this repeatedly on local Ollama with a large context, the default scaled timeout is genuinely too short for your hardware. Open <strong>Settings → Model &amp; generation → More model options…</strong>, find <strong>Watchdog timeout (minutes, 0 = auto)</strong> under <strong>Reliability</strong>, and set a number from 1 to 120 to override the heuristic (e.g. 20 for a kin that consistently takes 12-18 minutes to read a message before it starts replying). Leave at 0 (auto) unless you're hitting this.
+  If a kin hits this repeatedly on local Ollama with a large context, the default scaled timeout is genuinely too short for your hardware. Open <strong>Kin settings → Model &amp; generation → More model options…</strong>, find <strong>Watchdog timeout (minutes, 0 = auto)</strong> under <strong>Reliability</strong>, and set a number from 1 to 120 to override the heuristic (e.g. 20 for a kin that consistently takes 12-18 minutes to read a message before it starts replying). Leave at 0 (auto) unless you're hitting this.
   <br><br>
   The watchdog counts content chunks, thinking chunks, AND OpenRouter SSE heartbeats as proof-of-life — so a reasoning model legitimately thinking for minutes, or a slow-but-connected hosted provider, won't trip it.</dd>
 </dl>
