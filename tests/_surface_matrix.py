@@ -826,9 +826,11 @@ CAPABILITIES = [
             "whole risk of a remote surface",
         markers=("filter_tool_names", "_CRON_TOOL_DENYLIST"),
         surfaces={
-            "desktop": NotHere(
-                "One person, physically present, who chose the kin's tool "
-                "list in the first place. The allowlist IS the gate."),
+            "desktop": Present(
+                markers="_CRON_TOOL_DENYLIST",
+                note="For a wake-up delivered into the window: the tools no "
+                     "wake-up has and the kin's leave-out list (14 Dec 2026). "
+                     "In the person's own chat the allowlist is the gate."),
             "telegram": Present(markers="filter_tool_names"),
             "discord": Present(markers="filter_tool_names"),
             "cron": Present(markers="_CRON_TOOL_DENYLIST"),
