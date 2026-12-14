@@ -406,11 +406,11 @@ class _ModelFilterDialog(wx.Dialog):
         # seeded list and never tracked new releases.
         self.cb_unmoderated = wx.CheckBox(
             cap_box,
-            label="&Unmoderated only — providers that don't filter content",
+            label="Unmoderated onl&y — providers that don't filter content",
         )
         self.cb_reasoning = wx.CheckBox(cap_box, label="&Reasoning / thinking support")
         self.cb_vision = wx.CheckBox(cap_box, label="&Vision — can see images")
-        self.cb_audio = wx.CheckBox(cap_box, label="&Audio input — can hear audio")
+        self.cb_audio = wx.CheckBox(cap_box, label="Au&dio input — can hear audio")
         self.cb_tools = wx.CheckBox(cap_box, label="&Tool-use")
         self.cb_cheap = wx.CheckBox(
             cap_box,
@@ -483,7 +483,7 @@ class _ModelFilterDialog(wx.Dialog):
 
         # ─── Buttons ───────────────────────────────────────────────────
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
-        clear_btn = wx.Button(self, label="C&lear all filters")
+        clear_btn = wx.Button(self, label="Clear all &filters")
         clear_btn.Bind(wx.EVT_BUTTON, self._on_clear_all)
         ok_btn = wx.Button(self, wx.ID_OK, label="&OK")
         cancel_btn = wx.Button(self, wx.ID_CANCEL, label="Ca&ncel")

@@ -109,7 +109,7 @@ class ParkPlayDialog(wx.Dialog):
         look_btn.Bind(wx.EVT_BUTTON, self._on_look)
         btn_row.Add(look_btn, 0, wx.RIGHT, 6)
         btn_row.AddStretchSpacer()
-        close_btn = wx.Button(self, wx.ID_CLOSE, "&Close")
+        close_btn = wx.Button(self, wx.ID_CLOSE, "Cl&ose")
         close_btn.Bind(wx.EVT_BUTTON, self._on_close)
         btn_row.Add(close_btn, 0)
         outer.Add(btn_row, 0, wx.EXPAND | wx.ALL, 8)

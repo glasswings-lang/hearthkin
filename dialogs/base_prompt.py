@@ -81,7 +81,7 @@ class BasePromptDialog(wx.Dialog):
 
         # Live char + token count, focusable so NVDA can read it.
         body.Add(
-            wx.StaticText(panel, label="&Size:"),
+            wx.StaticText(panel, label="Si&ze:"),
             flag=wx.BOTTOM, border=2,
         )
         self.size_field = wx.TextCtrl(

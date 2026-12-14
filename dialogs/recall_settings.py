@@ -131,7 +131,7 @@ class RecallSettingsDialog(wx.Dialog):
         # before this existed, recall surfaced its full quota on every turn
         # whether or not the message had anything to do with memory.
         choosy_row = wx.BoxSizer(wx.HORIZONTAL)
-        choosy_lbl = wx.StaticText(panel, label="How &choosy:")
+        choosy_lbl = wx.StaticText(panel, label="How c&hoosy:")
         self.recall_choosy_choice = wx.Choice(panel, choices=[])
         self.recall_choosy_choice.Bind(wx.EVT_CHOICE, self._on_choosy_choice)
         choosy_row.Add(choosy_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)

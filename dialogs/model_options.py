@@ -95,7 +95,7 @@ class MoreModelOptionsDialog(wx.Dialog):
         if supports_images:
             self._header(panel, "Image input")
             img_row = wx.BoxSizer(wx.HORIZONTAL)
-            img_lbl = wx.StaticText(panel, label="Image history &kept:")
+            img_lbl = wx.StaticText(panel, label="I&mage history kept:")
             self.imghist_field = _IntField(
                 panel, value=cfg.get("image_history_keep", 2),
                 min_val=0, max_val=50, size=(100, -1),

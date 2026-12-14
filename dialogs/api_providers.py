@@ -138,7 +138,7 @@ class _ProviderEntryDialog(wx.Dialog):
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         btn_row.AddStretchSpacer(1)
         ok_btn = wx.Button(self, wx.ID_OK, label="&Save")
-        cancel_btn = wx.Button(self, wx.ID_CANCEL, label="Ca&ncel")
+        cancel_btn = wx.Button(self, wx.ID_CANCEL, label="&Cancel")
         ok_btn.SetDefault()
         btn_row.Add(ok_btn, flag=wx.RIGHT, border=6)
         btn_row.Add(cancel_btn)

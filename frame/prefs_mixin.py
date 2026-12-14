@@ -122,7 +122,7 @@ class PrefsMixin:
         # the chime widgets, before Enter) so tab order matches (tab order ==
         # widget-creation order on wxMSW).
         self.approval_alert_check = wx.CheckBox(
-            parent, label="Play a sound when a kin is &waiting for approval")
+            parent, label="Play a sound when a kin is waiting for a&pproval")
         self.approval_alert_check.SetValue(self.config.get("approval_alert", True))
         self.approval_alert_check.Bind(wx.EVT_CHECKBOX, self._on_approval_alert_toggle)
 
@@ -235,7 +235,7 @@ class PrefsMixin:
 
         self.auto_update_check = wx.CheckBox(
             parent,
-            label="Check for &updates on startup",
+            label="Check for updates on sta&rtup",
         )
         self.auto_update_check.SetValue(
             bool(self.config.get("auto_check_updates_on_startup", False))
@@ -366,7 +366,7 @@ class PrefsMixin:
         history_row = wx.BoxSizer(wx.HORIZONTAL)
         history_lbl = wx.StaticText(
             parent,
-            label="Recent c&hat messages shown on kin load (0 = all):",
+            label="Recent chat messages shown on kin load (0 = all):",
         )
         self.history_window_field = _IntField(
             parent,
@@ -574,12 +574,12 @@ class PrefsMixin:
         outer = wx.StaticBoxSizer(box, wx.VERTICAL)
 
         self.semantic_check = wx.CheckBox(
-            box, label="&Use semantic memory search (Ollama embeddings)")
+            box, label="Use semantic memory se&arch (Ollama embeddings)")
         self.semantic_check.SetValue(bool(self.config.get("semantic_memory")))
         self.semantic_check.Bind(wx.EVT_CHECKBOX, self._on_semantic_toggle)
 
         row = wx.BoxSizer(wx.HORIZONTAL)
-        model_lbl = wx.StaticText(box, label="&Embedding model:")
+        model_lbl = wx.StaticText(box, label="Embedd&ing model:")
         self.embed_model_field = wx.TextCtrl(
             box,
             value=str(self.config.get("embed_model", "") or "nomic-embed-text"),
@@ -601,7 +601,7 @@ class PrefsMixin:
         # app-wide). Parallels the per-kin chat machine; "This machine" +
         # any saved remotes. Stored as embed_host.
         host_row = wx.BoxSizer(wx.HORIZONTAL)
-        embed_host_lbl = wx.StaticText(box, label="Embedding mac&hine:")
+        embed_host_lbl = wx.StaticText(box, label="Embedding machine:")
         self.embed_host_choice = wx.Choice(box, choices=[])
         self.embed_host_choice.Bind(wx.EVT_CHOICE, self._on_embed_host_changed)
         self._embed_host_values = []
@@ -616,7 +616,7 @@ class PrefsMixin:
         # send. 0 = use the built-in fallback.
         timeout_row = wx.BoxSizer(wx.HORIZONTAL)
         embed_timeout_lbl = wx.StaticText(
-            box, label="Embedding &timeout (seconds, 0 = default):")
+            box, label="Embeddin&g timeout (seconds, 0 = default):")
         self.embed_timeout_field = _IntField(
             box,
             value=int(self.config.get("embed_timeout_secs", 12) or 0),
@@ -640,7 +640,7 @@ class PrefsMixin:
         # every recall turn. 0 = leave it to the Ollama server's own default.
         keepalive_row = wx.BoxSizer(wx.HORIZONTAL)
         embed_ka_lbl = wx.StaticText(
-            box, label="Keep embedding model &loaded (minutes):")
+            box, label="&Keep embedding model loaded (minutes):")
         self.embed_keep_alive_field = _IntField(
             box,
             value=int(self.config.get("embed_keep_alive_min", 30) or 0),

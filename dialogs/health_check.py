@@ -220,7 +220,7 @@ class HealthCheckDialog(wx.Dialog):
         # Copy first: pasting this to someone who can help is the most likely
         # next step after reading it.
         self.copy_btn = wx.Button(panel, wx.ID_ANY, "Cop&y report")
-        self.refresh_btn = wx.Button(panel, wx.ID_ANY, "&Refresh")
+        self.refresh_btn = wx.Button(panel, wx.ID_ANY, "Re&fresh")
         self.close_btn = wx.Button(panel, wx.ID_CLOSE, "&Close")
         btns.Add(self.copy_btn, flag=wx.RIGHT, border=8)
         btns.Add(self.refresh_btn, flag=wx.RIGHT, border=8)

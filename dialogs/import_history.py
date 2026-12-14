@@ -213,7 +213,7 @@ class ImportHistoryDialog(wx.Dialog):
         # rare source whose speaker isn't detectable, and stays the
         # single source of truth — the list writes into it.
         speaker_label = wx.StaticText(
-            panel, label="W&ho is the kin in this file:")
+            panel, label="Who is the kin in this &file:")
         body.Add(speaker_label, flag=wx.BOTTOM, border=2)
         self.speaker_list = wx.ListBox(panel, style=wx.LB_SINGLE)
         self.speaker_list.SetMinSize((-1, 110))
@@ -269,7 +269,7 @@ class ImportHistoryDialog(wx.Dialog):
 
         # No EVT_RADIOBUTTON handlers on the target radios — no widget
         # state flips on selection; _on_import reads GetValue() directly.
-        self.target_new_radio = wx.RadioButton(panel, label="Create a &new kin:")
+        self.target_new_radio = wx.RadioButton(panel, label="&Create a new kin:")
         body.Add(self.target_new_radio, flag=wx.BOTTOM, border=4)
         # The worst case in this dialog before the StaticText went in: an
         # EDITABLE field with no accessible name and nothing in it, following
@@ -277,7 +277,7 @@ class ImportHistoryDialog(wx.Dialog):
         # and no value, so tabbing here announced "edit, blank" and there was
         # no way to learn what you were being asked to type. SetName() had
         # been doing nothing.
-        new_kin_label = wx.StaticText(panel, label="Name for the ne&w kin:")
+        new_kin_label = wx.StaticText(panel, label="Name for &the new kin:")
         body.Add(new_kin_label, flag=wx.BOTTOM, border=2)
         self.new_kin_field = wx.TextCtrl(panel)
         body.Add(self.new_kin_field, flag=wx.EXPAND | wx.BOTTOM, border=10)
@@ -344,7 +344,7 @@ class ImportHistoryDialog(wx.Dialog):
         # or kept whole. It was single-line and read-only, which on wxMSW means
         # not focusable, so none of that ever reached anyone. A StaticText
         # names it and the multiline flag puts it in the tab order.
-        status_label = wx.StaticText(panel, label="Import &status:")
+        status_label = wx.StaticText(panel, label="Import stat&us:")
         body.Add(status_label, flag=wx.BOTTOM, border=2)
         self.status_field = wx.TextCtrl(
             panel,

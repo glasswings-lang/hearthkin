@@ -97,7 +97,7 @@ class RideAlongDialog(wx.Dialog):
         intro.SetName("What this list does")
         s.Add(intro, flag=wx.EXPAND | wx.ALL, border=8)
 
-        s.Add(wx.StaticText(panel, label="&Show only files containing:"),
+        s.Add(wx.StaticText(panel, label="S&how only files containing:"),
               flag=wx.LEFT | wx.RIGHT, border=8)
         self.filter = wx.TextCtrl(panel)
         self.filter.Bind(wx.EVT_TEXT, lambda e: self._fill())

@@ -860,7 +860,7 @@ class EditKinDialog(wx.Dialog):
         # SetName() does nothing on wxMSW and the summary above is a read-only
         # TextCtrl, which cannot label anything — so this list announced as a
         # bare "list box". Only a StaticText immediately before it works.
-        chat_counters_label = wx.StaticText(host, label="Per-s&urface counters:")
+        chat_counters_label = wx.StaticText(host, label="Per-surface coun&ters:")
         self.chat_counters_list = wx.ListBox(host, style=wx.LB_SINGLE)
         self.chat_counters_list.SetMinSize((-1, 140))
         self._chat_counter_scope_keys = []
@@ -875,7 +875,7 @@ class EditKinDialog(wx.Dialog):
         # and MemoryMixin's pacing helpers (_walk_boundary_ts,
         # _WALK_PACING_*) for how a chosen pacing actually stops a walk at
         # a calendar boundary instead of chaining straight through it.
-        pacing_label = wx.StaticText(host, label="Redistill &pacing:")
+        pacing_label = wx.StaticText(host, label="Redistill pacin&g:")
         self.walk_pacing_choice = wx.Choice(host, choices=[
             "Unattended (run straight through)",
             "One day at a time",
@@ -885,7 +885,7 @@ class EditKinDialog(wx.Dialog):
         self.walk_pacing_choice.SetSelection(0)
 
         counters_btn_row = wx.BoxSizer(wx.HORIZONTAL)
-        refresh_counters_btn = wx.Button(host, label="&Refresh counters")
+        refresh_counters_btn = wx.Button(host, label="Re&fresh counters")
         refresh_counters_btn.Bind(wx.EVT_BUTTON,
                                   lambda _e: self._refresh_chat_counters_display())
         self.distill_scope_btn = wx.Button(
@@ -965,7 +965,7 @@ class EditKinDialog(wx.Dialog):
         # already paid for.
         # "&u": m, c, r, d, e, s and o are all taken on this tab.
         self.catchup_btn = wx.Button(
-            host, label="Catch &up on selected")
+            host, label="Catc&h up on selected")
         self.catchup_btn.Bind(wx.EVT_BUTTON, self._on_catch_up)
         counters_btn_row.Add(refresh_counters_btn, flag=wx.RIGHT, border=8)
         counters_btn_row.Add(self.distill_scope_btn, flag=wx.RIGHT, border=8)
@@ -1400,7 +1400,7 @@ class EditKinDialog(wx.Dialog):
         self.tg_add_user_btn.Bind(wx.EVT_BUTTON, self._on_tg_add_user)
         self.tg_edit_user_btn = wx.Button(host, label="Ed&it person...")
         self.tg_edit_user_btn.Bind(wx.EVT_BUTTON, self._on_tg_edit_user)
-        self.tg_remove_user_btn = wx.Button(host, label="Re&move person")
+        self.tg_remove_user_btn = wx.Button(host, label="Remove pers&on")
         self.tg_remove_user_btn.Bind(wx.EVT_BUTTON, self._on_tg_remove_user)
         tg_users_btn_row.Add(self.tg_add_user_btn, flag=wx.RIGHT, border=6)
         tg_users_btn_row.Add(self.tg_edit_user_btn, flag=wx.RIGHT, border=6)
@@ -1921,7 +1921,7 @@ class EditKinDialog(wx.Dialog):
         # in their own dialog behind this button — see
         # dialogs/voice_settings.py. Keeps the Voice tab to the everyday
         # bits: enable + the voice picker.
-        self.voice_tuning_btn = wx.Button(host, label="Voice &tuning…")
+        self.voice_tuning_btn = wx.Button(host, label="Voice t&uning…")
         self.voice_tuning_btn.Bind(wx.EVT_BUTTON, self._on_open_voice_tuning)
 
         voice_sizer.Add(voice_header,

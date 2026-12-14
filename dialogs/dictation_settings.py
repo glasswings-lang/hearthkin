@@ -217,13 +217,13 @@ class DictationSettingsDialog(wx.Dialog):
         # type a model name from memory and find out later that it was
         # wrong. Falls back to typing it, because not every server
         # answers this question.
-        self.ask_btn = wx.Button(panel, label="As&k that machine what it has")
+        self.ask_btn = wx.Button(panel, label="Ask that mac&hine what it has")
         self.ask_btn.Bind(wx.EVT_BUTTON, self._on_ask_server)
         self.server_box.Add(self.ask_btn, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM,
                             border=10)
 
         server_model_label = wx.StaticText(
-            panel, label="Model name &on that machine:")
+            panel, label="Model name on &that machine:")
         self.server_model_field = wx.TextCtrl(
             panel, value=self._initial_server_model())
         self.server_model_field.Bind(wx.EVT_TEXT, self._on_any_change)
@@ -277,7 +277,7 @@ class DictationSettingsDialog(wx.Dialog):
                   flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=10)
 
         # --- Check it works ------------------------------------------
-        self.check_btn = wx.Button(panel, label="&Check dictation")
+        self.check_btn = wx.Button(panel, label="Check &dictation")
         self.check_btn.Bind(wx.EVT_BUTTON, self._on_check)
         self.check_field = wx.TextCtrl(
             panel, value="Not checked yet.",

@@ -109,7 +109,7 @@ class RestoreHistoryDialog(wx.Dialog):
             panel, label="Weave it in by &time (recommended)", style=wx.RB_GROUP)
         self.mode_append_radio = wx.RadioButton(panel, label="Add it to the &end")
         self.mode_replace_radio = wx.RadioButton(
-            panel, label="&Replace what's there (a backup is kept)")
+            panel, label="Re&place what's there (a backup is kept)")
         self.mode_merge_radio.SetValue(True)
         for rb in (self.mode_merge_radio, self.mode_append_radio,
                    self.mode_replace_radio):

@@ -157,7 +157,7 @@ class MenusMixin:
         # Edit the park's hand-editable word lists (verbs, per-species
         # nicknames, 'everyone' words) without hunting for the files.
         self.mnu_park_words = tools_menu.Append(
-            wx.ID_ANY, "Edit park &words…")
+            wx.ID_ANY, "E&dit park words…")
         tools_menu.AppendSeparator()
         # Usage cluster — all three entry points to the same data,
         # grouped together. "Usage stats..." is the live per-kin
@@ -198,7 +198,7 @@ class MenusMixin:
             wx.ID_ANY, "Open &logs folder",
         )
         self.mnu_open_kin_folder = tools_menu.Append(
-            wx.ID_ANY, "Open active &kin folder",
+            wx.ID_ANY, "Open act&ive kin folder",
         )
         # Edit the shared base prompt that applies to every kin. This
         # is app-wide, not per-kin — its content prepends every kin's
@@ -213,12 +213,12 @@ class MenusMixin:
         # (gesture_messages, reach_messages) had no UI at all despite existing
         # specifically to be operator-edited.
         self.mnu_edit_prompts = tools_menu.Append(
-            wx.ID_ANY, "Edit &prompts…",
+            wx.ID_ANY, "Edit pr&ompts…",
         )
         # Opt-in adoption of improved built-in prompt defaults. Never changes
         # the operator's files on its own — this is where they choose to.
         self.mnu_prompt_updates = tools_menu.Append(
-            wx.ID_ANY, "Prompt &updates…",
+            wx.ID_ANY, "Prompt upda&tes…",
         )
         tools_menu.AppendSeparator()
         self.mnu_clear_caches = tools_menu.Append(
@@ -1000,7 +1000,7 @@ class MenusMixin:
         room_lbl = wx.StaticText(self.room_header_panel, label="Room:")
         self.room_choice = wx.ComboBox(self.room_header_panel, style=wx.CB_READONLY)
         self.room_choice.Bind(wx.EVT_COMBOBOX, self._on_room_selected_event)
-        new_room_btn = wx.Button(self.room_header_panel, label="&New room...")
+        new_room_btn = wx.Button(self.room_header_panel, label="Ne&w room...")
         new_room_btn.Bind(wx.EVT_BUTTON, self._on_new_room)
         # "Room settings...", not "Edit room..." — same rename, and for the
         # same reason, as the kin button above. The two were given the same
