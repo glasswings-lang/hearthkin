@@ -28,7 +28,7 @@ import park_keeper as _PK
 from ._shared import _IntField
 
 _MODE_CHOICES = [
-    ("off", "Off — this kin has no park"),
+    ("off", "Off — no park blocks or park wake-ups (the tff tool still works if it's switched on)"),
     ("chat", "Chat — it can tend while you talk (a park block in a reply runs)"),
     ("keeper", "Keeper — tending is its job (scheduled wake-ups are park turns)"),
 ]

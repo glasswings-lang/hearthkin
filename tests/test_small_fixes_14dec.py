@@ -120,6 +120,9 @@ from dialogs.park_settings import _MODE_CHOICES  # noqa: E402
 chat = dict(_MODE_CHOICES)["chat"]
 check("Park settings' Chat choice says a park block runs",
       "park block" in chat and "> command" not in chat, chat)
+off = dict(_MODE_CHOICES)["off"]
+check("...and Off says the park tool still works, which it does",
+      "tff tool still works" in off and "has no park" not in off, off)
 
 # -- 4. tray letters -------------------------------------------------------------
 src = (ROOT / "tray.py").read_text(encoding="utf-8")
