@@ -1410,9 +1410,15 @@ class EditKinDialog(wx.Dialog):
         self.tg_edit_user_btn.Bind(wx.EVT_BUTTON, self._on_tg_edit_user)
         self.tg_remove_user_btn = wx.Button(host, label="Remove pers&on")
         self.tg_remove_user_btn.Bind(wx.EVT_BUTTON, self._on_tg_remove_user)
+        # Someone heard in a group, set up by name (17 Dec 2026).
+        self.tg_add_seen_btn = wx.Button(
+            host, label="Add someone seen in a grou&p...")
+        self.tg_add_seen_btn.Bind(
+            wx.EVT_BUTTON, lambda e: self._add_seen_person("telegram"))
         tg_users_btn_row.Add(self.tg_add_user_btn, flag=wx.RIGHT, border=6)
         tg_users_btn_row.Add(self.tg_edit_user_btn, flag=wx.RIGHT, border=6)
-        tg_users_btn_row.Add(self.tg_remove_user_btn)
+        tg_users_btn_row.Add(self.tg_remove_user_btn, flag=wx.RIGHT, border=6)
+        tg_users_btn_row.Add(self.tg_add_seen_btn)
 
         # ─── Groups subsection ────────────────────────────────────
         # Per-group opt-in for kin participation in Telegram groups and
@@ -1612,9 +1618,14 @@ class EditKinDialog(wx.Dialog):
         # "&m" belongs to "&Merge Discord history" further down this tab.
         self.dc_remove_user_btn = wx.Button(host, label="Remo&ve person")
         self.dc_remove_user_btn.Bind(wx.EVT_BUTTON, self._on_dc_remove_user)
+        self.dc_add_seen_btn = wx.Button(
+            host, label="Add som&eone seen in a channel...")
+        self.dc_add_seen_btn.Bind(
+            wx.EVT_BUTTON, lambda e: self._add_seen_person("discord"))
         dc_users_btn_row.Add(self.dc_add_user_btn, flag=wx.RIGHT, border=6)
         dc_users_btn_row.Add(self.dc_edit_user_btn, flag=wx.RIGHT, border=6)
-        dc_users_btn_row.Add(self.dc_remove_user_btn)
+        dc_users_btn_row.Add(self.dc_remove_user_btn, flag=wx.RIGHT, border=6)
+        dc_users_btn_row.Add(self.dc_add_seen_btn)
 
         # Since 12 Nov 2026 sharing is per person, in each person's window,
         # as on Telegram. This box only covers people saved before that.
@@ -3453,7 +3464,9 @@ class EditKinDialog(wx.Dialog):
                      else None)
 
         tg = (self.cfg.get("telegram") or {})
-        allow = tg.get("allow_from") or []
+        from tools._person_settings import people_ids
+        _direct = {str(x) for x in (tg.get("allow_from") or [])}
+        allow = people_ids(tg, "telegram")
         labels = tg.get("user_labels") or {}
         tools = tg.get("user_tools") or {}
         share = tg.get("user_share_desktop") or {}
@@ -3471,6 +3484,8 @@ class EditKinDialog(wx.Dialog):
                 extras.append("shared")
             if mirror.get(sid):
                 extras.append("mirrored")
+            if sid not in _direct:
+                extras.append("groups only")
             extras_part = f" · {', '.join(extras)}" if extras else ""
             items.append(f"{sid}{label_part} — tools: {bucket}{extras_part}")
         rebuild_listbox(
@@ -3487,7 +3502,7 @@ class EditKinDialog(wx.Dialog):
     # or editing a person works the same way on both and a new setting
     # reaches both at once.
 
-    def _person_window_flow(self, surface, uid_old=None):
+    def _person_window_flow(self, surface, uid_old=None, prefill=None):
         from tools._person_settings import load_person, save_person
         from .person_window import PersonWindow
         tg = surface == "telegram"
@@ -3501,7 +3516,20 @@ class EditKinDialog(wx.Dialog):
                   {"share_desktop": bool(sec.get("share_desktop", False))})
             values = load_person(sec, surface, uid_old, fb)
         title = "Edit person" if uid_old else "Add person"
-        dlg = PersonWindow(self, surface, uid_old or "", values, kin=self.kin)
+        # May message the kin directly: as saved for someone already here;
+        # yes for someone added the usual way; no for someone set up from a
+        # group or channel (17 Dec 2026).
+        allow = [str(x) for x in (sec.get("allow_from") or [])]
+        if uid_old:
+            direct = str(uid_old) in allow
+        else:
+            direct = prefill is None
+        if prefill:
+            values = dict(load_person({}, surface, ""))
+            values["label"] = prefill.get("name") or ""
+        dlg = PersonWindow(self, surface,
+                           uid_old or (prefill or {}).get("id") or "",
+                           values, kin=self.kin, direct=direct)
         try:
             if dlg.ShowModal() != wx.ID_OK:
                 return
@@ -3525,7 +3553,8 @@ class EditKinDialog(wx.Dialog):
                 return
             share_old = bool(values and values.get("share_desktop"))
             new = save_person(dict(self.cfg.get(surface) or default),
-                              surface, uid_old, uid, v)
+                              surface, uid_old, uid, v,
+                              direct=dlg.get_direct())
             if tg:
                 self._commit_telegram_dict(new)
                 self._refresh_tg_users_list()
@@ -3539,6 +3568,45 @@ class EditKinDialog(wx.Dialog):
                 self._refresh_dc_users_list()
         finally:
             dlg.Destroy()
+
+    def seen_choices(self, surface):
+        """People heard in this kin's groups or channels who have no entry
+        yet: [(line to show, {"id", "name"})]."""
+        from people_seen import seen_people
+        from tools._person_settings import people_ids
+        have = set(people_ids(self.cfg.get(surface) or {}, surface))
+        out = []
+        for p in seen_people(self.kin, surface):
+            if p["id"] in have:
+                continue
+            where = ", ".join(p["where"]) or "a group"
+            name = p["name"] or "(no name)"
+            out.append((f"{name}, in {where} ({p['id']})", p))
+        return out
+
+    def _add_seen_person(self, surface):
+        """Pick someone the kin has heard in a group or channel, by name, and
+        set them up: the person window opens with their ID and name filled
+        in and direct messages off (17 Dec 2026)."""
+        choices = self.seen_choices(surface)
+        place = "groups" if surface == "telegram" else "channels"
+        if not choices:
+            wx.MessageBox(
+                f"Nobody to add: the kin hasn't heard anyone in its {place} "
+                f"yet who isn't set up already. Once someone speaks there, "
+                f"they'll be listed here.", "Add someone seen",
+                wx.OK | wx.ICON_INFORMATION)
+            return
+        dlg = wx.SingleChoiceDialog(
+            self, f"People heard in this kin's {place}:",
+            "Add someone seen", [c[0] for c in choices])
+        try:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            pick = choices[dlg.GetSelection()][1]
+        finally:
+            dlg.Destroy()
+        self._person_window_flow(surface, prefill=pick)
 
     def _on_tg_add_user(self, event):
         self._person_window_flow("telegram")
@@ -4072,7 +4140,11 @@ class EditKinDialog(wx.Dialog):
                      else None)
 
         dc = (self.cfg.get("discord") or {})
-        allow = dc.get("allow_from") or []
+        from tools._person_settings import people_ids
+        _direct = {str(x) for x in (dc.get("allow_from") or [])}
+        allow = people_ids(dc, "discord")
+        if "*" in _direct and "*" not in allow:
+            allow.append("*")
         tools = dc.get("user_tools") or {}
         items = []
         self._dc_user_ids_in_order = []
@@ -4081,7 +4153,8 @@ class EditKinDialog(wx.Dialog):
             self._dc_user_ids_in_order.append(sid)
             bucket = _tools_words(tools.get(sid))
             who = "anyone in this bot's servers" if sid == "*" else sid
-            items.append(f"{who} — tools: {bucket}")
+            items.append(f"{who} — tools: {bucket}"
+                         + ("" if sid in _direct else " · channels only"))
         rebuild_listbox(
             self.dc_users_list, items,
             keys=self._dc_user_ids_in_order,

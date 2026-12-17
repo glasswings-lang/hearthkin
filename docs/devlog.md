@@ -8,6 +8,11 @@ line here the day it's made (CLAUDE.md says so). The technical record is
 
 ## 17 December 2026 (Claude, with the maintainer), on a branch, not released
 
+- **Someone heard in a group can be set up by name.** A new button on
+  the Telegram and Discord tabs lists everyone the kin has heard in its
+  groups or channels, so there's no number to hunt for.
+- **Messaging the kin directly is its own choice.** Someone can have
+  tools in a group without being able to message the kin privately.
 - **Each person now has one tick list of every tool,** the same list as
   everywhere else in Hearthkin. The None, Read, Write and Full levels are
   gone; their person called them "the confusing ones". Nothing ticked

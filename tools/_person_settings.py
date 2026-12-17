@@ -144,18 +144,22 @@ def load_person(section, surface, uid, fallbacks=None):
     return out
 
 
-def save_person(section, surface, uid_old, uid_new, values):
-    """Return a NEW section with this person saved: on the allow list, every
-    setting written (or removed, for "use the kin's setting"), and any
-    entries under a changed ID dropped."""
+def save_person(section, surface, uid_old, uid_new, values, direct=True):
+    """Return a NEW section with this person saved: every setting written
+    (or removed, for "use the kin's setting"), and any entries under a
+    changed ID dropped. `direct`: on the allow list, so they may message the
+    kin directly (17 Dec 2026: its own choice; someone set up from a group
+    can have tools there without being able to message the kin privately)."""
     sec = dict(section or {})
     uid_old = str(uid_old) if uid_old not in (None, "") else ""
     uid_new = str(uid_new)
     allow = [str(x) for x in (sec.get("allow_from") or [])]
     if uid_old and uid_old != uid_new:
         allow = [a for a in allow if a != uid_old]
-    if uid_new not in allow:
+    if direct and uid_new not in allow:
         allow.append(uid_new)
+    if not direct:
+        allow = [a for a in allow if a != uid_new]
     sec["allow_from"] = allow
     for s in PERSON_SETTINGS:
         k = store_key(s, surface)
@@ -276,3 +280,18 @@ def resolve_file_reach(section, surface, uid, kin_cfg):
     if v == "outside":
         return False
     return not bool((kin_cfg or {}).get("remote_unconfined_files"))
+
+
+def people_ids(section, surface):
+    """Everyone with an entry on this surface, in order: the people who may
+    message the kin directly (the allow list) first, then anyone set up only
+    for groups or channels (17 Dec 2026)."""
+    sec = section if isinstance(section, dict) else {}
+    out = [str(x) for x in (sec.get("allow_from") or [])]
+    for s in PERSON_SETTINGS:
+        d = sec.get(store_key(s, surface))
+        if isinstance(d, dict):
+            for k in d:
+                if str(k) not in out and str(k) != "*":
+                    out.append(str(k))
+    return out

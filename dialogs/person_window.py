@@ -107,7 +107,8 @@ class PersonWindow(wx.Dialog):
     tools._person_settings.load_person. After ShowModal() == wx.ID_OK, read
     get_user_id() and get_settings(); check cap_is_valid() first."""
 
-    def __init__(self, parent, surface, user_id="", values=None, kin=""):
+    def __init__(self, parent, surface, user_id="", values=None, kin="",
+                 direct=True):
         w = _wording(surface)
         super().__init__(parent, title=w["title"],
                          style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
@@ -134,6 +135,17 @@ class PersonWindow(wx.Dialog):
         add(self.id_field)
         add(_hint(p, w["id_hint"], w["id_hint_name"],
                   1 if surface == "telegram" else 5), wx.ALL)
+        # Its own choice (17 Dec 2026): tools in a group don't need it.
+        self.direct_check = wx.CheckBox(
+            p, label="May &write to this kin directly (direct messages)")
+        self.direct_check.SetValue(bool(direct))
+        add(self.direct_check, wx.LEFT | wx.RIGHT | wx.TOP)
+        add(_hint(p, "Ticked: this person can message the kin privately. "
+                     "Unticked: they can only talk to it in groups or "
+                     "channels it's in, with the tools ticked below. Either "
+                     "way, the rest of this window applies wherever they "
+                     "talk to it.",
+                  "What direct messages means", 3), wx.ALL)
 
         for s in PERSON_SETTINGS:
             getattr(self, "_build_" + s["key"])(p, add, w, v[s["key"]])
@@ -345,6 +357,10 @@ class PersonWindow(wx.Dialog):
                            else "default"),
             "reach_said": bool(self.reach_said_check.GetValue()),
         }
+
+    def get_direct(self):
+        """Whether this person may message the kin directly."""
+        return bool(self.direct_check.GetValue())
 
     def set_tools(self, names):
         """Tick exactly these tools (for tests and callers)."""
