@@ -121,14 +121,10 @@ BUCKET_ORDER = ("none", "read", "write", "full")
 # whose blast radius is only acceptable on a single-user, physically-present
 # surface belongs here rather than in a bucket.
 INTENTIONALLY_TELEGRAM_BLOCKED = frozenset({
-    # reach_out is proactive-only: it is granted solely on a heartbeat or a
-    # scheduled cron wake (see tools.load_tools proactive_wake / cron_turn),
-    # never through the Telegram per-user bucket. It is deliberately absent
-    # from every bucket so it can't be driven from a chat turn.
+    # In no old LEVEL (since 17 Dec 2026 access is ticked per tool, and a
+    # person can be given these by ticking them; nobody has them unless
+    # ticked). Before then they were never given to anyone on a chat turn.
     "reach_out",
-    # message_kin (kin writing to each other) is proactive-only for the same
-    # reason: a person on Telegram or Discord must not be able to have a kin
-    # write to the other kin in the house.
     "message_kin",
 })
 
@@ -163,6 +159,62 @@ def tools_for_bucket(bucket):
     if isinstance(bucket, (list, tuple, set, frozenset)):
         return frozenset(str(t) for t in bucket)
     return frozenset()
+
+
+# Since 17 Dec 2026 a person's tool access is a ticked list of tools, the
+# same list everywhere (the person: "We can and should use the same tools
+# list everywhere. the presets are the confusing ones."). The level names
+# above are kept only to read access saved before then; level_to_ticks turns
+# one into its list. These say what a person may do, by the tools they have,
+# where code used to ask for a level.
+WRITING_TOOLS = frozenset({"write_file", "edit_file", "move_file", "note"})
+
+
+def person_tools(value):
+    """The tools a person's stored access allows: a list, or an old level."""
+    return tools_for_bucket(value)
+
+
+def can_write(value):
+    """Their tools let the kin write files (was: Write or Full)."""
+    return bool(person_tools(value) & WRITING_TOOLS)
+
+
+def runs_commands(value):
+    """Their tools include running commands (was: Full)."""
+    return "exec" in person_tools(value)
+
+
+def level_to_ticks(value, is_me=False):
+    """Stored access as a sorted list of tool names. A list stays as it is.
+    An old level becomes the tools it allowed; for a "This is me" person,
+    message_kin too, which they had in their own direct message outside
+    any level, so turning levels into ticks takes nothing away."""
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return sorted({str(t) for t in value})
+    ticks = set(tools_for_bucket(value))
+    if is_me:
+        ticks.add("message_kin")
+    return sorted(ticks)
+
+
+def speaker_tools(kin_allowlist, proactive_on, value, is_me=False):
+    """The tools a turn gets for the person speaking: what the kin has
+    (its Tools tab, plus reach_out and message_kin unless switched off
+    there) that this person's ticks allow. One rule on every surface and
+    in every place: a group no longer takes message_kin from its person."""
+    # level_to_ticks, not person_tools: access still saved as a level reads
+    # exactly as the one-time change at start would write it, so nothing
+    # depends on that change having run.
+    allowed = set(level_to_ticks(value, is_me))
+    # reach_out and message_kin only for a kin that uses tools at all: a
+    # kin with none (often a model that can't call them) is never sent into
+    # a tool exchange; it writes to other kin with a ```to: block.
+    if not kin_allowlist:
+        return []
+    have = list(kin_allowlist or [])
+    have += [t for t in (proactive_on or ()) if t not in have]
+    return [t for t in have if t in allowed]
 
 
 def filter_tool_names(kin_allowlist, bucket):

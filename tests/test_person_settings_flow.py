@@ -126,7 +126,7 @@ def add_telegram(w):
     w.id_field.SetValue("4242")
     w.label_field.SetValue("Me")
     w.is_me_check.SetValue(True)
-    w._bucket_radios["full"].SetValue(True)
+    w.set_tools(["exec", "read_file", "message_kin"])
     w.share_desktop_check.SetValue(False)
     w.cap_field.SetValue("0")
     w.exec_choice.SetSelection(1)          # Ask me first
@@ -141,7 +141,8 @@ check("Telegram Add: the person is on the allow list",
 check("...'This is me' saved", (tg.get("user_is_operator") or {}).get("4242") is True)
 check("...name, tools, limit, commands, files saved",
       (tg.get("user_labels") or {}).get("4242") == "Me"
-      and (tg.get("user_tools") or {}).get("4242") == "full"
+      and (tg.get("user_tools") or {}).get("4242") == ["exec", "message_kin",
+                                                       "read_file"]
       and (tg.get("user_tool_caps") or {}).get("4242") == 0
       and (tg.get("user_exec_approval") or {}).get("4242") == "ask"
       and (tg.get("user_file_reach") or {}).get("4242") == "outside")
@@ -174,7 +175,7 @@ check("...and 'use the kin's setting' is stored as no entry",
 def add_discord(w):
     w.id_field.SetValue("777")
     w.label_field.SetValue("Friend")
-    w._bucket_radios["write"].SetValue(True)
+    w.set_tools(["write_file", "read_file"])
     w._webcam_radios["deny"].SetValue(True)
     w.mirror_check.SetValue(True)
     w.share_desktop_check.SetValue(True)
@@ -187,7 +188,7 @@ check("Discord Add: the person is on the allow list",
       "777" in [str(x) for x in dc.get("allow_from") or []])
 check("...name, tools, webcam, mirror, sharing saved",
       (dc.get("user_labels") or {}).get("777") == "Friend"
-      and (dc.get("user_tools") or {}).get("777") == "write"
+      and (dc.get("user_tools") or {}).get("777") == ["read_file", "write_file"]
       and (dc.get("user_webcam_permission") or {}).get("777") == "deny"
       and (dc.get("user_mirror_desktop") or {}).get("777") is True
       and (dc.get("user_share_desktop") or {}).get("777") is True)

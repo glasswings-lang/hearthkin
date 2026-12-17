@@ -648,6 +648,13 @@ def main():
                 wx.OK | wx.ICON_WARNING, frame))
     except Exception:
         pass
+    # People's tool access as ticks, not levels (17 Dec 2026), once.
+    try:
+        from kin_persistence import list_agents, person_levels_to_ticks
+        for _kin in list_agents():
+            person_levels_to_ticks(_kin)
+    except Exception:
+        pass
     # A reply from a different model than the kin asked for (model_watch.py):
     # said on the status line, and by NVDA, as well as in the logbook.
     try:

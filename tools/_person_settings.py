@@ -24,7 +24,8 @@ No wx here: the bots import this.
 
 # kind:
 #   "text"   — free text; "" means none.
-#   "bucket" — tool access: none / read / write / full.
+#   "bucket" — tool access: a ticked list of tool names (17 Dec 2026), or
+#              an old level (none / read / write / full) saved before then.
 #   "bool"   — on / off.
 #   "choice" — one of `choices` (first one is the default). When the first
 #              choice is "default" it means "use the kin's setting", and the
@@ -94,6 +95,9 @@ def _clean(setting, value):
     if kind == "text":
         return value.strip() if isinstance(value, str) else default
     if kind == "bucket":
+        # A ticked list of tools (since 17 Dec 2026), or an old level name.
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return sorted({str(t) for t in value})
         from tools._buckets import BUCKET_ORDER
         return value if value in BUCKET_ORDER else default
     if kind == "bool":

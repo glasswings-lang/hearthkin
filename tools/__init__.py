@@ -201,7 +201,8 @@ _FRAMEWORK_HIDDEN_PARAMS = frozenset({"agent_name", "confine_paths",
 
 
 def load_tools(allowed_names, *, context=None, model=None, cron_turn=False,
-               proactive_wake=False, person_present=False, exclude=()):
+               proactive_wake=False, person_present=False, exclude=(),
+               granted=(), speaker_is_me=False):
     """Build the (schemas, executor_dict) pair for the named tools.
 
     `allowed_names` is typically the result of `load_agent_tools_file` —
@@ -268,6 +269,18 @@ def load_tools(allowed_names, *, context=None, model=None, cron_turn=False,
             n for n in _PROACTIVE_TOOLS
             if n in _REGISTRY and n not in allowed_names
         ]
+    elif granted:
+        # A person speaking on Telegram or Discord whose ticks include
+        # reach_out or message_kin (17 Dec 2026: every tool follows the
+        # speaker, in a group too). A letter on the person's own "This is
+        # me" turn doesn't count against the daily limit, as on the desktop.
+        allowed_names = allowed_names + [
+            n for n in _PROACTIVE_TOOLS
+            if n in set(granted) and n in _REGISTRY
+            and n not in allowed_names
+        ]
+        if speaker_is_me:
+            context["kin_mail_prompted"] = True
     elif person_present:
         # A conversation with the person themself there: the desktop, or
         # their own direct message (never a group, a channel, a room, or

@@ -113,8 +113,8 @@ check("wake-ups and heartbeats act through reply_actions",
 
 # --- memory blocks in a group: only on your turn or a writer's -----------------
 check("Telegram groups act on memory blocks only for you or a writer",
-      "_hint_scope(" in tg and 'bucket in ("write", "full")' in tg)
-check("Discord channels likewise", "_memory_ok(" in dc and '("write", "full")' in dc)
+      "_hint_scope(" in tg and "can_write(self._user_tool_bucket(user_id))" in tg)
+check("Discord channels likewise", "_memory_ok(" in dc and "return can_write(" in dc)
 
 # --- the park prompts on the Prompts tab are really used -----------------------
 check("the keeper's park prompts are loaded, so editing them does something",

@@ -3880,8 +3880,7 @@ class TelegramBot:
                     f"({pct}%, estimated)"
                 )
 
-        bucket = self._user_tool_bucket(user_id)
-        bucket_label = bucket if isinstance(bucket, str) else "custom"
+        bucket_label = self._access_words(user_id)
         surface = (
             "shared with desktop"
             if self._user_shares_desktop(user_id)
@@ -3893,7 +3892,7 @@ class TelegramBot:
             f"Kin: {self.agent_name}\n"
             f"Model: {model}\n"
             f"{context_line}\n"
-            f"Your tool bucket: {bucket_label}\n"
+            f"Your tool access: {bucket_label}\n"
             f"Conversation: {surface}\n"
             f"Bot status: {self.status_label()}\n"
             f"Bot uptime: {self._format_uptime()}"
@@ -4123,24 +4122,13 @@ class TelegramBot:
         from kin_persistence import load_kin_tools
         from tools._buckets import filter_tool_names, BUCKET_EXPLAINER
 
-        bucket = self._user_tool_bucket(user_id)
-        bucket_label = bucket if isinstance(bucket, str) else "custom"
-        explainer = (
-            BUCKET_EXPLAINER.get(bucket, "(custom tool list)")
-            if isinstance(bucket, str)
-            else "(custom tool list set by the operator)"
-        )
         try:
             kin_tool_names = load_kin_tools(self.agent_name)
         except Exception:
             kin_tool_names = []
-        effective = filter_tool_names(kin_tool_names, bucket)
-        # The same rules a real turn applies (_handle_normal_message), so the
-        # list is what a reply would really have (accuracy audit, 24 Nov
-        # 2026: it left out message_kin and didn't mention the park).
-        if (kin_tool_names and self._user_is_me(user_id)
-                and "message_kin" not in effective):
-            effective = list(effective) + ["message_kin"]
+        # The same rule a real turn applies, so the list is what a reply
+        # would really have.
+        effective = self._speaker_tools(kin_tool_names, user_id)
         in_park = user_id in getattr(self, "_park_users", set())
 
         if effective:
@@ -4151,13 +4139,11 @@ class TelegramBot:
         self._send_chunked(
             chat_id,
             f"Your tool access for {self.agent_name}:\n\n"
-            f"Bucket: {bucket_label}\n"
-            f"  {explainer}\n\n"
             f"Tools you can trigger:\n{tool_lines}\n\n"
             + ("While you're in the park, replies use no tools at all.\n\n"
                if in_park else "")
             + "If something you'd expect isn't here, ask the kin's person "
-            "to switch the tool on for the kin, or raise your access."
+            "to switch the tool on for the kin, or tick it for you."
         )
 
     def _cmd_about(self, user_id, chat_id):
@@ -4172,8 +4158,7 @@ class TelegramBot:
             model, _ = self.get_model_options()
         except Exception:
             model = "(unknown)"
-        bucket = self._user_tool_bucket(user_id)
-        bucket_label = bucket if isinstance(bucket, str) else "custom"
+        bucket_label = self._access_words(user_id)
 
         snippet = soul.strip()
         if not snippet:
@@ -4390,6 +4375,30 @@ class TelegramBot:
             except Exception:
                 pass
 
+    def _access_words(self, user_id):
+        """A person's tool access in a few words: how many of the kin's
+        tools their ticks give them (/tools lists them)."""
+        try:
+            from kin_persistence import load_kin_tools
+            n = len(self._speaker_tools(load_kin_tools(self.agent_name) or [],
+                                        user_id))
+        except Exception:
+            n = 0
+        if not n:
+            return "none (chat only)"
+        return f"{n} tool{'' if n == 1 else 's'} (send /tools to see them)"
+
+    def _speaker_tools(self, kin_tool_names, user_id):
+        """What this turn gets for the person speaking (17 Dec 2026): the
+        kin's tools, reach_out and message_kin included, that their ticks
+        allow; the same in a direct message and in a group."""
+        from tools._buckets import speaker_tools
+        from kin_persistence import proactive_on_for
+        return speaker_tools(kin_tool_names,
+                             proactive_on_for(self._kin_config()),
+                             self._user_tool_bucket(user_id),
+                             is_me=self._user_is_me(user_id))
+
     def _kin_config(self):
         """The kin's whole config (not just its Telegram section), or {}:
         which groups and channels reach which places lives across
@@ -4434,8 +4443,9 @@ class TelegramBot:
         it doesn't — sharing is only about where the conversation lives.)"""
         if self._user_is_me(user_id):
             return True
-        bucket = self._user_tool_bucket(user_id)
-        return isinstance(bucket, str) and bucket.strip().lower() == "full"
+        # Was the Full level; now: their ticks include running commands.
+        from tools._buckets import runs_commands
+        return runs_commands(self._user_tool_bucket(user_id))
 
     def _group_shares_desktop(self, chat_id):
         """Per-group opt-in for merging group history into the kin's
@@ -4604,8 +4614,9 @@ class TelegramBot:
         from chat_helpers import compact_marker, compact_keep_count, compact_sent_words
         from kin_persistence import load_agent_config, load_app_prompt, now_iso
         who = self.agent_name
+        from tools._buckets import can_write
         if not (self._user_is_me(user_id)
-                or self._user_tool_bucket(user_id) in ("write", "full")):
+                or can_write(self._user_tool_bucket(user_id))):
             self._send_chunked(
                 chat_id, f"Only {who}'s person, or someone whose tool access "
                          f"lets {who} write, can compact this group.")
@@ -5245,22 +5256,13 @@ class TelegramBot:
             # user's bucket — same value reused for the tool-path decision
             # below.
             kin_tool_names = load_kin_tools(self.agent_name)
-            bucket = self._user_tool_bucket(user_id)
-            from tools._buckets import filter_tool_names
-            effective_tools = filter_tool_names(kin_tool_names, bucket)
+            effective_tools = self._speaker_tools(kin_tool_names, user_id)
 
             # In park mode the kin plays by BEING itself — its emotes are the
             # moves (see the post-reply router below), so it needs no tools and
             # shouldn't be nudged to call any. Drop them for this turn.
             if park_mode:
                 effective_tools = []
-            # Your own direct message ("This is me"): you can ask the kin to
-            # write to another kin, as on the desktop (22 Nov 2026). Only for a
-            # kin that uses tools at all, so a model without them is never
-            # sent into a tool loop; that kin can use a ```to:Name block.
-            elif (kin_tool_names and self._user_is_me(user_id)
-                  and "message_kin" not in effective_tools):
-                effective_tools = list(effective_tools) + ["message_kin"]
 
             messages = []
             sys_prompt = build_system_prompt(soul, memory, enabled_tools=effective_tools,
@@ -5714,16 +5716,20 @@ class TelegramBot:
                     new_turns.append({
                         "role": "system", "content": authoring_note, "ts": now_iso(),
                     })
-                # In the person's own DM, a ```to:Name block writes to that
-                # kin, as on the desktop (kin_mail). Never for anyone else.
-                # A ```manual block works for anyone (reply_actions).
+                # A ```to:Name block writes to that kin when this person's
+                # ticks include message_kin (17 Dec 2026; it was "This is me"
+                # only); on their own "This is me" turn it doesn't count
+                # against the daily limit. A ```manual block works for anyone
+                # (reply_actions).
                 _block_lines = []
                 try:
                     import reply_actions
                     _me = self._user_is_me(user_id)
+                    _may_mail = "message_kin" in self._speaker_tools(
+                        load_kin_tools(self.agent_name) or [], user_id)
                     for _mail_note in reply_actions.after_reply(
-                            self.agent_name, content, kin_mail_ok=_me,
-                            prompted=True, shown=_block_lines)[0]:
+                            self.agent_name, content, kin_mail_ok=_may_mail,
+                            prompted=_me, shown=_block_lines)[0]:
                         new_turns.append({"role": "system",
                                           "content": _mail_note,
                                           "ts": now_iso()})
@@ -6261,9 +6267,7 @@ class TelegramBot:
             # is fenced to only what's enabled this turn. Reused for the
             # tool-path decision below.
             kin_tool_names = load_kin_tools(self.agent_name)
-            bucket = self._user_tool_bucket(user_id)
-            from tools._buckets import filter_tool_names
-            effective_tools = filter_tool_names(kin_tool_names, bucket)
+            effective_tools = self._speaker_tools(kin_tool_names, user_id)
 
             messages = []
             sys_prompt = build_system_prompt(soul, memory, enabled_tools=effective_tools,
@@ -7110,11 +7114,10 @@ class TelegramBot:
             context={"agent_name": self.agent_name, "confine_paths": _confine,
                      "said_scope": _said},
             model=tg_model,
-            # message_kin is only in the list for the person's own direct
-            # message (see the DM path); a group never adds it.
-            person_present=("message_kin" in effective_tools
-                            and not str(chat_id).startswith("-")
-                            and self._user_is_me(user_id)),
+            # reach_out and message_kin come from the speaker's ticks, in a
+            # group too (17 Dec 2026).
+            granted=effective_tools,
+            speaker_is_me=self._user_is_me(user_id),
         )
         # Wrap use_webcam with the per-user approval flow (ask /
         # auto / deny radio in Settings → Telegram → Users) if it's
@@ -7638,8 +7641,9 @@ class TelegramBot:
         me = self._user_is_me(user_id)
         if not group:
             return "telegram_dm", me, True
-        bucket = self._user_tool_bucket(user_id)
-        return "telegram_group", False, bool(me or bucket in ("write", "full"))
+        from tools._buckets import can_write
+        return "telegram_group", False, bool(
+            me or can_write(self._user_tool_bucket(user_id)))
 
     def _inject_tool_use_hint(self, messages, tool_names, user_id=None,
                               chat_id=None):

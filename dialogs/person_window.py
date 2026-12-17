@@ -89,7 +89,7 @@ def _wording(surface):
             "for yourself, to carry a desktop conversation to your phone. "
             "Off: desktop conversations stay on the desktop."),
         "exec_hint": (
-            "Only matters if this person has Full tools. \"Use the kin's "
+            "Only matters if exec is ticked for this person. \"Use the kin's "
             "setting\" follows the box \"Run remote (Telegram/Discord) exec "
             "without asking\" in Tool behaviour settings, which only runs "
             "commands without asking when the kin is also Trusted or Full. "
@@ -107,11 +107,12 @@ class PersonWindow(wx.Dialog):
     tools._person_settings.load_person. After ShowModal() == wx.ID_OK, read
     get_user_id() and get_settings(); check cap_is_valid() first."""
 
-    def __init__(self, parent, surface, user_id="", values=None):
+    def __init__(self, parent, surface, user_id="", values=None, kin=""):
         w = _wording(surface)
         super().__init__(parent, title=w["title"],
                          style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.surface = surface
+        self._kin = kin
         from tools._person_settings import load_person
         v = dict(load_person({}, surface, ""))
         v.update(values or {})
@@ -145,7 +146,7 @@ class PersonWindow(wx.Dialog):
         btns = wx.BoxSizer(wx.HORIZONTAL)
         btns.AddStretchSpacer(1)
         ok = wx.Button(self, wx.ID_OK, label="&Save")
-        # No shortcut letter: Escape cancels, and "N" belongs to "None".
+        # No shortcut letter: Escape cancels.
         cancel = wx.Button(self, wx.ID_CANCEL, label="Cancel")
         ok.SetDefault()
         btns.Add(ok, 0, wx.RIGHT, 6)
@@ -172,18 +173,40 @@ class PersonWindow(wx.Dialog):
         add(_hint(p, w["is_me_hint"], "What This is me does", 4), wx.ALL)
 
     def _build_bucket(self, p, add, w, value):
-        add(_hint(p, "Tool access for this person:",
-                  "Tool access for this user — heading for the options below",
-                  1))
-        from tools._buckets import BUCKET_ORDER, BUCKET_EXPLAINER
-        self._bucket_radios = {}
-        for i, name in enumerate(BUCKET_ORDER):
-            rb = wx.RadioButton(
-                p, label=f"&{name.capitalize()} — {BUCKET_EXPLAINER.get(name, '')}",
-                style=wx.RB_GROUP if i == 0 else 0)
-            rb.SetValue(name == value)
-            self._bucket_radios[name] = rb
-            add(rb, wx.LEFT | wx.RIGHT | wx.BOTTOM)
+        # Every tool, ticked or not, one by one: the same list as the kin's
+        # "Leave these tools out" list (17 Dec 2026; the person: "We can and
+        # should use the same tools list everywhere. the presets are the
+        # confusing ones."). Access saved as a level before then opens as
+        # the ticks that level gave, and is saved as ticks.
+        from dialogs._shared import TickList
+        from tools._buckets import level_to_ticks
+        from kin_persistence import (wake_off_choices, wake_off_label,
+                                     proactive_on_for, load_kin_tools,
+                                     load_agent_config)
+        ticks = set(level_to_ticks(value, bool(self._initial.get("is_me"))))
+        try:
+            enabled = list(load_kin_tools(self._kin) or []) if self._kin else []
+            pro_on = proactive_on_for(load_agent_config(self._kin) or {}) \
+                if self._kin else ()
+        except Exception:
+            enabled, pro_on = [], ()
+        self._tool_names = wake_off_choices(enabled, sorted(ticks), pro_on)
+        labels = [wake_off_label(n, enabled, pro_on) for n in self._tool_names]
+        add(wx.StaticText(p, label="Tools this pe&rson can use:"),
+            wx.LEFT | wx.RIGHT | wx.TOP)
+        self.tools_ticks = TickList(p, "Tools this person can use", labels)
+        self.tools_ticks.SetMinSize((-1, 180))
+        for i, n in enumerate(self._tool_names):
+            if n in ticks:
+                self.tools_ticks.Check(i, True)
+        add(self.tools_ticks)
+        add(_hint(p, "Nothing ticked: this person can only chat. A tick "
+                     "lets the kin use that tool on this person's turns, in "
+                     "a direct message and in a group alike; the kin still "
+                     "needs the tool switched on in its Tools tab. Running "
+                     "commands (exec) also follows \"Commands this person "
+                     "asks for\", below.",
+                  "What the tool ticks do", 4), wx.ALL)
 
     def _build_share_desktop(self, p, add, w, value):
         self.share_desktop_check = wx.CheckBox(p, label=w["share_label"])
@@ -214,7 +237,7 @@ class PersonWindow(wx.Dialog):
             self._webcam_radios[key] = rb
             add(rb, wx.LEFT | wx.RIGHT | wx.BOTTOM)
         add(_hint(p, "Only matters when the kin has the webcam tool switched "
-                     "on and this person has Write or Full tools.",
+                     "on and use_webcam is ticked for this person.",
                   "When the webcam setting applies", 2), wx.ALL)
 
     def _build_tool_cap(self, p, add, w, value):
@@ -302,8 +325,8 @@ class PersonWindow(wx.Dialog):
     def get_settings(self):
         """{setting key: value} for every setting in PERSON_SETTINGS."""
         from tools._buckets import EXEC_APPROVAL_CHOICES, parse_tool_call_cap
-        bucket = next((n for n, rb in self._bucket_radios.items()
-                       if rb.GetValue()), "none")
+        bucket = [n for i, n in enumerate(self._tool_names)
+                  if self.tools_ticks.IsChecked(i)]
         webcam = next((k for k, rb in self._webcam_radios.items()
                        if rb.GetValue()), "ask")
         ei = self.exec_choice.GetSelection()
@@ -322,6 +345,12 @@ class PersonWindow(wx.Dialog):
                            else "default"),
             "reach_said": bool(self.reach_said_check.GetValue()),
         }
+
+    def set_tools(self, names):
+        """Tick exactly these tools (for tests and callers)."""
+        want = set(names or ())
+        for i, n in enumerate(self._tool_names):
+            self.tools_ticks.Check(i, n in want)
 
     # Old helpers, kept for callers written against the old windows.
     def get_tool_cap(self):

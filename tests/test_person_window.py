@@ -91,8 +91,8 @@ for surface in ("telegram", "discord"):
                  "is_me_check"):
         ctrl = getattr(d, attr, None)
         check(f"{surface}: {attr} is a tab stop", ctrl in st)
-    check(f"{surface}: every tool level and webcam choice is a tab stop",
-          all(r in st for r in d._bucket_radios.values())
+    check(f"{surface}: the tool tick list and every webcam choice are tab stops",
+          d.tools_ticks in st
           and all(r in st for r in d._webcam_radios.values()))
     names = [c.GetName() for c in st]
     # Each explainer is the very next Tab stop after its control, so Tab
@@ -112,11 +112,11 @@ for surface in ("telegram", "discord"):
               0 <= i < len(st) - 1 and st[i + 1].GetName() == hint)
     check(f"{surface}: the ID's explainer comes right after the ID field",
           st[st.index(d.id_field) + 1].GetName().startswith("How to find"))
-    for heading in ("Tool access for this user", "Webcam permission"):
+    for heading in ("Webcam permission",):
         check(f"{surface}: the question '{heading}' is itself a tab stop",
               any(n.startswith(heading) for n in names))
     check(f"{surface}: a new person starts on the safe settings",
-          d.get_settings() == {"label": "", "is_me": False, "bucket": "none",
+          d.get_settings() == {"label": "", "is_me": False, "bucket": [],
                                "share_desktop": False, "mirror": False,
                                "webcam": "ask", "tool_cap": None,
                                "exec_approval": "default",
@@ -124,7 +124,8 @@ for surface in ("telegram", "discord"):
                                "reach_said": False})
     d.Destroy()
 
-    full = {"label": "Alex", "is_me": True, "bucket": "full", "share_desktop": True,
+    full = {"label": "Alex", "is_me": True, "bucket": ["exec", "read_file"],
+            "share_desktop": True,
             "mirror": True, "webcam": "deny", "tool_cap": 7,
             "exec_approval": "auto", "file_reach": "inside",
             "reach_said": True}
@@ -150,12 +151,15 @@ d.Destroy()
 from dialogs.discord_user import _DiscordUserDialog  # noqa: E402
 from dialogs.telegram_user import _TelegramUserDialog  # noqa: E402
 d = _DiscordUserDialog(None, user_id="9", bucket="read")
-check("the old Discord window name still works", d.get_values() == ("9", "read"))
+from tools._buckets import level_to_ticks  # noqa: E402
+check("the old Discord window name still works (a level opens as its ticks)",
+      d.get_values() == ("9", level_to_ticks("read")))
 d.Destroy()
 d = _TelegramUserDialog(None, user_id="9", label="Sam", bucket="write",
                         share_desktop=True, webcam_permission="auto")
 check("the old Telegram window name still works",
-      d.get_values() == ("9", "Sam", "write", True, False, "auto"))
+      d.get_values() == ("9", "Sam", level_to_ticks("write"), True, False,
+                         "auto"))
 d.Destroy()
 check("the list and the window agree on the settings",
       set(SETTING_KEYS) == set(PersonWindow(None, "discord").get_settings()))

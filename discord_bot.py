@@ -473,8 +473,9 @@ class DiscordBot:
         try:
             from tools._person_settings import person_value
             dcfg = (self.get_config() or {}).get("discord") or {}
-            return person_value(dcfg, "discord", author_id,
-                                "bucket") in ("write", "full")
+            from tools._buckets import can_write
+            return can_write(person_value(dcfg, "discord", author_id,
+                                          "bucket"))
         except Exception:
             return False
 
@@ -1389,12 +1390,18 @@ class DiscordBot:
         dcfg = cfg.get("discord") or {}
         uid = getattr(message.author, "id", "")
         bucket = person_value(dcfg, "discord", uid, "bucket")
-        if isinstance(bucket, str) and bucket:
-            access = bucket
-        elif bucket:
-            access = "a custom list"
-        else:
-            access = "none (chat only)"
+        try:
+            from tools._buckets import speaker_tools
+            from kin_persistence import proactive_on_for, load_kin_tools
+            _n = len(speaker_tools(load_kin_tools(self.agent_name) or [],
+                                   proactive_on_for(cfg), bucket))
+        except Exception:
+            _n = 0
+        access = (f"{_n} tool{'' if _n == 1 else 's'}: "
+                  + ", ".join(speaker_tools(load_kin_tools(self.agent_name)
+                                            or [], proactive_on_for(cfg),
+                                            bucket))
+                  if _n else "none (chat only)")
         lines = [f"Kin: {self.agent_name}",
                  f"Model: {cfg.get('model') or '(not set)'}",
                  f"Your tool access: {access}",
@@ -1445,7 +1452,8 @@ class DiscordBot:
             uid = getattr(message.author, "id", "")
             bucket = person_value((self.get_config() or {}).get("discord") or {},
                                   "discord", uid, "bucket")
-            if not (self._is_me(uid) or bucket in ("write", "full")):
+            from tools._buckets import can_write
+            if not (self._is_me(uid) or can_write(bucket)):
                 await self._send_chunked(
                     ch, f"Only {self.agent_name}'s person, or someone whose "
                         f"tool access lets {self.agent_name} write, can "
@@ -1663,14 +1671,15 @@ class DiscordBot:
         # as the person window always said; it used to be ignored here.
         bucket = person_value(dcfg, "discord", author_id, "bucket")
         _kin_tools = load_kin_tools(self.agent_name) or []
-        enabled = filter_tool_names(_kin_tools, bucket)
-        # Your own direct message ("This is me"): you can ask the kin to write
-        # to another kin, as on the desktop and Telegram (22 Nov 2026). Never
-        # in a server channel. Only for a kin that uses tools at all.
-        _me_dm = (getattr(message, "guild", None) is None
-                  and self._is_me(author_id))
-        if _me_dm and _kin_tools and "message_kin" not in enabled:
-            enabled = list(enabled) + ["message_kin"]
+        # The kin's tools, reach_out and message_kin included, that this
+        # person's ticks allow: the same in a direct message and a channel
+        # (17 Dec 2026).
+        from tools._buckets import speaker_tools
+        from kin_persistence import proactive_on_for
+        _me = self._is_me(author_id)
+        enabled = speaker_tools(_kin_tools, proactive_on_for(cfg), bucket,
+                                is_me=_me)
+        _me_dm = getattr(message, "guild", None) is None and _me
         if enabled:
             from tools import load_tools
             # confine_paths revokes the absolute-path escape hatch for file
@@ -1691,7 +1700,7 @@ class DiscordBot:
                          "confine_paths": _confine,
                          "said_scope": _said},
                 model=model,
-                person_present=_me_dm)
+                granted=enabled, speaker_is_me=_me)
             if self._wrap_exec is not None:
                 executor = self._wrap_exec(executor, self.agent_name,
                                            user_id=str(author_id))
@@ -2173,12 +2182,29 @@ class DiscordBot:
             # as on the desktop and Telegram (kin_mail). Never in a channel.
             # A ```manual block works for anyone (reply_actions).
             import reply_actions
-            _me_dm_here = (getattr(message, "guild", None) is None
-                           and self._is_me(getattr(message.author, "id", "")))
+            _uid_here = getattr(message.author, "id", "")
+            _dm_here = getattr(message, "guild", None) is None
+            _me_here = self._is_me(_uid_here)
+            # A ```to:Name block in a direct message, when this person's
+            # ticks include message_kin (17 Dec 2026; it was "This is me"
+            # only). Their own "This is me" turn doesn't count against the
+            # daily limit.
+            try:
+                from tools._buckets import speaker_tools
+                from tools._person_settings import person_value
+                from kin_persistence import proactive_on_for, load_kin_tools
+                _cfg_here = self.get_config() or {}
+                _may_mail = _dm_here and "message_kin" in speaker_tools(
+                    load_kin_tools(self.agent_name) or [],
+                    proactive_on_for(_cfg_here),
+                    person_value(_cfg_here.get("discord") or {}, "discord",
+                                 _uid_here, "bucket"), is_me=_me_here)
+            except Exception:
+                _may_mail = False
             _block_lines = []
             notes.extend(reply_actions.after_reply(
-                self.agent_name, text, kin_mail_ok=_me_dm_here,
-                prompted=True, shown=_block_lines)[0])
+                self.agent_name, text, kin_mail_ok=_may_mail,
+                prompted=_me_here, shown=_block_lines)[0])
             # What the blocks did, told to the person too (23 Nov 2026),
             # under "Show what reply blocks did".
             if _block_lines and self._block_lines_on():

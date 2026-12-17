@@ -131,6 +131,14 @@ def distill_progress_parts(*, stored, bookmark, total, trusted, walking,
 
 
 
+
+def _tools_words(value):
+    """A person's tool access as the people list reads it: how many tools
+    are ticked (17 Dec 2026), "none" for none."""
+    from tools._buckets import person_tools
+    n = len(person_tools(value))
+    return "none" if not n else f"{n} ticked"
+
 def _write_group_sharing(tg, chat_id, private_sees, sees_private):
     """Store one Telegram group's two sharing switches in `tg` (its
     Telegram section), or remove them when both are None. Read back by
@@ -3456,7 +3464,7 @@ class EditKinDialog(wx.Dialog):
             sid = str(raw_id)
             self._tg_user_ids_in_order.append(sid)
             label = labels.get(sid) or ""
-            bucket = tools.get(sid) or "none"
+            bucket = _tools_words(tools.get(sid))
             label_part = f" [{label}]" if label else ""
             extras = []
             if share.get(sid):
@@ -3493,7 +3501,7 @@ class EditKinDialog(wx.Dialog):
                   {"share_desktop": bool(sec.get("share_desktop", False))})
             values = load_person(sec, surface, uid_old, fb)
         title = "Edit person" if uid_old else "Add person"
-        dlg = PersonWindow(self, surface, uid_old or "", values)
+        dlg = PersonWindow(self, surface, uid_old or "", values, kin=self.kin)
         try:
             if dlg.ShowModal() != wx.ID_OK:
                 return
@@ -4071,7 +4079,7 @@ class EditKinDialog(wx.Dialog):
         for raw_id in allow:
             sid = str(raw_id)
             self._dc_user_ids_in_order.append(sid)
-            bucket = tools.get(sid) or "none"
+            bucket = _tools_words(tools.get(sid))
             who = "anyone in this bot's servers" if sid == "*" else sid
             items.append(f"{who} — tools: {bucket}")
         rebuild_listbox(

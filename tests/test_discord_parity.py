@@ -432,7 +432,7 @@ rows = d.dc_users_list.items
 
 check("each person is one row", len(rows) == 2)
 check("...showing what they can reach, not just their number",
-      "tools: read" in rows[0] and "4001" in rows[0])
+      "tools: 13 ticked" in rows[0] and "4001" in rows[0])
 check("a star is spelled out rather than shown as a punctuation mark",
       "anyone" in rows[1])
 check("...and someone with no bucket set reads as 'none', not as blank",

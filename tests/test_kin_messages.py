@@ -244,8 +244,10 @@ for name, f in (("the desktop", "frame/chat_send_mixin.py"),
           and ("take_waiting" in code or "waiting_block" in code
                or "reply_actions.before_message" in code))
 tg = (ROOT / "telegram_bot.py").read_text(encoding="utf-8")
-check("Telegram only for the person's own account, never a group",
-      'not str(chat_id).startswith("-")' in tg and "self._user_is_me(user_id)" in tg)
+check("Telegram follows the speaker's ticks, in a group too (17 Dec 2026)",
+      "self._speaker_tools(kin_tool_names, user_id)" in tg
+      and "granted=effective_tools" in tg
+      and "speaker_is_me=self._user_is_me(user_id)" in tg)
 
 # --- the notes are editable, like every other note ----------------------------
 for slug in ("kin_message_waiting", "kin_message_waiting_limit",

@@ -6,6 +6,20 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 17 December 2026 (Claude, with the maintainer), on a branch, not released
+
+- **Each person now has one tick list of every tool,** the same list as
+  everywhere else in Hearthkin. The None, Read, Write and Full levels are
+  gone; their person called them "the confusing ones". Nothing ticked
+  means chat only.
+- **Whoever is speaking decides the tools, in a group too.** Writing to
+  another kin used to be allowed only in the person's own direct message,
+  so on their own turn in a group a kin couldn't do it. Now it follows the
+  ticks.
+- **People already set up keep exactly what they had.** The first start
+  turns each level into the matching ticks, once, and writes it in the
+  logbook.
+
 ## 14 December 2026 (Claude, with the maintainer), on a branch, not released
 
 - **The user guide was badly out of date,** found when its person

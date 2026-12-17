@@ -175,7 +175,7 @@ check("Discord keeps its waiting notes on disk the same way",
 dsrc = (ROOT / "discord_bot.py").read_text(encoding="utf-8")
 check("Discord: a channel's /compact is let through for the person or write access",
       'if name == "compact" and not in_dm:' in dsrc
-      and 'bucket in ("write", "full")' in dsrc
+      and "or can_write(bucket)" in dsrc
       and "await self._cmd_compact(message, arg, False, in_channel=True)" in dsrc)
 check("...a channel kept with the desktop is refused",
       "/compact can't compact that from a channel yet" in dsrc)

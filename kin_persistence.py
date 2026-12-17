@@ -7552,6 +7552,53 @@ def _restash_telegram_user_remainder(name, user_id, remainder, bot=None):
 
 
 
+
+def person_levels_to_ticks(name):
+    """Once, at start (17 Dec 2026): each Telegram and Discord person whose
+    tool access is still saved as a level (none / read / write / full) gets
+    it as the ticked list of tools that level gave. A "This is me" person
+    also gets message_kin ticked, which they had in their own direct
+    message outside any level. Nobody gains or loses a tool they could use
+    before, except that message_kin now works for "This is me" in a group
+    too. Written in the logbook. Returns how many people changed."""
+    try:
+        cfg = load_agent_config(name) or {}
+    except Exception:
+        return 0
+    from tools._buckets import level_to_ticks
+    changed, words = 0, []
+    for surface in ("telegram", "discord"):
+        sec = cfg.get(surface)
+        if not isinstance(sec, dict):
+            continue
+        tools = sec.get("user_tools")
+        if not isinstance(tools, dict):
+            continue
+        me = sec.get("user_is_operator") or {}
+        new = dict(tools)
+        for uid, v in tools.items():
+            if isinstance(v, str):
+                new[uid] = level_to_ticks(v, bool(me.get(str(uid))))
+                changed += 1
+                words.append(f"{surface} {uid} ({v})")
+        if new != tools:
+            sec = dict(sec)
+            sec["user_tools"] = new
+            cfg[surface] = sec
+    if changed:
+        try:
+            save_agent_config(name, cfg, by="hearthkin")
+            import logbook
+            logbook.record(
+                f"Hearthkin turned {name}'s people's tool levels into ticked "
+                f"lists of tools, one each: " + ", ".join(words) + ". Nobody "
+                f"can use anything they couldn't before; a person marked "
+                f"This is me has message_kin ticked, which they already had "
+                f"in their own direct message.")
+        except Exception:
+            return 0
+    return changed
+
 def wake_off_choices(enabled, off, proactive_on=()):
     """The names offered in "Leave these tools out of scheduled wake-ups and
     heartbeats" (both, since 10 Dec 2026):
