@@ -168,16 +168,33 @@ def write_imported_history(
                 f"refuses to write into an existing kin."
             )
 
+    # Lines the kin already has are skipped, by the same rule a restore uses
+    # (_restore_key: role + words + time). So the same folder can be pointed
+    # at again and again, and only what's new arrives. Before 19 Dec 2026 an
+    # import added everything it was given, so importing a session twice
+    # (once part-way through, once finished) doubled the part already in.
+    # Replace starts from nothing, so there's nothing to compare against.
+    skipped = 0
+    if mode != "replace" and not created_kin:
+        messages, skipped = _skip_already_present(
+            load_agent_conversation(kin_name), messages)
+        if not messages:
+            raise ImportError(
+                f"Nothing new to import: every line is already in "
+                f"{kin_name}'s history.")
+
     # Merge weaves the imported turns into the existing conversation by
     # timestamp (see _write_merged) — a full rewrite, so it takes its own
     # path rather than the append-a-block loop below.
     if mode == "merge":
-        return _write_merged(
+        result = _write_merged(
             kin_name, messages,
             source_label=source_label,
             source_description=source_description,
             created_kin=created_kin,
         )
+        result["skipped_duplicates"] = skipped
+        return result
 
     backup_path = None
     if mode == "replace":
@@ -231,7 +248,32 @@ def write_imported_history(
         "mode": mode,
         "created_kin": created_kin,
         "backup_path": str(backup_path) if backup_path else None,
+        "skipped_duplicates": skipped,
     }
+
+
+def _skip_already_present(existing, messages):
+    """Return (messages the kin doesn't already have, how many were skipped).
+
+    A line counts as already there when its role, words and time all match
+    one in `existing`, compared after the same cleanup it gets on the way
+    in, so a line imported before matches itself exactly. A line with no
+    time is never matched (see _restore_key: a missed repeat is visible
+    and harmless, a wrong match is silent loss). A line that appears twice
+    in this one import is the same line twice, and lands once."""
+    seen = {k for k in (_restore_key(m) for m in existing) if k is not None}
+    kept = []
+    skipped = 0
+    for msg in messages:
+        cleaned = _clean_chat_message(msg)
+        key = _restore_key(cleaned) if cleaned is not None else None
+        if key is not None and key in seen:
+            skipped += 1
+            continue
+        if key is not None:
+            seen.add(key)
+        kept.append(msg)
+    return kept, skipped
 
 
 def _forward_filled_keys(messages):

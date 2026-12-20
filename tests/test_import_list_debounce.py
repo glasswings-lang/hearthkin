@@ -159,6 +159,43 @@ check("...but debounces the actual re-parse",
       and _mod.wx.CallLater.calls[-1][1] == d3._start_parse_worker)
 
 
+# --- the who-is-you list waits too ------------------------------------------
+# Reported live, 19 Dec 2026: arrowing through "Who is you" repainted the
+# spoken summary on every press, so NVDA read a long sentence per keypress.
+# The pick must wait out the same timer, and the summary come once.
+
+class _YouStub(_DialogStub):
+    _on_you_picked = ImportHistoryDialog._on_you_picked
+
+    def __init__(self):
+        super().__init__()
+        self._you_name = ""
+        self.repainted = 0
+
+    def _refresh_parse_display(self):
+        self.repainted += 1
+
+
+d4 = _YouStub()
+_mod.wx.CallLater.calls = []
+_mod.wx.CallLater.stopped = []
+for _ in range(40):                       # arrowing up and down the list
+    for row in (1, 2, 3, 2):              # row 0 is "nobody picked"
+        d4.you_list = _FakeListBox(row)
+        d4._on_you_picked(None)
+check("40 rounds of arrowing through who-is-you repaint nothing yet",
+      d4.repainted == 0)
+check("...the summary is scheduled once, at the same 300ms",
+      _mod.wx.CallLater.calls
+      and _mod.wx.CallLater.calls[-1][0] == 300
+      and _mod.wx.CallLater.calls[-1][1] == d4._refresh_parse_display)
+check("...the name you landed on is the one held",
+      d4._you_name == d4._speaker_rows[1])
+d4.you_list = _FakeListBox(0)
+d4._on_you_picked(None)
+check("the first row takes the answer back", d4._you_name == "")
+
+
 _mod.wx = _real_wx
 
 if _fails:

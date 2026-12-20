@@ -60,6 +60,30 @@ def _read_text(p):
     return extract_text(data, p.name)[1]
 
 
+# Plain text read a line at a time, however big. The size limit is for
+# documents, whose words have to be pulled out of the whole file at once.
+# 19 Dec 2026: a kin's conversation.jsonl reached 55 MB after an import, went
+# over the old limit, and every search of it came back "not found" (with "1
+# file was too big" on a second line) while the kin was trying to check its
+# own record before quoting it.
+_STREAMED_EXTS = {".jsonl", ".txt", ".log", ".csv", ".md"}
+
+
+def _lines_of(p):
+    """The file's lines. Big plain-text files are streamed rather than read
+    whole; everything else is read as before. Raises what _read_text raises."""
+    if (p.suffix.lower() in _STREAMED_EXTS
+            and p.stat().st_size > _MAX_FILE_BYTES):
+        def stream():
+            with open(p, "r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    yield line.rstrip("\r\n")
+        return stream()
+    if p.stat().st_size > _MAX_FILE_BYTES:
+        raise OSError("too big to read whole")
+    return _read_text(p).splitlines()
+
+
 def find_text(
     text: str,
     path: str = ".",
@@ -150,6 +174,7 @@ def find_text(
 
     shown, total, files_hit, lines_hit = [], 0, 0, 0
     unreadable = 0
+    unread_names = []
     marked_hit = False
     newest_first = []
     _labellers = {}
@@ -161,12 +186,11 @@ def find_text(
         if is_person_only(f):
             continue
         try:
-            if f.stat().st_size > _MAX_FILE_BYTES:
-                unreadable += 1
-                continue
-            content = _read_text(f)
-        except (OSError, DocumentError):
+            lines = _lines_of(f)
+        except (OSError, DocumentError) as e:
             unreadable += 1
+            unread_names.append(
+                f"{f.name} ({'too big to search' if 'too big' in str(e) else 'could not be opened'})")
             continue
         try:
             rel = f.relative_to(base).as_posix() if f != p else f.name
@@ -181,7 +205,10 @@ def find_text(
         hit_here = False
         heading = None
         mine = []      # (entry, carries_web_mark) for this file, in file order
-        for lineno, line in enumerate(content.splitlines(), 1):
+        file_marked = False   # anywhere in a notes file: the mark's at its top
+        for lineno, line in enumerate(lines, 1):
+            if not file_marked and WEB_MARK_WORDS in line:
+                file_marked = True
             label, hay = None, line
             if is_conv:
                 said = _conv.match_label(line, _labellers[f])
@@ -227,14 +254,25 @@ def find_text(
             if is_conv:
                 if any(mk for _e, mk in took):
                     marked_hit = True
-            elif WEB_MARK_WORDS in content:
+            elif file_marked:
                 marked_hit = True
 
     where = f"{p}"
+    if not total and p.is_file() and unreadable:
+        # Nothing was searched at all, so say that, and only that. "Not
+        # found" here read as "it isn't there", and a kin checking its own
+        # record concluded its person never said it (19 Dec 2026).
+        why = unread_names[0].rsplit(" (", 1)[-1].rstrip(")")
+        out = (f"find_text: couldn't search {where}: {why}, so nothing in it "
+               f"was looked at. This is not the same as \"not found\".")
+        remind = exec_reminder(agent_name, out)
+        return remind + out + heal_note
     if not total:
         out = f"find_text: \"{text}\" was not found in {where}."
         if p.is_dir():
-            out += f" ({len(files)} text files searched.)"
+            out += (f" ({len(files) - unreadable} text files searched"
+                    + (f"; {unreadable} couldn't be searched, so it may be "
+                       f"in one of those" if unreadable else "") + ".)")
     else:
         head = (f"find_text: \"{text}\" in {where}: {total} match"
                 f"{'' if total == 1 else 'es'}"
@@ -256,8 +294,9 @@ def find_text(
                 f"files; {skipped_files} weren't searched. Search a smaller "
                 f"folder.]")
     if unreadable:
-        out += (f"\n[find_text: {unreadable} file"
-                f"{' was' if unreadable == 1 else 's were'} too big or "
-                f"couldn't be opened, and weren't searched.]")
+        names = ", ".join(unread_names[:10]) + (
+            f" and {len(unread_names) - 10} more" if len(unread_names) > 10
+            else "")
+        out += f"\n[find_text: not searched: {names}.]"
     remind = exec_reminder(agent_name, WEB_MARK_WORDS if marked_hit else out)
     return remind + out + heal_note

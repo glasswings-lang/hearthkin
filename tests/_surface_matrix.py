@@ -344,6 +344,34 @@ CAPABILITIES = [
     ),
 
     Capability(
+        key="waits_out_compaction",
+        what="Waits for a compaction already running on the conversation it "
+             "is about to answer from, then reads it fresh",
+        why="On 19 Dec 2026 a Telegram message arrived mid-compaction and was "
+            "answered from the conversation as it stood a moment before, "
+            "still full: the reply went out at 217,000 tokens, set off "
+            "'please compact' again, and the person paid for it. "
+            "live_compaction_running existed and nothing asked it",
+        markers="wait_for_live_compaction",
+        surfaces={
+            "desktop": Present(
+                markers="_compaction_holds_send",
+                note="The window can't wait without freezing, so it holds "
+                     "what was typed, says why once, and sends it by itself "
+                     "when the compaction is done."),
+            "telegram": Present(
+                note="Direct messages and groups, shared or kept separate, "
+                     "each waiting for its own conversation's compaction."),
+            "discord": Present(
+                note="Shared direct messages, and channels kept separate."),
+            "cron": Present(
+                note="Wake-ups and heartbeats run in the app wait for a "
+                     "compaction a conversation set off; run as their own "
+                     "program there's nothing in that process to wait for."),
+        },
+    ),
+
+    Capability(
         key="sharing_switches",
         what="Builds its history through the one rule for which places see "
              "which: a group or channel switched on for the private side "
@@ -1109,6 +1137,9 @@ ROOMS = {
     # Each kin compacts its own history in the room once it's past its
     # mark, note only (1 Dec 2026).
     "kin_compacts_itself": Present(markers="start_kin_led_compaction_of"),
+    # A kin compacting its history in this room has its turn put off a
+    # second at a time until the compaction is done (19 Dec 2026).
+    "waits_out_compaction": Present(markers="_room_turn_waits_for_compaction"),
     "per_turn_recall": Present(),
     "memory_index_repair": Present(),
     "speaker_attribution": Present(

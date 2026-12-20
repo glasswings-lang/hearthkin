@@ -4,6 +4,8 @@ One cohesive slice of the Hearthkin frame's behavior. Mixed into the
 Hearthkin(wx.Frame) class in hearthkin.pyw; every method here runs with
 the frame as `self`. Moved verbatim — no logic changed.
 """
+import time
+
 from frame_shared import (
     append_failure_log,
     clean_kin_reply,
@@ -51,8 +53,58 @@ def wake_tools_left_out(kin):
 
 class ChatSendMixin:
 
+    def _compaction_holds_send(self):
+        """True when this send has to wait for a compaction, and arranges for
+        it to go by itself afterwards.
+
+        19 Dec 2026: a message sent mid-compaction was answered from the
+        conversation as it stood a moment before, still full, so it went out
+        at nearly the whole window and set off "please compact" again. On
+        Telegram and Discord the reply's thread simply waits
+        (hearthkin_cron.wait_for_live_compaction); the main window can't wait
+        without freezing, so it keeps what you typed, says why once, and
+        checks back every second. When the compaction is done it reads the
+        conversation fresh from disk and sends. Also: a compaction that
+        finished a moment ago, before the 5-second sync noticed, is read in
+        before sending, for the same reason."""
+        kin = self.current_agent
+        if not kin or self.current_room is not None:
+            return False
+        import hearthkin_cron
+        if hearthkin_cron.live_compaction_running(kin):
+            if not getattr(self, "_send_held_since", None):
+                self._send_held_since = time.monotonic()
+                try:
+                    self._compact_say(hearthkin_cron.compaction_wait_line(kin))
+                except Exception:
+                    pass
+            if (time.monotonic() - self._send_held_since
+                    < hearthkin_cron.LIVE_COMPACTION_WAIT_SECS):
+                wx.CallLater(1000, self._send_after_compaction)
+                return True
+        self._send_held_since = None
+        # Anything written since this window last read the file (the
+        # compaction's own row, above all) comes in before the send.
+        try:
+            seen = getattr(self, "_conversation_mtime_seen", None)
+            now = self._stat_conversation_mtime(kin)
+            if now is not None and (seen is None or now > seen):
+                self._reload_active_kin_conversation_from_disk()
+        except Exception:
+            pass
+        return False
+
+    def _send_after_compaction(self):
+        if not self or getattr(self, "_closing", False):
+            return
+        if not getattr(self, "_send_held_since", None):
+            return
+        self._on_send(None)
+
     def _on_send(self, event):
         if self._streaming or self._room_active:
+            return
+        if self._compaction_holds_send():
             return
         user_text = self.input_box.GetValue().strip()
         # Allow sending an image with no text (just the image). Most

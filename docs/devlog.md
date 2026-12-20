@@ -6,6 +6,43 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 19 December 2026 (Claude, with the maintainer), on a branch, not released
+
+Found by bringing a whole year of Claude Code history into a kin.
+
+- **Import from Claude Code's own folder.** Point File, Import history at
+  your `.claude` folder (or use the new Browse folder button, Alt+L) and
+  every conversation in it comes in. Helper agents' own transcripts are
+  left out.
+- **Importing again only adds what's new.** Lines a kin already has are
+  skipped, the way restoring already worked, and the result says how many.
+  The same folder can be imported again whenever there's more.
+- **Every kind of history file names its people,** and the window asks two
+  questions, as groups do: who is the kin, and who is you (Alt+Y). Your
+  lines go in under your own name from Preferences. Claude's files used to
+  come in with no names, a speaker list that said "no speakers detected",
+  a kin-name box that did nothing, and question marks all through the
+  preview.
+- **The preview says where each line lands:** as the kin's own words, as
+  yours, or said to the kin by someone else.
+- **The "who is you" list waits until you stop arrowing** before reading
+  out the summary. It used to speak a long sentence on every arrow press.
+- **A message that arrives while a kin is compacting now waits for it.**
+  One arrived mid-compaction and was answered from the full conversation
+  of a moment before, so it went out at 217,000 tokens and set off "please
+  compact" again, at its person's cost. Now it says one line ("... is
+  compacting the conversation right now and will answer as soon as that's
+  done") and answers from the compacted conversation. This holds on
+  Telegram, Discord, in rooms, in the main window (what you typed is kept
+  and sends itself), and for wake-ups and heartbeats. The surface map has
+  a row for it, so a place that stops waiting is caught.
+- **Searching a big conversation works again.** After the import a kin's
+  conversation was 53 MB, over the search tool's size limit, and every
+  search of it said "not found" with "1 file was too big" on a second
+  line. Big plain-text files are now searched a line at a time (about a
+  second for 53 MB). A file that really can't be searched says so first:
+  "couldn't search ... this is not the same as not found".
+
 ## 17 December 2026 (Claude, with the maintainer), on a branch, not released
 
 - **Someone heard in a group can be set up by name.** A new button on

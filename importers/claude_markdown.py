@@ -202,18 +202,20 @@ def parse(source_path, kin_display_name=None, **_opts):
     # Walk the speaker lines, collecting what falls between them.
     turns = []
     role = None
+    label = None
     buf = []
     for line in lines[first:]:
         m = _SPEAKER_RE.match(line)
         if m:
             if role and "\n".join(buf).strip():
-                turns.append((role, "\n".join(buf).strip()))
-            role = _ROLE_BY_LABEL.get(m.group(1).strip().lower())
+                turns.append((role, label, "\n".join(buf).strip()))
+            label = m.group(1).strip()
+            role = _ROLE_BY_LABEL.get(label.lower())
             buf = []
             continue
         buf.append(line)
     if role and "\n".join(buf).strip():
-        turns.append((role, "\n".join(buf).strip()))
+        turns.append((role, label, "\n".join(buf).strip()))
 
     if not turns:
         raise ValueError(
@@ -232,10 +234,13 @@ def parse(source_path, kin_display_name=None, **_opts):
             "content": f"[hearthkin: imported Claude conversation — {title}]",
             "ts": (baseline.isoformat() if baseline else ""),
         })
-    for n, (r, body) in enumerate(turns):
+    for n, (r, label, body) in enumerate(turns):
         ts = ""
         if baseline is not None:
             ts = (baseline + datetime.timedelta(seconds=30 * (n + 1))
                   ).replace(microsecond=0).isoformat()
-        out.append({"role": r, "content": body, "ts": ts})
+        # The speaker is the label exactly as the file wrote it, so the
+        # import window has names to offer for "who is the kin" and "who
+        # is you".
+        out.append({"role": r, "speaker": label, "content": body, "ts": ts})
     return out, "claude_ai", "claude_markdown"

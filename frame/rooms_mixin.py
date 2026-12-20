@@ -601,7 +601,41 @@ class RoomsMixin:
             self._finish_round()
             return
         kin_name = self._room_active_order[self._room_round_index]
+        if self._room_turn_waits_for_compaction(kin_name):
+            return
         self._stream_one_kin_in_room(kin_name)
+
+    def _room_turn_waits_for_compaction(self, kin_name):
+        """True when this kin is compacting its history in this room right
+        now, and its turn has been put off a second to check again.
+
+        19 Dec 2026: anywhere a kin compacts for itself, a turn taken
+        mid-compaction was built from the history as it stood a moment
+        before, still full, and went out at nearly the whole window. The
+        room keeps its history in this window, so its turn can't simply wait
+        on a thread: it's put off and tried again each second, the line
+        said once, and the turn goes ahead (reading the room fresh, its
+        compaction row included) as soon as the compaction is done. Never
+        longer than hearthkin_cron.LIVE_COMPACTION_WAIT_SECS."""
+        import time
+        import hearthkin_cron
+        room = self.current_room
+        if not room or not hearthkin_cron.live_compaction_running(
+                f"{kin_name}|room:{room}"):
+            self._room_turn_held_since = None
+            return False
+        held = getattr(self, "_room_turn_held_since", None)
+        if not held:
+            self._room_turn_held_since = held = time.monotonic()
+            try:
+                self._compact_say(hearthkin_cron.compaction_wait_line(kin_name))
+            except Exception:
+                pass
+        if time.monotonic() - held >= hearthkin_cron.LIVE_COMPACTION_WAIT_SECS:
+            self._room_turn_held_since = None
+            return False
+        wx.CallLater(1000, self._run_next_kin_in_round)
+        return True
 
     # -- sharing a room with each kin's own conversation (21 Nov 2026) ----
     # The same two switches as a Telegram group or Discord channel, read by

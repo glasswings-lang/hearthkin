@@ -661,8 +661,12 @@ class FileMenuMixin:
         last = (result.get("last_ts") or "")[:10]
         date_part = f" ({first} to {last})" if first and last else ""
         drop_part = f", {dropped} dropped" if dropped else ""
+        skipped = result.get("skipped_duplicates") or 0
+        skip_part = (f", {skipped} already there and skipped"
+                     if skipped else "")
         msg = (
-            f"Imported {written} turns into {kin}{date_part}{drop_part}."
+            f"Imported {written} turns into {kin}{date_part}{drop_part}"
+            f"{skip_part}."
         )
         self._set_status(msg)
         try:

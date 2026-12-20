@@ -198,8 +198,12 @@ def _messages_of(conv):
         body = _text_of(m)
         if not body:
             continue
+        # The speaker is the export's own word for this side ("human" or
+        # "assistant"), so the import window has names to offer for "who
+        # is the kin" and "who is you". Nothing is invented here.
         out.append({
             "role": role,
+            "speaker": (m.get("sender") or "").strip(),
             "content": body,
             "ts": m.get("created_at") or "",
         })

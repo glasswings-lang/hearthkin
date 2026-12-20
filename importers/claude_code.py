@@ -111,6 +111,49 @@ def detect_path(source_path):
         return False
 
 
+def _looks_like_session(path):
+    """detect() on the start of the file only. A session can run to hundreds
+    of megabytes, and listing a whole .claude folder would otherwise read
+    every byte of every one just to recognise them."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return detect(f.read(65536))
+    except OSError:
+        return False
+
+
+def sessions_in(folder):
+    """Every Claude Code session under `folder`, oldest file first, or [].
+
+    So the person can point the import at Claude Code's own folder, rather
+    than copying sessions somewhere first. Accepts any of:
+
+      * `.claude` itself (sessions live in its `projects` folder),
+      * `.claude\\projects` (one folder per place Claude Code was started),
+      * one of those project folders.
+
+    Only the session files sitting directly in a project folder count. The
+    per-session subfolders beside them hold helper agents' own transcripts,
+    which aren't the conversation, the same reason parse() leaves out
+    sidechain turns. A file only counts when it reads as a session, so an
+    OpenClaw folder (also .jsonl) is never mistaken for this."""
+    folder = os.path.abspath(folder)
+    if not os.path.isdir(folder):
+        return []
+    if os.path.isdir(os.path.join(folder, "projects")):
+        folder = os.path.join(folder, "projects")
+    candidates = [os.path.join(folder, n) for n in os.listdir(folder)
+                  if n.lower().endswith(".jsonl")]
+    for name in os.listdir(folder):
+        sub = os.path.join(folder, name)
+        if os.path.isdir(sub):
+            candidates += [os.path.join(sub, n) for n in os.listdir(sub)
+                           if n.lower().endswith(".jsonl")]
+    found = [p for p in candidates
+             if os.path.isfile(p) and _looks_like_session(p)]
+    return sorted(found, key=lambda p: (os.path.getmtime(p), p))
+
+
 # ─── Parse ────────────────────────────────────────────────────────── #
 
 def parse(source_path, kin_display_name, **_opts):
@@ -137,8 +180,13 @@ def parse(source_path, kin_display_name, **_opts):
         body = _text_of(row, role)
         if not body:
             continue
+        # The speaker is the file's own word for this side ("user" or
+        # "assistant"), never a name made up here. The import window lists
+        # speakers and asks which one is the kin and which one is you; a
+        # format that left this out gave it nothing to list.
         msgs.append({
             "role": role,
+            "speaker": row.get("type"),
             "content": body,
             "ts": row.get("timestamp") or "",
         })

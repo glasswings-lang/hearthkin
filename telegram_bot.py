@@ -5206,6 +5206,22 @@ class TelegramBot:
             # turn, again as the persisted `ts` on the stored user turn.
             user_ts = self._user_ts_from_message_date(message_date)
 
+            # A compaction of this conversation still running: wait it out,
+            # then read the conversation fresh, so this reply goes out from
+            # the compacted history and not the full one from a moment ago
+            # (19 Dec 2026: it went out at 217,000 tokens and set off "please
+            # compact" again). Shared with the desktop, that's the main
+            # conversation; a chat kept separate compacts on its own, under
+            # its own place.
+            import hearthkin_cron
+            hearthkin_cron.wait_for_live_compaction(
+                self.agent_name,
+                place=(None if self._user_shares_desktop(user_id)
+                       else f"telegram:{user_id}"),
+                on_wait=lambda: self._send_chunked(
+                    chat_id, "🗜️ " + hearthkin_cron.compaction_wait_line(
+                        self.agent_name)))
+
             # Pull history from the right surface — desktop's
             # conversation.jsonl for share-with-desktop users, the
             # per-user telegram_history slice for everyone else.
@@ -6259,6 +6275,19 @@ class TelegramBot:
                     return
 
             user_ts = self._user_ts_from_message_date(message_date)
+
+            # Same as a direct message: a compaction of this group's
+            # conversation still running is waited out first. A group kept
+            # with the desktop compacts with the main conversation; one kept
+            # apart compacts on its own, under "group:<chat id>".
+            import hearthkin_cron
+            hearthkin_cron.wait_for_live_compaction(
+                self.agent_name,
+                place=(None if self._group_shares_desktop(chat_id)
+                       else f"group:{chat_id}"),
+                on_wait=lambda: self._send_chunked(
+                    chat_id, "🗜️ " + hearthkin_cron.compaction_wait_line(
+                        self.agent_name)))
 
             history = self._compact_for_model(self._load_group_history(chat_id))
 

@@ -27,6 +27,7 @@ import json
 import re
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -1397,6 +1398,57 @@ def live_compaction_running(kin):
         return kin in _LIVE_COMPACTING
 
 
+# How long a message waits for a compaction already running, at most. A
+# memory pass plus a note took about 35 seconds on a 200,000-token history
+# (19 Dec 2026); this leaves plenty of room without hanging forever if a
+# compaction ever wedges.
+LIVE_COMPACTION_WAIT_SECS = 300
+
+
+def wait_for_live_compaction(kin, on_wait=None,
+                             timeout=LIVE_COMPACTION_WAIT_SECS, poll=0.5,
+                             place=None):
+    """If `kin` is compacting the conversation a message is about to be
+    answered from, wait for it to finish, then return, so the caller reads
+    the conversation fresh, compaction included. Returns True when it had to
+    wait.
+
+    `place` None means the kin's main conversation. Otherwise it's the same
+    place name start_kin_led_compaction_of was given for a conversation kept
+    apart: "room:<name>", "telegram:<user id>", "group:<chat id>",
+    "discord:<channel id>". Each place compacts on its own, so a message in
+    one only waits for that one.
+
+    WHY (19 Dec 2026). A message arriving mid-compaction was answered from
+    the conversation as it stood a moment before, still full, so the reply
+    went out at nearly the whole window (217,000 tokens) and set off the
+    "please compact" again, the compaction it had just done counting for
+    nothing and the person paying for the full-size request. This existed
+    as live_compaction_running() and nothing asked it.
+
+    `on_wait()` is called once, before waiting, so the person can be told
+    in one line why the answer is a moment coming. Call this from a worker
+    thread, never the UI thread: it sleeps."""
+    key = kin if not place else f"{kin}|{place}"
+    if not kin or not live_compaction_running(key):
+        return False
+    if on_wait is not None:
+        try:
+            on_wait()
+        except Exception:
+            pass
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while live_compaction_running(key) and time.monotonic() < deadline:
+        time.sleep(poll)
+    return True
+
+
+def compaction_wait_line(kin):
+    """The one line said while a message waits for a compaction."""
+    return (f"{kin} is compacting the conversation right now and will answer "
+            f"as soon as that's done.")
+
+
 def _after_wake_compaction(kin, cfg, time_label):
     """Run kin-led compaction after a successful wake-up, and tell the person
     in one line (journal, and Telegram where wake-ups post). Never raises: a
@@ -1740,6 +1792,12 @@ def _run_isolated(kin, cfg, time_label, prompt, tend_retry=0, destinations=None,
     is gone, so neither a crash nor a kill can leave something that claims to
     be working forever.
     """
+    # A compaction of this kin's conversation running in the app right now
+    # (one a conversation set off): wait it out, so the wake-up reads the
+    # compacted conversation, not the full one (19 Dec 2026; see
+    # wait_for_live_compaction). Run as its own program there's nothing in
+    # this process to wait for, and this returns at once.
+    wait_for_live_compaction(kin)
     marker = None
     try:
         marker = cron_helpers.mark_cron_running(kin, time_label)
@@ -2324,6 +2382,9 @@ def run_heartbeat(kin, cfg, should_stop=None):
     this so a heartbeat that's already running backs off once something
     that actually matters (a distillation, at minimum) needs the model,
     rather than contending with it for the rest of its run."""
+    # Same as a wake-up: a compaction running in the app is waited out first,
+    # so the heartbeat reads the compacted conversation (19 Dec 2026).
+    wait_for_live_compaction(kin)
     woke = datetime.datetime.now()
     model = (cfg.get("model") or "").strip()
     if not model:

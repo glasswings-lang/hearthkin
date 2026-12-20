@@ -1646,6 +1646,20 @@ class DiscordBot:
             {"role": "user", "content": content, "ts": _ts, **_speaker},
             cfg, "discord")
 
+        # A compaction of this conversation still running: wait it out (this
+        # runs on a helper thread, not the event loop), then read the
+        # conversation fresh, so the reply goes out from the compacted
+        # history and not the full one from a moment ago. Same as Telegram;
+        # see hearthkin_cron.wait_for_live_compaction. Kept with the desktop,
+        # that's the main conversation; a channel kept separate compacts on
+        # its own, under its own place.
+        import hearthkin_cron
+        hearthkin_cron.wait_for_live_compaction(
+            self.agent_name,
+            place=None if share else f"discord:{channel_id}",
+            on_wait=lambda: self._post_sync(
+                message.channel, "🗜️ " + hearthkin_cron.compaction_wait_line(
+                    self.agent_name)))
         history = self._channel_history(channel_id, share)
         # The names this reply was shown, so one that opens as one of them is
         # caught (audit, 20 Nov 2026: Discord never passed them).

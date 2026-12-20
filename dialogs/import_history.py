@@ -24,7 +24,7 @@ _DISPLAY_MIN_GAP_SECS = 4.0
 
 from audio import nvda_speak
 from kin_persistence import list_agents, write_imported_memory_log
-from importers import parse_history, parse_many, skype_json
+from importers import claude_code, parse_history, parse_many, skype_json
 
 # The conversation picker asks one question: WHICH conversation from this
 # source. It is always present, because tab order is how this dialog is read
@@ -98,8 +98,12 @@ class ImportHistoryDialog(wx.Dialog):
         self.file_field.Bind(wx.EVT_TEXT, self._on_file_changed)
         browse_btn = wx.Button(panel, label="&Browse…")
         browse_btn.Bind(wx.EVT_BUTTON, self._on_browse)
+        # A folder: Claude Code's .claude folder, or an OpenClaw folder.
+        browse_dir_btn = wx.Button(panel, label="Browse fo&lder…")
+        browse_dir_btn.Bind(wx.EVT_BUTTON, self._on_browse_folder)
         file_row.Add(self.file_field, proportion=1, flag=wx.RIGHT, border=6)
-        file_row.Add(browse_btn)
+        file_row.Add(browse_btn, flag=wx.RIGHT, border=6)
+        file_row.Add(browse_dir_btn)
         body.Add(file_row, flag=wx.EXPAND | wx.BOTTOM, border=10)
 
         # ─── How to combine several files ────────────────────────── #
@@ -231,6 +235,23 @@ class ImportHistoryDialog(wx.Dialog):
         self.kin_name_in_source = wx.TextCtrl(panel)
         self.kin_name_in_source.Bind(wx.EVT_TEXT, self._on_kin_name_changed)
         body.Add(self.kin_name_in_source, flag=wx.EXPAND | wx.BOTTOM, border=10)
+
+        # ─── Who is you ──────────────────────────────────────────── #
+        # The second half of the same question, as groups ask it: which
+        # name is the kin, and which name is you. Your lines land the way
+        # your own messages do on the desktop, bare, with no name in front;
+        # everyone else keeps their name, the way a group does. Picked from
+        # the same list of speakers, never guessed. Left unpicked, nothing
+        # changes from before: every non-kin line keeps its name.
+        you_label = wx.StaticText(
+            panel, label="Who is &you in this file (your lines arrive "
+                         "as your own, with no name in front):")
+        body.Add(you_label, flag=wx.BOTTOM, border=2)
+        self.you_list = wx.ListBox(panel, style=wx.LB_SINGLE)
+        self.you_list.SetMinSize((-1, 80))
+        self.you_list.Bind(wx.EVT_LISTBOX, self._on_you_picked)
+        body.Add(self.you_list, flag=wx.EXPAND | wx.BOTTOM, border=10)
+        self._you_name = ""
 
         # ─── Target kin: existing or new ─────────────────────────── #
         # A StaticText here would label nothing: the next control is a
@@ -481,13 +502,15 @@ class ImportHistoryDialog(wx.Dialog):
             paths = dlg.GetPaths()
         self._set_sources(paths)
 
-    def _set_sources(self, paths):
+    def _set_sources(self, paths, label=None):
         """Adopt a selection of one or more files.
 
         With several, the text field shows a count rather than the paths: a
         screen reader announcing fifty filenames to say "fifty files" is not
         an improvement, and they will not fit anyway. The list itself stays in
-        `_paths`, which is what actually gets parsed.
+        `_paths`, which is what actually gets parsed. `label` replaces the
+        count when there's something better to say, like which folder the
+        conversations came from.
         """
         paths = [p for p in (paths or []) if p]
         self._paths = paths if len(paths) > 1 else []
@@ -496,7 +519,19 @@ class ImportHistoryDialog(wx.Dialog):
         elif paths:
             # Setting this fires EVT_TEXT, which re-parses -- which is what we
             # want, since _paths is already populated above.
-            self.file_field.SetValue(f"({len(paths)} files selected)")
+            self.file_field.SetValue(label or f"({len(paths)} files selected)")
+
+    def _on_browse_folder(self, event):
+        """Pick a folder rather than files: Claude Code's .claude folder (or
+        one inside it), or an OpenClaw session folder. A file picker can't
+        choose a folder, and typing the path was the only way before."""
+        with wx.DirDialog(self, "Pick a folder to import from",
+                          style=wx.DD_DEFAULT_STYLE | wx.DD_DIR_MUST_EXIST) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            folder = dlg.GetPath()
+        self._paths = []
+        self.file_field.SetValue(folder)
 
     def _on_file_changed(self, event):
         if self._file_timer is not None:
@@ -534,6 +569,20 @@ class ImportHistoryDialog(wx.Dialog):
         both read the archive) and chain into the parse worker."""
         if not self or path != self.file_field.GetValue().strip():
             return
+        # A Claude Code folder (.claude, its projects folder, or one project):
+        # every conversation in it becomes the selection, helper agents' own
+        # transcripts left out. So the person points at Claude Code's own
+        # folder every time, and with lines already there skipped on import,
+        # only what's new arrives. Checked before the OpenClaw folder route,
+        # and only claims a folder whose files really read as sessions.
+        if os.path.isdir(path):
+            sessions = claude_code.sessions_in(path)
+            if sessions:
+                self._set_sources(
+                    sessions,
+                    label=f"({len(sessions)} Claude Code conversations "
+                          f"from {path})")
+                return
         # Guess the kin name from the filename for Telegram exports.
         # ChangeValue (not SetValue) so this doesn't re-enter the
         # kin-name EVT_TEXT handler.
@@ -614,18 +663,9 @@ class ImportHistoryDialog(wx.Dialog):
         if self._parsed is None:
             return
         msgs, _source_label, fmt = self._parsed
-        if fmt in ("telegram", "hand_authored", "plain"):
-            kin_name = self.kin_name_in_source.GetValue().strip()
-            for m in msgs:
-                speaker = m.get("speaker")
-                role = "assistant" if speaker == kin_name else "user"
-                m["role"] = role
-                if role == "user":
-                    # Bare — the reading surface adds the bracket. See
-                    # chat_helpers.speaker_attribution_prefix.
-                    m["sender_attribution"] = speaker
-                else:
-                    m.pop("sender_attribution", None)
+        if fmt in _ROLE_FROM_NAME:
+            # _refresh_parse_display applies the names (see _apply_names),
+            # so a keystroke here is a repaint, not a re-parse.
             self._refresh_parse_display()
         else:
             self._start_parse_worker()
@@ -793,8 +833,17 @@ class ImportHistoryDialog(wx.Dialog):
             for name, n in counts.most_common():
                 self._speaker_rows.append(name)
                 rows.append(f"{name} — {n:,} turns")
+        # A new file may not have the name picked for you last time.
+        if self._you_name not in self._speaker_rows:
+            self._you_name = ""
         try:
             self.speaker_list.Set(rows or ["(no speakers detected)"])
+            # Same speakers, with a first row that means "nobody picked",
+            # so the answer can always be taken back.
+            self.you_list.Set([_YOU_NOBODY] + rows)
+            self.you_list.SetSelection(
+                self._speaker_rows.index(self._you_name) + 1
+                if self._you_name else 0)
         except Exception:
             return
         if not rows:
@@ -802,6 +851,28 @@ class ImportHistoryDialog(wx.Dialog):
         current = self.kin_name_in_source.GetValue().strip()
         if current in self._speaker_rows:
             self.speaker_list.SetSelection(self._speaker_rows.index(current))
+
+    def _on_you_picked(self, _event):
+        """Picking your name in the second list: your lines become your own,
+        with no name in front. The first row takes the answer back.
+
+        Waits until the arrowing stops, through the SAME timer the kin list
+        and typing use. Applying it on every arrow press repainted the
+        summary each time, and the summary is spoken, so NVDA was handed a
+        long sentence per keypress on top of the name you'd landed on. It
+        was cheap for the computer and hard on the ear. Now you hear the
+        name as you arrow, and the summary once, when you stop."""
+        idx = self.you_list.GetSelection()
+        if idx == wx.NOT_FOUND:
+            return
+        name = self._speaker_rows[idx - 1] if 0 < idx <= len(
+            self._speaker_rows) else ""
+        if name == self._you_name:
+            return
+        self._you_name = name
+        if self._kin_name_timer is not None:
+            self._kin_name_timer.Stop()
+        self._kin_name_timer = wx.CallLater(300, self._refresh_parse_display)
 
     def _on_speaker_picked(self, _event):
         """Selecting a speaker writes it into the kin-name field, which
@@ -842,6 +913,7 @@ class ImportHistoryDialog(wx.Dialog):
             return
         msgs, _source_label, fmt = self._parsed
         kin_name = self.kin_name_in_source.GetValue().strip()
+        _apply_names(msgs, fmt, kin_name, self._you_name)
         self._show(fmt=_format_label(fmt))
 
         # Speaker distribution in the preview helps the operator notice
@@ -856,11 +928,20 @@ class ImportHistoryDialog(wx.Dialog):
         # to hear whether the right person was chosen or the wrong one.
         # Only the name makes the mistake audible.
         who = kin_name or "nobody yet"
-        speaker_count = len(getattr(self, "_speaker_rows", []) or [])
+        # Who the rest are, in words: you (by the name picked for you) and
+        # anyone else, counted. Speakers that are neither the kin nor you.
+        others = [s for s in (getattr(self, "_speaker_rows", []) or [])
+                  if s not in (kin_name, self._you_name)]
+        parts = []
+        if self._you_name:
+            parts.append(f"you ({self._you_name})")
+        if others:
+            parts.append(f"{len(others)} other "
+                         f"{'person' if len(others) == 1 else 'people'}")
+        rest = " and ".join(parts) or "everyone else"
         line = (f"{len(msgs)} messages. {kin_turns:,} from {who} become "
                 f"the kin's own words; {other_turns:,} from "
-                f"{max(0, speaker_count - 1)} other people become things "
-                f"said to them. {first} to {last}.")
+                f"{rest} become things said to them. {first} to {last}.")
         # Say plainly when sources were dropped. A silent skip in a fifty-file
         # import is how you end up with a corpus that is quietly missing
         # something and no record of what.
@@ -875,7 +956,9 @@ class ImportHistoryDialog(wx.Dialog):
             line += f" From {len(self._paths)} files, {mode}."
         self._show(status=line, speak=True)
 
-        self.preview.SetValue(_render_preview(msgs[:10]))
+        self.preview.SetValue(_render_preview(
+            msgs[:10], kin_name, self._you_name,
+            _person_name(self.GetParent())))
         self.import_btn.Enable(bool(msgs) and bool(kin_name))
 
     def _on_import(self, event):
@@ -884,8 +967,21 @@ class ImportHistoryDialog(wx.Dialog):
         msgs, source_label, fmt = self._parsed
 
         kin_name_in_source = self.kin_name_in_source.GetValue().strip()
+        # Settle the names from the two answers as they stand right now: a
+        # name typed a moment ago may still be waiting out the typing delay.
+        _apply_names(msgs, fmt, kin_name_in_source, self._you_name)
+        # Your lines go in under YOUR name, the one set in Preferences, not
+        # the file's word for your side ("user", "human"). Otherwise every
+        # line of yours carried that word as a name, and the note at the top
+        # told the kin you "went by 'user'". Done on copies, so a failed
+        # import leaves the window's answers as they were.
+        msgs = _as_you(msgs, self._you_name, _person_name(self.GetParent()))
+        # With several files the field holds a summary, not a path, and its
+        # last bit read as a file name: "(projects))" in the kin's note.
+        filename = (f"{len(self._paths)} files" if self._paths
+                    else os.path.basename(self.file_field.GetValue()))
         source_description = _describe_source(
-            os.path.basename(self.file_field.GetValue()),
+            filename,
             kin_name_in_source,
             fmt,
         )
@@ -1078,6 +1174,8 @@ def _describe_source(filename, kin_display_name, fmt):
     # Claude's formats fell through to the Telegram wording below, so a kin
     # was told its Claude history was a Telegram archive.
     if fmt == "claude_code":
+        if _is_file_count(filename):
+            return f"Claude Code working sessions ({filename})"
         return f"a Claude Code working session ({filename})"
     if fmt in ("claude_json", "claude_markdown"):
         return f"a Claude conversation history ({filename})"
@@ -1087,15 +1185,103 @@ def _describe_source(filename, kin_display_name, fmt):
     return f"a chat archive ({filename})"
 
 
-def _render_preview(msgs):
-    """Compact preview block for the read-only TextCtrl."""
+def _is_file_count(filename):
+    """True for the "<n> files" a multi-file import passes as its name."""
+    return bool(re.fullmatch(r"\d+ files", filename or ""))
+
+
+def _person_name(frame):
+    """The person's own name, from Preferences, or "" if it isn't set."""
+    config = getattr(frame, "config", None) or {}
+    return (config.get("user_name") or "").strip()
+
+
+def _as_you(msgs, you_name, person_name):
+    """Copies of `msgs` with your lines under your own name.
+
+    Lines from the name picked as you get `person_name` (from Preferences)
+    as their speaker, so the kin's history and the note at the top call you
+    by name rather than by the file's word for your side. Nothing else
+    changes. Without both a pick and a name, the lines are left as they
+    are."""
+    if not (you_name and person_name):
+        return msgs
+    out = []
+    for m in msgs:
+        if (m.get("role") == "user"
+                and (m.get("speaker") or "").strip() == you_name):
+            m = dict(m, speaker=person_name)
+        out.append(m)
+    return out
+
+
+# First row of the who-is-you list: no answer yet, or the answer taken back.
+_YOU_NOBODY = "(nobody picked: everyone but the kin keeps their name)"
+
+# Formats whose roles come from speaker names alone, so the window can say
+# who is the kin without re-parsing. The three Claude formats name their
+# sides with the file's own words ("user"/"assistant", "human"), so they
+# are answered the same way as a Telegram export: you pick the name.
+_ROLE_FROM_NAME = {"telegram", "hand_authored", "plain",
+                   "claude_code", "claude_json", "claude_markdown"}
+# Of those, the ones whose non-kin lines carry their name in front, the
+# way a group does. The Claude formats are always two people, so before
+# "who is you" existed their lines had no name in front, and they still
+# don't unless someone picks otherwise.
+_NAME_IN_FRONT = {"telegram", "hand_authored", "plain"}
+
+
+def _apply_names(msgs, fmt, kin_name, you_name):
+    """Settle who said what from the two answers in the window: which name
+    is the kin, and which name is you. Safe to run again and again.
+
+    Lines from the kin's name become the kin's own words. Lines from your
+    name are yours, with no name in front, the way your messages are on
+    the desktop. Anyone else keeps their name in front, the way a group
+    does. Formats that work out roles while parsing (Skype, Kindroid) keep
+    those roles; only the "you" answer applies to them."""
+    for m in msgs:
+        if m.get("role") == "system":
+            continue
+        speaker = (m.get("speaker") or "").strip()
+        # Until the kin is named, leave the roles as the parse set them:
+        # sorting by an empty name would file everyone as not-the-kin.
+        if fmt in _ROLE_FROM_NAME and speaker and kin_name:
+            m["role"] = "assistant" if speaker == kin_name else "user"
+        if m.get("role") != "user":
+            m.pop("sender_attribution", None)
+        elif you_name and speaker == you_name:
+            m.pop("sender_attribution", None)
+        elif fmt in _NAME_IN_FRONT and speaker:
+            # Bare: the reading surface adds the bracket. See
+            # chat_helpers.speaker_attribution_prefix.
+            m["sender_attribution"] = speaker
+
+
+def _render_preview(msgs, kin_name="", you_name="", person_name=""):
+    """Compact preview block for the read-only TextCtrl.
+
+    Each line gives the speaker's name as the file has it, then where the
+    line lands: as the kin's own words, as yours, or said to the kin by
+    someone else. Hearthkin's own markers say "Hearthkin". It used to print
+    the bare role and "(?)" for any format without names, which read as
+    broken and told you nothing about where a line would go."""
     lines = []
     for m in msgs:
         role = m.get("role", "?")
-        speaker = m.get("speaker", "?")
+        speaker = (m.get("speaker") or "").strip()
+        if role == "system":
+            who = "Hearthkin"
+        elif role == "assistant":
+            who = f"{speaker or kin_name or 'kin'}, as the kin"
+        elif you_name and speaker == you_name:
+            # Your lines go in under your own name (see _as_you), so say it.
+            who = f"{person_name or speaker}, as you"
+        else:
+            who = f"{speaker or 'someone'}, to the kin"
         ts = m.get("ts", "?")
         content = (m.get("content") or "").replace("\n", " / ")
         if len(content) > 100:
             content = content[:97] + "…"
-        lines.append(f"[{ts}] {role:9} ({speaker}): {content}")
+        lines.append(f"[{ts}] {who}: {content}")
     return "\n".join(lines)
