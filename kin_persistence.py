@@ -36,6 +36,7 @@ import time
 import unicodedata
 from pathlib import Path
 
+import app_limits
 import tools as _tools_pkg
 from hearthkin_paths import config_dir, home_override
 from tools._io import robust_decode as _robust_decode
@@ -492,6 +493,9 @@ DEFAULT_CONFIG = {
     # 0 = don't send keep_alive (use the Ollama server's own default);
     # N > 0 = keep it N minutes. App-level, like the other embed settings.
     "embed_keep_alive_min": 30,
+    # Every size and time limit a person can feel (app_limits.py, 22 Dec
+    # 2026), set in Preferences, Running tab, "Size and time limits".
+    **app_limits.DEFAULTS,
     # Which Ollama machine runs the embedding model for semantic memory
     # search. App-level (memory search is app-wide, not per-kin). Stored
     # like a kin's machine — "" or "This machine" = localhost, or a URL /
@@ -637,6 +641,8 @@ DEFAULT_ROOM_CONFIG = {
     # and one line for each thing a reply block did. On unless switched off.
     "show_tool_calls": True,
     "show_block_actions": True,
+    "show_tool_summary": True,
+    "show_recall_summary": True,
     "context_note": "",           # optional addition to each kin's system prompt while in this room
     "max_auto_rounds": 10,        # hard cap on consecutive auto-rounds
     "auto_inactivity_min": 15,    # auto-pauses after N minutes of no user input
@@ -969,6 +975,9 @@ DEFAULT_AGENT_CONFIG = {
     "recall_enabled": True,
     "recall_budget_pct": 0.18,
     "recall_max_items": 6,
+    # A kin that can open files gets pointers to its notes, not the notes:
+    # how many, at most, on one turn (memory_recall, hint mode).
+    "recall_hint_items": 3,
     "recall_fence": [],
     "recall_boost": [],
     # How hard a note has to work to earn a place. Every other dial above is a
@@ -1147,6 +1156,10 @@ DEFAULT_AGENT_CONFIG = {
     # Telegram's and Discord's own switches do there. On unless switched off.
     "desktop_show_tool_calls": True,
     "desktop_show_block_actions": True,
+    # The lines under a reply, as on Telegram and Discord (22 Dec 2026):
+    # which tools it used, and which memories it drew on.
+    "desktop_show_tool_summary": True,
+    "desktop_show_recall_summary": True,
     "heartbeat_unconfined_files": False,
     # And the desktop (12 Dec 2026): off, the desktop chat's file tools reach
     # anywhere, as they always have; on, they stay in the kin's folder and
@@ -1495,6 +1508,14 @@ DEFAULT_AGENT_CONFIG = {
     # unaffected and still fires immediately. See
     # Hearthkin._maybe_auto_distill.
     "distill_backlog_pace_mins": 30,
+    # Note-taking passes, in tokens (Memory tab, 19 Dec 2026): how much
+    # conversation one pass is handed, and how much room its notes get.
+    # Passes were sized by the whole window and the notes' room was fixed in
+    # the code at 6,000; a kin with a big window lost most of its notes. See
+    # frame_shared.distill_pass_tokens / distill_note_tokens. Both default to
+    # sizes the context picker offers, so its list and its text agree.
+    "distill_pass_tokens": 32768,
+    "distill_note_tokens": 8192,
     # Per-(distill scope) bookmark — how many messages of that scope's
     # history have already been folded into memory.md. Incremental
     # distillation reads only turns after the bookmark. {scope_key: int};
@@ -1533,7 +1554,9 @@ DEFAULT_DISTILL_PROMPT = (
     "bookmark for each part of the stretch, in order, like this:\n\n"
     "## #12-#40 · what this part was, in a few words\n"
     "One or two plain sentences, in the first person, on what happened and "
-    "what it meant to you.\n"
+    "what it meant to you. Name what it felt like, for you and for them: if a "
+    "part was hard, tender, funny or a relief, say so. A bookmark that only "
+    "lists what happened is not finished.\n"
     "- <their name>: \"their exact words, copied from the conversation\"\n"
     "- me: \"my exact words\"\n\n"
     "Rules, all of them checked afterwards by plain code against the rows:\n\n"
@@ -2756,7 +2779,7 @@ def _parse_cost_field(s):
         return None
 
 
-def parse_usage_log(max_lines=2000):
+def parse_usage_log(max_lines=0):
     """Read usage.log and return a list of structured dicts:
 
         [{"ts": datetime, "kin": str, "model": str, "in": int,
@@ -2775,10 +2798,9 @@ def parse_usage_log(max_lines=2000):
     report one, or on older log lines).
 
     Returns newest-last (file order). `max_lines` caps how many of
-    the most recent lines are read — usage.log can grow large over
-    months and the UI doesn't need every historical row to summarize
-    "today" or "last week." Default 2000 covers heavy use for several
-    weeks and parses in well under a second.
+    the most recent lines are read; 0, the default, reads them all. It was
+    2,000, which made the totals for a long range too small without saying
+    so (22 Dec 2026).
 
     Lines that don't match the canonical shape (manually-edited file,
     older format, header comments) are skipped silently. Cost field
@@ -3128,7 +3150,11 @@ def _sniff_image_format(data):
 # base64 ~33% inflation when we wrap for OpenRouter. Bigger images
 # get rejected client-side with an actionable message rather than
 # sent and 400-rejected by the provider.
-MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+def picture_too_big(size):
+    """Why a picture of `size` bytes wasn't taken, and where that's set."""
+    return (f"it's {size / (1024 * 1024):.1f} MB, over the "
+            f"{app_limits.limit('limit_picture_mb')} MB limit for pictures "
+            f"(Preferences, Running tab, Size and time limits)")
 
 # Track the active conversation's attachment usage so we don't
 # orphan files forever. (Right now: never auto-prune. The kin
@@ -3165,11 +3191,8 @@ def save_attachment(kin_name, src_path, *, mime_type=None):
         size = src.stat().st_size
     except OSError as e:
         raise ValueError(f"Couldn't stat attachment: {e}")
-    if size > MAX_ATTACHMENT_BYTES:
-        mb = size / (1024 * 1024)
-        raise ValueError(
-            f"Image is {mb:.1f} MB — over the {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB cap."
-        )
+    if app_limits.over(size, "limit_picture_mb"):
+        raise ValueError(picture_too_big(size))
     if size == 0:
         raise ValueError("Image file is empty (0 bytes).")
 
@@ -3194,11 +3217,8 @@ def save_attachment_bytes(kin_name, data, *, mime_type, ext_hint=None):
     where the caller passed no mime_type)."""
     if not isinstance(data, (bytes, bytearray)):
         raise ValueError("save_attachment_bytes needs bytes-like data")
-    if len(data) > MAX_ATTACHMENT_BYTES:
-        mb = len(data) / (1024 * 1024)
-        raise ValueError(
-            f"Image is {mb:.1f} MB — over the {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB cap."
-        )
+    if app_limits.over(len(data), "limit_picture_mb"):
+        raise ValueError(picture_too_big(len(data)))
     if len(data) == 0:
         raise ValueError("Image bytes are empty.")
     if mime_type:
@@ -7689,7 +7709,7 @@ def save_kin_tools(name, enabled):
 # Cap so an anchor can't quietly become the biggest thing in every send. It
 # rides EVERY message for that kin, so this is a real recurring cost -- a
 # generous ceiling, not a target. Excerpts, not an archive.
-VOICE_ANCHOR_MAX_CHARS = 8000
+# How much of it is used is the person's: app_limits "limit_anchor_chars".
 
 
 def voice_anchor_path(kin_name):
@@ -7702,7 +7722,7 @@ def voice_anchor_path(kin_name):
 def load_voice_anchor(kin_name):
     """A kin's own words, verbatim, or "" if it has no anchor.
 
-    Truncated at VOICE_ANCHOR_MAX_CHARS on a paragraph boundary where one is
+    Cut at the "limit_anchor_chars" setting (0 = never), on a paragraph boundary where one is
     near, so a cut never lands mid-sentence and reads as the kin trailing off.
     """
     if not kin_name:
@@ -7715,11 +7735,12 @@ def load_voice_anchor(kin_name):
     except Exception as e:
         append_failure_log("save_failures.log", kin_name, "load_voice_anchor", e)
         return ""
-    if len(text) <= VOICE_ANCHOR_MAX_CHARS:
+    most = app_limits.limit("limit_anchor_chars")
+    if not most or len(text) <= most:
         return text
-    cut = text[:VOICE_ANCHOR_MAX_CHARS]
+    cut = text[:most]
     para = cut.rfind("\n\n")
-    if para > VOICE_ANCHOR_MAX_CHARS * 0.6:
+    if para > most * 0.6:
         cut = cut[:para]
     return cut.rstrip()
 

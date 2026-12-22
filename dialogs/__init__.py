@@ -44,6 +44,7 @@ from .edit_kin import EditKinDialog
 from .edit_message import EditMessageDialog
 from .prompt_updates import PromptUpdatesDialog
 from .dictation_settings import DictationSettingsDialog
+from .limits import LimitsDialog
 from .recall_settings import RecallSettingsDialog
 from .exec_approval import ExecApprovalDialog
 from .import_history import ImportHistoryDialog
@@ -77,6 +78,7 @@ __all__ = [
     "EditMessageDialog",
     "PromptUpdatesDialog",
     "DictationSettingsDialog",
+    "LimitsDialog",
     "RecallSettingsDialog",
     "ExecApprovalDialog",
     "ImportHistoryDialog",

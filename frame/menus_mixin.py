@@ -1219,10 +1219,8 @@ class MenusMixin:
         # then announced the transcript (the main thing on screen) as a
         # bare unnamed "edit, read only". The buddy-label pattern is the
         # only one that works reliably here.
-        self.chat_display = wx.TextCtrl(
-            parent,
-            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP | wx.HSCROLL | wx.TE_RICH2,
-        )
+        from message_list import MessageList
+        self.chat_display = MessageList(parent, actions=self)
         self.chat_display.SetName("Conversation")   # kept as belt-and-suspenders
         # "Load older messages" button — only visible when the current render
         # window doesn't cover the full conversation. Sits ABOVE chat_display

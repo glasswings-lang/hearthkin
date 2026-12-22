@@ -59,8 +59,8 @@ def check(label, cond):
 # Every message costs a flat 100 (estimated) tokens regardless of
 # content, num_ctx is pinned at 10000 and the summarizer's own context
 # length is unknown (falls back to num_ctx), so budget_ctx=10000,
-# reserve=8000 (_DISTILL_RESERVE_TOKENS, soul/memory both mocked to 0
-# tokens), giving budget=max(2048, 10000-8000)=2048 -> exactly 20
+# reserve = the default notes' room, 8192 (instructions, soul and memory all
+# mocked to 0 tokens), giving budget=max(2048, 10000-8192)=2048 -> exactly 20
 # messages fit in one bite by token budget alone (2048 // 100 = 20).
 # Small, round, and enough to build both "day fits in one bite" and
 # "day needs two bites" fixtures without huge conversations.

@@ -51,7 +51,7 @@ class EditMessageDialog(wx.Dialog):
     dialog presents them newest-first so the most recent turn is the
     default selection — that's the one being edited nearly every time."""
 
-    def __init__(self, parent, editable):
+    def __init__(self, parent, editable, pick=None):
         super().__init__(
             parent,
             title="Edit a message",
@@ -66,7 +66,9 @@ class EditMessageDialog(wx.Dialog):
         pick_label = wx.StaticText(panel, label="Message to &edit:")
         self.pick = wx.Choice(panel, choices=self._build_choice_labels())
         if self._entries:
-            self.pick.SetSelection(0)
+            self.pick.SetSelection(next(
+                (n for n, (i, _m) in enumerate(self._entries) if i == pick),
+                0))
         self.pick.Bind(wx.EVT_CHOICE, self._on_pick_change)
 
         text_label = wx.StaticText(panel, label="Message &text:")
@@ -97,7 +99,8 @@ class EditMessageDialog(wx.Dialog):
         outer.Add(panel, proportion=1, flag=wx.EXPAND | wx.ALL, border=12)
         self.SetSizer(outer)
 
-        self.pick.SetFocus()
+        # Opened on one message: straight to its words.
+        (self.pick if pick is None else self.text).SetFocus()
 
     def _build_choice_labels(self):
         labels = []

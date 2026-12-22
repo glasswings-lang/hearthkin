@@ -31,12 +31,7 @@ def check(label, cond):
         _fails.append(label)
 
 
-class Display:
-    def __init__(self):
-        self.text = ""
-
-    def AppendText(self, t):
-        self.text += t
+from _list_display import ListDisplay as Display  # noqa: E402
 
 
 class Fake:

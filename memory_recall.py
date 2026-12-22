@@ -139,6 +139,13 @@ _HINT_MIN_OVERLAP = 3
 _HINT_SNIPPET_CHARS = 60
 
 
+def _int_or(value, default):
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def _kin_memory_dir(kin_name, kin_dir=None):
     base = Path(kin_dir) if kin_dir else kin_folder(kin_name)
     return base / "memory"
@@ -442,6 +449,7 @@ def build_recall_block(
     speaker_names=(),
     include_journals=False,
     hint=False,
+    hint_items=None,
     held=(),
 ):
     """Return (block_text_or_None, used_items).
@@ -463,7 +471,7 @@ def build_recall_block(
             kin_name, recent_messages, budget_tokens, max_items,
             fence, boost, semantic, embed_model, embed_timeout, kin_dir, frame,
             min_overlap, distinctive_frac, min_block_chars, speaker_names,
-            include_journals, hint, held)
+            include_journals, hint, held, hint_items)
     except Exception:
         # Fail soft: a memory-retrieval bug must never break a reply.
         return None, []
@@ -474,7 +482,8 @@ def _build_recall_block_inner(kin_name, recent_messages, budget_tokens,
                               embed_timeout, kin_dir, frame,
                               min_overlap=None, distinctive_frac=None,
                               min_block_chars=None, speaker_names=(),
-                              include_journals=False, hint=False, held=()):
+                              include_journals=False, hint=False, held=(),
+                              hint_items=None):
     if not budget_tokens or budget_tokens <= 0:
         return None, []
     if hint and min_overlap is None:
@@ -619,7 +628,8 @@ def _build_recall_block_inner(kin_name, recent_messages, budget_tokens,
         # the size cap nor the budget has anything to measure. One mention per
         # log and a short list: the kin opens what it wants with read_file.
         for score, rel, lineno, ctext in scored:
-            if len(used) >= min(max_items, _HINT_MAX_ITEMS):
+            if len(used) >= (max_items if hint_items is None
+                             else hint_items):
                 break
             if rel in per_source:
                 continue
@@ -1043,6 +1053,7 @@ def inject_into_messages(messages, kin_name, *, num_ctx, cfg=None, kin_dir=None,
             speaker_names=speaker_names,
             include_journals=bool(cfg.get("recall_include_journals", False)),
             hint=hint,
+            hint_items=_int_or(cfg.get("recall_hint_items"), _HINT_MAX_ITEMS),
             held=held,
         )
         if not block:

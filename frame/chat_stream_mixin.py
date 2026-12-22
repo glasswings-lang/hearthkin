@@ -427,6 +427,12 @@ class ChatStreamMixin:
         threading.Thread(target=_worker, daemon=True).start()
 
     def _persist_current_conversation(self):
+        """Save the open kin's conversation, then tie the message list to
+        what's saved."""
+        self._save_open_conversation()
+        self._sync_message_list()
+
+    def _save_open_conversation(self):
         """Save self.conversation. Always writes the kin's auto-persist file
         (`~/.hearthkin/kin/<name>/conversation.jsonl`); when the user has
         opened or saved a named snapshot (`current_convo_file` set), also
@@ -650,9 +656,9 @@ class ChatStreamMixin:
                 # 2026).
                 _norm = " ".join(salvaged_content.split())
                 if _norm and _norm in " ".join(painted_before_tools.split()):
-                    self.chat_display.AppendText("\n")
+                    pass
                 else:
-                    self.chat_display.AppendText(salvaged_content + "\n")
+                    self.chat_display.AppendText(salvaged_content)
                     self._maybe_speak_sentence(salvaged_content)
                 reply_to_save = salvaged_content
                 self._salvaged_intermediate = True
@@ -662,7 +668,7 @@ class ChatStreamMixin:
                     f"{model_name} [salvaged]", raw_reply)
             else:
                 empty_marker = "[no reply produced]"
-                self.chat_display.AppendText(empty_marker + "\n")
+                self.chat_display.note(empty_marker)
                 reply_to_save = empty_marker
                 self._salvaged_intermediate = False
                 self._salvaged_tool_names = []
@@ -691,7 +697,7 @@ class ChatStreamMixin:
                 # sentence boundary, but it's still part of the
                 # reply the user wants to hear.
                 self._maybe_speak_sentence(remainder)
-            self.chat_display.AppendText("\n")
+            self.chat_display.finish()
             # Strip any leading "[YYYY-MM-DD HH:MM]" prefix the kin
             # echoed from the timestamp-grounding context the user/
             # assistant turns are prefixed with. The block header above
@@ -727,11 +733,7 @@ class ChatStreamMixin:
         # versions placed it before, which broke under sentence-by-sentence
         # streaming — see the splitting comment above.
         if thinking and show_thinking:
-            display_text = f"\n{'─' * 40}\n💭 Reasoning:\n{thinking}\n{'─' * 40}\n"
-            start_pos = self.chat_display.GetLastPosition()
-            self.chat_display.AppendText(display_text)
-            end_pos = self.chat_display.GetLastPosition()
-            self.chat_display.SetStyle(start_pos, end_pos, self._reasoning_style)
+            self.chat_display.note(f"Reasoning:\n{thinking}")
 
         ts = now_iso()
         # User turn is already in self.conversation + persisted —
@@ -780,6 +782,11 @@ class ChatStreamMixin:
                 if cap > 0 and len(thinking) > cap:
                     thinking = thinking[:cap] + "\n... [reasoning truncated]"
                 assistant_msg["thinking"] = thinking
+            # Which memories it drew on, for the "recalled" footer.
+            from chat_items import recalled_names
+            _names = recalled_names(getattr(self, "_last_recall_used", None))
+            if _names:
+                assistant_msg["recalled"] = _names
             self.conversation.append(assistant_msg)
             # Stopped at the reply-length cap: say so, and tell the kin, as
             # on every surface (21 Nov 2026). It used to look as if the kin
@@ -788,7 +795,7 @@ class ChatStreamMixin:
             self._cut_off_for = None
             if _cut and _cut[0] == gen and _cut[1]:
                 from chat_helpers import CUT_OFF_LINE, cut_off_note_row
-                self.chat_display.AppendText(CUT_OFF_LINE + "\n")
+                self.chat_display.note(CUT_OFF_LINE)
                 self.conversation.append(cut_off_note_row(
                     self.current_agent, ts=ts))
         # When the assistant turn was salvaged from a tool-loop's
@@ -840,8 +847,7 @@ class ChatStreamMixin:
                 # The person reads plain lines (the same as Telegram and
                 # Discord), not the note written for the kin (23 Nov 2026).
                 if _lines and self._desktop_shows("block_actions"):
-                    self.chat_display.AppendText(
-                        "\n" + "\n".join(_lines) + "\n")
+                    self.chat_display.note("\n".join(_lines))
             except Exception as e:
                 append_failure_log("kin_messages.log", self.current_agent,
                                    "wake-up in chat", e)
@@ -1297,7 +1303,7 @@ class ChatStreamMixin:
                 f"waiting. {_retry}"
             )
         try:
-            self.chat_display.AppendText(chat_msg)
+            self.chat_display.note(chat_msg)
         except Exception:
             pass
         try:
@@ -1365,7 +1371,7 @@ class ChatStreamMixin:
         self._user_turn_persisted = False
         if unpainted:
             self.chat_display.AppendText(unpainted)
-        self.chat_display.AppendText(f"\n[error: {msg}]\n")
+        self.chat_display.note(f"[error: {msg}]")
         # Kept on disk like Telegram's and Discord's, so an error that was
         # only spoken once can still be found later (audit, 21 Nov 2026).
         append_failure_log("desktop_failures.log", self.current_agent or "?",
@@ -1425,13 +1431,20 @@ class ChatStreamMixin:
             self._streaming = False
             partial = self._stream_buf
             unpainted = partial[self._paint_cursor:]
+            # Words shown before a tool call are kept too: they were on
+            # screen, and gone the next time the room was opened.
+            _before = list(getattr(self, "_room_said_before", None) or [])
+            self._room_painted, self._room_said_before = "", []
+            if _before:
+                partial = "\n\n".join(_before + ([partial] if partial.strip()
+                                                 else []))
             self._stream_buf = ""
             self._think_buf = ""
             self._paint_cursor = 0
             if partial:
                 if unpainted:
                     self.chat_display.AppendText(unpainted)
-                self.chat_display.AppendText("\n[stopped]\n")
+                self.chat_display.note("[stopped]")
                 ts = now_iso()
                 # Apply the FULL anti-impersonation cleanup before saving
                 # the partial reply. The previous code only stripped the
@@ -1477,8 +1490,9 @@ class ChatStreamMixin:
                         "save_room_conversation (stop partial)",
                         e,
                     )
+                self._sync_message_list()
             else:
-                self.chat_display.AppendText("\n[stopped]\n")
+                self.chat_display.note("[stopped]")
             # Force-close the current round (don't run remaining members)
             self._room_active = False
             self._room_round_index = len(self._room_active_order)
@@ -1498,7 +1512,7 @@ class ChatStreamMixin:
         # it also cuts short the model call in flight via should_stop.
         if not self._streaming and (getattr(self, "_park_workers", None) or set()):
             self._stream_id += 1
-            self.chat_display.AppendText("\n[stopped]\n")
+            self.chat_display.note("[stopped]")
             self.send_btn.Enable()
             self.stop_btn.Disable()
             self._set_status("Stopped.")
@@ -1521,7 +1535,7 @@ class ChatStreamMixin:
         if partial:
             if unpainted:
                 self.chat_display.AppendText(unpainted)
-            self.chat_display.AppendText("\n[stopped]\n")
+            self.chat_display.note("[stopped]")
             ts = now_iso()
             # User turn is already persisted (saved at send time so
             # a hang doesn't eat the message) — only need to add the
@@ -1551,7 +1565,7 @@ class ChatStreamMixin:
             self._persist_current_conversation()
             self._log(f"MODEL (partial, stopped): {partial}")
         else:
-            self.chat_display.AppendText("\n[stopped]\n")
+            self.chat_display.note("[stopped]")
             # No partial reply — user message already saved at send
             # time, so it's preserved across the stop. Clear the flag
             # so the next turn doesn't think there's a stale persisted
@@ -1694,7 +1708,7 @@ class ChatStreamMixin:
                          f"{getattr(self, 'current_agent', None) or 'the kin'}"
                          "'s reply.")
 
-    def _on_edit_message(self, event):
+    def _on_edit_message(self, event, row=None):
         """Chat -> Edit a message... (Ctrl+E). Open a dialog listing the
         past turns in the currently-active conversation (1-on-1 or room),
         let the user rewrite one in place, persist, re-render.
@@ -1739,7 +1753,9 @@ class ChatStreamMixin:
             return
 
         from dialogs import EditMessageDialog
-        dlg = EditMessageDialog(self, editable)
+        # From a message's own menu: that one, chosen already.
+        dlg = EditMessageDialog(self, editable, pick=next(
+            (i for i, m in editable if m is row), None))
         try:
             if dlg.ShowModal() != wx.ID_OK:
                 return
@@ -1798,10 +1814,11 @@ class ChatStreamMixin:
                 self._set_status("Save failed — see save_failures.log.")
                 return
 
-        try:
+        # In a room this drew the last kin's private chat over the room.
+        if surface == "room":
+            self._render_room_conversation()
+        else:
             self._render_conversation()
-        except Exception:
-            pass
         self._set_status("Message updated.")
 
     def _on_clear(self, event):

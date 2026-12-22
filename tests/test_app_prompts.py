@@ -874,9 +874,9 @@ try:
           and chr(10) not in k.VOICE_ANCHOR_HEADER)
 
     # 5. capped -- it rides every message, so it cannot grow without bound
-    k.save_voice_anchor(_akin, "x" * (k.VOICE_ANCHOR_MAX_CHARS + 5000))
+    k.save_voice_anchor(_akin, "x" * (8000 + 5000))
     check("anchor: truncated at the cap",
-          len(k.load_voice_anchor(_akin)) <= k.VOICE_ANCHOR_MAX_CHARS)
+          len(k.load_voice_anchor(_akin)) <= 8000)
 
     # 6. lives OUTSIDE memory/, so the consolidation pass never even sees it
     _ap = k.voice_anchor_path(_akin)

@@ -1020,6 +1020,8 @@ class LifecycleMixin:
                 "presence_penalty": cfg.get("presence_penalty", 0.0),
                 "frequency_penalty": cfg.get("frequency_penalty", 0.0),
                 "num_ctx": _num_ctx_of(cfg),
+                # The kin's own reply cap, as in the main window.
+                "num_predict": int(cfg.get("num_predict", 2000) or 2000),
             }
             model = strip_model_annotation(str(cfg.get("model", "") or "")).strip()
             cache = bool(cfg.get("cache", True))

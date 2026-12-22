@@ -4,12 +4,14 @@ One cohesive slice of the Hearthkin frame's behavior. Mixed into the
 Hearthkin(wx.Frame) class in hearthkin.pyw; every method here runs with
 the frame as `self`. Moved verbatim — no logic changed.
 """
+from kin_persistence import agent_dir
 from frame_shared import (
-    _DISTILL_CALLBACK_GRACE_SECS, _DISTILL_REREAD_OVERLAP, _DISTILL_RESERVE_TOKENS,
+    _DISTILL_CALLBACK_GRACE_SECS, _DISTILL_REREAD_OVERLAP,
     _DISTILL_WATCHDOG_SECS, _WALK_RETRY_MAX, _WALK_RETRY_SECS,
     _model_context_length, _num_ctx_of,
     append_failure_log, append_staging, consolidate_memory_blocking, datetime,
-    distill_memory_blocking, estimate_message_tokens, estimate_tokens, list_agents,
+    distill_memory_blocking, distill_note_tokens, estimate_message_tokens,
+    estimate_tokens, list_agents,
     list_rooms,
     live_distill_bookmark, llm_backend, load_agent_config, load_agent_conversation,
     load_distill_prompt, load_memory, load_room_config, load_room_conversation,
@@ -584,7 +586,9 @@ class MemoryMixin:
 
         options = {
             "temperature": 0.2,
-            "num_predict": 4000,
+            # The kin's own "room for notes" setting; a fixed 4,000 here
+            # could cut a long memory off part-way (22 Dec 2026).
+            "num_predict": distill_note_tokens(cfg),
             "num_ctx": max(int(cfg.get("num_ctx", 2048)), 4096),
         }
 
@@ -595,7 +599,8 @@ class MemoryMixin:
                     kin_name=agent_name,
                     on_progress=lambda n: self._note_distill_progress(
                         agent_name, n))
-                wx.CallAfter(self._on_consolidate_done, agent_name, new_memory, None)
+                wx.CallAfter(self._on_consolidate_done, agent_name, new_memory,
+                             None, existing_memory)
             except Exception as e:
                 wx.CallAfter(self._on_consolidate_done, agent_name, None, str(e))
 
@@ -603,9 +608,19 @@ class MemoryMixin:
         self._register_distill_thread(agent_name, th)
         th.start()
 
-    def _on_consolidate_done(self, agent_name, new_memory, error):
+    def _on_consolidate_done(self, agent_name, new_memory, error,
+                             started_from=None):
         self._release_distill_slot(agent_name)
         dlg = self._dialog_for(agent_name)
+        if not error and not (new_memory or "").strip():
+            error = "the model sent back nothing, so the memory is unchanged."
+        if not error and started_from is not None \
+                and load_memory(agent_name) != started_from:
+            # The rewrite takes minutes, and the kin (or the person) wrote to
+            # the memory meanwhile. Saving would erase that.
+            error = ("the memory changed while it was being tidied, so the "
+                     "tidied version wasn't used. Nothing was lost; try "
+                     "again.")
         if error:
             if dlg is not None:
                 dlg.memory_status.SetLabel(f"Consolidate error: {error[:80]}")
@@ -620,6 +635,13 @@ class MemoryMixin:
                 f"Tidying memory failed for {agent_name}: {error[:120]}")
             return
         try:
+            # The old memory is kept in the kin's backups folder first. No
+            # copy, no change.
+            from tools._io import backup_identity_file
+            if not backup_identity_file(
+                    agent_dir(agent_name) / "memory.md", agent_name):
+                raise RuntimeError("the old memory couldn't be copied aside "
+                                   "first, so nothing was changed")
             save_memory(agent_name, new_memory)
         except Exception as e:
             self._announce_problem(
@@ -644,7 +666,7 @@ class MemoryMixin:
                 dlg.memory_editor.SetValue(new_memory)
                 dlg._suppress_memory_dirty = False
                 dlg._mark_memory_clean()
-                dlg.memory_status.SetLabel(f"Memory consolidated {datetime.datetime.now().strftime('%H:%M')}")
+                dlg.memory_status.SetLabel(f"Memory consolidated {datetime.datetime.now().strftime('%H:%M')}. The old one is in the kin's backups folder.")
             else:
                 dlg.memory_status.SetLabel("Memory consolidated on disk (your edits unsaved)")
             dlg.consolidate_btn.Enable()
@@ -1140,8 +1162,10 @@ class MemoryMixin:
         The slice starts _DISTILL_REREAD_OVERLAP turns before this
         scope's bookmark (a stale or slightly-off bookmark just
         re-reads a few already-seen turns — never skips one), and
-        is capped at the summarizer's actual context window minus
-        _DISTILL_RESERVE_TOKENS. The new bookmark advances only to
+        is capped at the summarizer's actual context window minus what
+        the pass needs besides the conversation (the notes' room and the
+        measured instructions, soul and memory), and at the kin's pass
+        size. The new bookmark advances only to
         where the slice ended — on a legacy huge undistilled tail,
         multiple trigger fires absorb it across multiple bounded
         runs instead of one impossible swallow that would either
@@ -1183,10 +1207,9 @@ class MemoryMixin:
             sum_ctx_real = None
         budget_ctx = (kin_ctx if not sum_ctx_real
                       else min(kin_ctx, int(sum_ctx_real)))
-        # Reserve room for the fixed input the conversation bite can't crowd
-        # out. _DISTILL_RESERVE_TOKENS is the flat part (response cap + prompt
-        # scaffolding + margin); the soul and existing memory.md are variable
-        # per-kin, so measure them and reserve on TOP. Since distillation
+        # Reserve room for what the conversation bite can't crowd out: the
+        # notes' room, the instructions, the soul and memory.md (all worked
+        # out just below, nothing flat). Since distillation
         # started loading the kin's soul (so notes come back in-voice), a flat
         # reserve under-counted — a big-souled kin (~3k tok of soul)
         # overshot the summarizer's window by roughly a soul's worth. Charging
@@ -1197,8 +1220,22 @@ class MemoryMixin:
         from frame_shared import kin_self_prompt
         soul_tokens = estimate_tokens(kin_self_prompt(agent_name) or "")
         memory_tokens = estimate_tokens(load_memory(agent_name) or "")
-        reserve = _DISTILL_RESERVE_TOKENS + soul_tokens + memory_tokens
+        # Nothing guessed (19 Dec 2026). This used to be a flat 8,000 stuck in
+        # the code, standing in for a fixed 6,000-token reply plus the
+        # instructions. The reply's room is the kin's own setting now, and
+        # the instructions are measured like the soul and memory above.
+        from frame_shared import load_app_prompt as _lap
+        instructions_tokens = (
+            estimate_tokens(load_distill_prompt(agent_name) or "")
+            + estimate_tokens(_lap("distill_reflection",
+                                   kin_name=agent_name) or ""))
+        reserve = (distill_note_tokens(cfg) + instructions_tokens
+                   + soul_tokens + memory_tokens)
         budget = max(2048, budget_ctx - reserve)
+        # Never more than the kin's note-taking pass size, whatever the
+        # window (19 Dec 2026; see distill_pass_tokens in frame_shared).
+        from frame_shared import distill_pass_tokens
+        budget = min(budget, distill_pass_tokens(cfg))
         ratio = llm_backend.token_calibration_ratio(agent_name)
 
         cap_idx = len(slice_full)
@@ -1436,6 +1473,9 @@ class MemoryMixin:
         # How many rows had come off this history's front when it was
         # read; written beside the new bookmark (history_rows).
         front_at_read = getattr(conversation, "front_dropped", None)
+        # Where this scope's bookmark stood before the pass, for the
+        # cut-off rule in the worker below.
+        prev_bookmark = scope_bookmark(cfg, scope_key, conversation)
         conversation, distilled_through, budget_ctx, hit_boundary = (
             self._distill_bite(conversation, cfg, scope_key, agent_name,
                                pacing=pacing))
@@ -1478,7 +1518,7 @@ class MemoryMixin:
         # it (setdefault 0.6) so the in-voice framing has a little room. Setting
         # it here would override that and silently pin the old flat 0.3.
         options = {
-            "num_predict": 6000,
+            "num_predict": distill_note_tokens(cfg),
             "num_ctx": budget_ctx,
         }
 
@@ -1493,10 +1533,21 @@ class MemoryMixin:
                         agent_name, n),
                     think_effort=think_effort_of(cfg),
                 )
+                # Notes cut off by their room (19 Dec 2026): the pass only
+                # counts as far as its complete bookmarks reached, and the
+                # rest of the stretch starts the next pass instead of being
+                # marked covered. Always moves forward by at least a row.
+                through, boundary = distilled_through, hit_boundary
+                covered = result.get("covered_rows")
+                if covered is not None:
+                    start = distilled_through - len(conversation)
+                    through = min(distilled_through,
+                                  max(start + int(covered), prev_bookmark + 1))
+                    boundary = False
                 wx.CallAfter(self._on_distill_done, agent_name, scope_key,
                              result.get("new_entries", ""), None, result,
-                             distilled_through, source_label,
-                             hit_boundary=hit_boundary,
+                             through, source_label,
+                             hit_boundary=boundary,
                              front_at_read=front_at_read)
             except Exception as e:
                 wx.CallAfter(self._on_distill_done, agent_name, scope_key,

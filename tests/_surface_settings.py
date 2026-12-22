@@ -51,10 +51,7 @@ SETTINGS = {
             "Telegram's own storage limit?"),
         "show_block_actions": EVERY("block_lines_switch"),
         "show_tool_calls": EVERY("tool_calls_switch"),
-        "show_tool_summary": QUESTION(
-            "Names the tools a reply used, at its end. Telegram and Discord "
-            "have it; the main window and rooms show every call instead, and "
-            "have no such footer. Should they?"),
+        "show_tool_summary": EVERY("used_footer"),
         "user_exec_approval": EVERY("exec_approval"),
         "user_file_reach": EVERY(_PEOPLE),
         "user_is_operator": EVERY("operator_identity"),
@@ -83,8 +80,7 @@ SETTINGS = {
             "As Telegram's: how many messages a Discord chat keeps."),
         "show_block_actions": EVERY("block_lines_switch"),
         "show_tool_calls": EVERY("tool_calls_switch"),
-        "show_tool_summary": QUESTION("As Telegram's: the main window and rooms "
-                                      "have no tools-used footer."),
+        "show_tool_summary": EVERY("used_footer"),
         "user_exec_approval": EVERY("exec_approval"),
         "user_file_reach": EVERY(_PEOPLE),
         "user_is_operator": EVERY("operator_identity"),
@@ -125,10 +121,14 @@ SETTINGS = {
         "distill_to_memory": EVERY("distillation_tick"),
         "show_tool_calls": EVERY("tool_calls_switch"),
         "show_block_actions": EVERY("block_lines_switch"),
+        "show_tool_summary": EVERY("used_footer"),
+        "show_recall_summary": EVERY("recalled_footer"),
     },
     "desktop": {
         "desktop_show_tool_calls": EVERY("tool_calls_switch"),
         "desktop_show_block_actions": EVERY("block_lines_switch"),
+        "desktop_show_tool_summary": EVERY("used_footer"),
+        "desktop_show_recall_summary": EVERY("recalled_footer"),
         # Each surface has its own fence switch (Telegram and Discord share
         # one; wake-ups and heartbeats one each); this is the desktop's,
         # covering desktop rooms too (12 Dec 2026).

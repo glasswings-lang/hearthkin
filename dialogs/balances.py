@@ -17,6 +17,7 @@ import threading
 import wx
 
 import balances
+from ._shared import _IntField
 
 
 class BalancesDialog(wx.Dialog):
@@ -47,9 +48,16 @@ class BalancesDialog(wx.Dialog):
         cfg = config or {}
         self._mins = int(cfg.get("balance_check_mins", 30) or 0)
         self.watch_box = wx.CheckBox(
-            panel, label="Check in the bac&kground every half hour, and warn me when one is low")
+            panel, label="Check in the bac&kground, and warn me when one is low")
         self.watch_box.SetValue(self._mins > 0)
         sizer.Add(self.watch_box, flag=wx.LEFT | wx.RIGHT, border=12)
+        every_row = wx.BoxSizer(wx.HORIZONTAL)
+        every_row.Add(wx.StaticText(panel, label="Check &every (minutes):"),
+                      flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+        self.every_field = _IntField(panel, value=self._mins or 30,
+                                     min_val=1, max_val=10080, size=(80, -1))
+        every_row.Add(self.every_field)
+        sizer.Add(every_row, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=12)
         warn_row = wx.BoxSizer(wx.HORIZONTAL)
         # Label right before the field, so NVDA names the spin box by it.
         warn_row.Add(wx.StaticText(panel, label="&Warn me below this many dollars:"),
@@ -60,9 +68,12 @@ class BalancesDialog(wx.Dialog):
         self.warn_field.SetDigits(2)
         warn_row.Add(self.warn_field)
         sizer.Add(warn_row, flag=wx.ALL, border=12)
-        self.warn_field.Enable(self.watch_box.GetValue())
-        self.watch_box.Bind(wx.EVT_CHECKBOX,
-                            lambda _e: self.warn_field.Enable(self.watch_box.GetValue()))
+        def _follow(_e=None):
+            on = self.watch_box.GetValue()
+            self.warn_field.Enable(on)
+            self.every_field.Enable(on)
+        _follow()
+        self.watch_box.Bind(wx.EVT_CHECKBOX, _follow)
 
         btns = wx.BoxSizer(wx.HORIZONTAL)
         self.again_btn = wx.Button(panel, wx.ID_ANY, "Check &again")
@@ -125,7 +136,9 @@ class BalancesDialog(wx.Dialog):
     def watch_settings(self):
         """(minutes, dollars) as the window currently says them. Unticking
         keeps the old interval aside so ticking again restores it."""
-        mins = (self._mins or 30) if self.watch_box.GetValue() else 0
+        self.every_field._commit(None)
+        mins = (self.every_field.GetIntValue()
+                if self.watch_box.GetValue() else 0)
         return mins, round(float(self.warn_field.GetValue()), 2)
 
     def save_settings(self):

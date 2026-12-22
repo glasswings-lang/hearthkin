@@ -221,7 +221,7 @@ def dc_bot(dcfg):
         channel.sent.append(text)
     d._send_chunked = send
 
-    async def none(msg):
+    async def none(msg, *_a):
         return []
     d._download_images = none
     d._download_text_documents = none

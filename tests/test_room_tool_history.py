@@ -76,15 +76,9 @@ for name, tools in (("Opal", ["read_file", "write_file"]),
     kp.save_kin_tools(name, tools)
 
 
-class _Display:
-    def __init__(self):
-        self.text = ""
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _list_display import ListDisplay as _Display  # noqa: E402
 
-    def AppendText(self, t):
-        self.text += t
-
-    def SetValue(self, t):
-        self.text = t
 
 
 class Room:
@@ -105,6 +99,26 @@ class Room:
     # nothing here since the kin's switch is off.
     _room_maybe_kin_led = Frame._room_maybe_kin_led
 
+    # Words shown as they come, as in the main window (22 Dec 2026).
+    _on_room_chunk = Frame._on_room_chunk
+    _room_other_names = Frame._room_other_names
+    _room_clean = Frame._room_clean
+    _room_show_words = Frame._room_show_words
+    _room_next_step = Frame._room_next_step
+    _show_words_so_far = Frame._show_words_so_far
+    _on_tool_call_display = Frame._on_tool_call_display
+    _shows_here = Frame._shows_here
+    _paint_cursor = 0
+    _current_room_speaker = ""
+
+    def _set_status(self, *a, **k):
+        pass
+
+    def _speak_status_phase(self, *a):
+        pass
+
+    _sync_message_list = Frame._sync_message_list
+    current_agent = "Opal"
     # What the room shows, its own switches (23 Nov 2026).
     _room_shows = Frame._room_shows
 
@@ -206,8 +220,9 @@ check("a kin with no tools saves to its own memory from a room, as its "
       "prompt promises",
       mem.exists() and "plums" in mem.read_text(encoding="utf-8"))
 
+room._room_shows = lambda what: what != "tool_calls"
 room._render_room_conversation()
-check("redrawing the room doesn't spill raw tool results into it",
+check("with tool calls hidden, redrawing the room shows none of their results",
       "PLUMS" not in room.chat_display.text
       and "It says plums" in room.chat_display.text)
 
@@ -222,6 +237,117 @@ check("an older stored note reaches its kin as a note, not as its own words",
                 "content": "[hearthkin: salvaged from your tool call]"})
 
 print()
+# ── words said before a tool call (22 Dec 2026) ────────────────────
+# The room showed only what came after the last tool call.
+
+
+def live_turn(room, speaker, steps):
+    """steps: words, or (tool name, result). Runs the room's own handlers in
+    the order the tool loop calls them."""
+    room._stream_id, room._streaming = 1, True
+    room._stream_buf = room._think_buf = ""
+    room._paint_cursor, room._room_painted, room._room_said_before = 0, "", []
+    room._current_room_speaker, room._current_room_model = speaker, "stub"
+    room._room_names_now = room._room_other_names()
+    added, words = [], ""
+    room._room_next_step(1)
+    for s in steps:
+        if isinstance(s, tuple):
+            added += [{"role": "assistant", "content": words, "tool_calls": [
+                {"id": "a", "function": {"name": s[0], "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "a", "content": s[1]}]
+            room._on_tool_call_display(1, s[0], {}, s[1])
+            room._room_next_step(1)
+            words = ""
+        else:
+            words = s
+            for i in range(0, len(s), 9):
+                room._on_room_chunk(1, s[i:i + 9])
+    room._pending_room_tool_history = added
+    room._on_room_kin_done(1)
+
+
+r = Room()
+shared = []
+r._room_share_out = lambda row: shared.append(dict(row))
+live_turn(r, "Opal", [
+    "[Opal]: Good morning. The kettle is on, and here is the long part. "
+    "I'm putting it back:", ("edit_file", "replaced 1"),
+    "And one more line", ("note", "saved"), "That's done. Tea first"])
+shown = r.chat_display.text
+order = [shown.find(x) for x in (
+    "Good morning. The kettle", "putting it back:", "tool: edit_file",
+    "And one more line", "tool: note", "That's done. Tea first")]
+check("everything said is shown, each part above its tool call",
+      -1 not in order and order == sorted(order))
+check("each part is shown once", all(shown.count(x) == 1 for x in (
+    "Good morning.", "putting it back:", "one more line", "Tea first")))
+check("without the name tag it copied", "[Opal]:" not in shown)
+other = "\n".join(str(m.get("content")) for m in r._room_history_for("Vesper"))
+check("the other kin are shown those words too",
+      all(x in other for x in ("putting it back:", "one more line", "Tea first")))
+check("...but not its tool calls or results", "replaced 1" not in other)
+check("and they reach the kins' own chats when those are shared",
+      sum("putting it back:" in s["content"] for s in shared) == 1)
+r.chat_display.Clear()
+r._render_room_conversation()
+check("reopening the room shows them once each",
+      all(r.chat_display.text.count(x) == 1 for x in (
+          "putting it back:", "one more line", "Tea first")))
+
+r = Room()
+r._room_shows = lambda what: what != "tool_calls"
+live_turn(r, "Opal", ["First words here:", ("note", "saved"), "Last words."])
+check("with tool calls hidden, the words still show",
+      "First words here:" in r.chat_display.text
+      and "Last words." in r.chat_display.text
+      and "tool: " not in r.chat_display.text)
+
+r = Room()
+live_turn(r, "Opal", ["All of it was said first.", ("note", "saved"), ""])
+r2 = "\n".join(str(m.get("content")) for m in r._room_history_for("Vesper"))
+check("a reply said entirely before its tool call shows once",
+      r.chat_display.text.count("All of it was said first.") == 1
+      and r2.count("All of it was said first.") == 1)
+
+r = Room()
+live_turn(r, "Opal", ["<think>Private. Thoughts here. </think>Out loud. Yes."])
+check("reasoning written inline isn't shown as words",
+      "Private" not in r.chat_display.text
+      and "Out loud. Yes." in r.chat_display.text)
+import inspect as _i  # noqa: E402
+_src = _i.getsource(Frame._run_room_tool_loop_inline)
+check("the room asks the tool loop for words as they come",
+      "on_content=on_content, on_turn=on_turn" in _src)
+
+
+# The main window: the end of a step with no full stop.
+class Desk:
+    _closing, _stream_id, current_room, current_agent = False, 1, None, "Opal"
+    _stream_buf, _paint_cursor = "I'll fix that. Putting it back:", 15
+    _show_words_so_far = Frame._show_words_so_far
+    _reset_tool_stream_buf = Frame._reset_tool_stream_buf
+    _on_tool_call_display = Frame._on_tool_call_display
+
+    def __init__(self):
+        self.chat_display, self.spoken = _Display(), []
+
+    def _shows_here(self, what):
+        return True
+
+    def _maybe_speak_sentence(self, s):
+        self.spoken.append(s)
+
+
+d = Desk()
+d._on_tool_call_display(1, "edit_file", {}, "ok")
+d._reset_tool_stream_buf(1)
+check("the main window shows the end of what was said before a tool call",
+      0 <= d.chat_display.text.find("Putting it back:")
+      < d.chat_display.text.find("tool: edit_file")
+      and d.chat_display.text.count("Putting") == 1 and len(d.spoken) == 1)
+
+
 if _fails:
     print("%d FAILED: %s" % (len(_fails), "; ".join(_fails)))
     sys.exit(1)

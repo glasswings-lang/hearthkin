@@ -308,6 +308,7 @@ class CronExecMixin:
             own_history = False
             own_model = False
             own_size = False
+            has_retry = False
             try:
                 cfg = load_agent_config(kin)
                 entries = cfg.get("cron_entries") or []
@@ -321,6 +322,9 @@ class CronExecMixin:
                     import hearthkin_cron as _hc
                     own_model = bool(_hc.entry_model(entries[entry_index]))
                     own_size = bool(_hc.entry_history_tokens(entries[entry_index]))
+                    has_retry = bool(
+                        int(entries[entry_index].get("tend_retry", 0) or 0)
+                        or _hc.gesture_retry_enabled(entries[entry_index]))
             except Exception:
                 pass
             framed_prompt = cron_helpers.frame_wake_up_prompt(prompt, time_label, kin_name=kin)
@@ -365,6 +369,10 @@ class CronExecMixin:
                 # Nor can one with its own conversation size: the live chat
                 # always brings the whole conversation.
                 and not own_size
+                # "Retry tending" and "one more try" only exist on the
+                # separate worker; in the live chat they did nothing
+                # (22 Dec 2026).
+                and not has_retry
             ):
                 # Parity with the isolated cron path: tell the kin its staging
                 # state up front so it knows whether there's anything to tend

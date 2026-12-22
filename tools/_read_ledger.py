@@ -54,26 +54,74 @@ def _stamp(p):
     return (st.st_mtime_ns, st.st_size)
 
 
+def _join_ranges(ranges):
+    """Line ranges sorted, with touching or overlapping ones made one."""
+    out = []
+    for a, b in sorted(ranges):
+        if b < a:
+            continue
+        if out and a <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
 class ReadLedger:
     """Per-turn record of which files the kin has seen, and how much of each."""
 
     def __init__(self):
-        self._seen = {}  # key -> {"stamp": (mtime_ns, size), "whole": bool}
+        # key -> {"stamp": (mtime_ns, size), "whole": bool,
+        #         "lines": [(first, last), ...] seen so far}
+        self._seen = {}
+        self._reads = 0
+        # The most characters one tool answer may hold on this turn (the
+        # kin's "Tool result cap"; 0 = no limit), set by run_tool_loop so
+        # read_file can end a page on a whole line and say how to go on.
+        self.result_cap = 0
+        self._reads = 0
         # True once this turn fetched a web page or searched the web (24 Nov
         # 2026): a message to another kin written in the same turn is then
         # framed as information, not instructions (kin_mail.send).
         self.web_seen = False
 
-    def record_read(self, p, whole):
+    def record_read(self, p, whole, lines=None, total=0):
         """The kin was just shown `p` -- all of it (`whole=True`) or a part.
         A whole read is never downgraded by a later partial one: once the kin
-        has seen everything, a second look at a slice doesn't un-see it."""
+        has seen everything, a second look at a slice doesn't un-see it.
+
+        `lines=(first, last)` of `total` says which part. Parts add up: a kin
+        that reads a long file a page at a time has seen all of it once the
+        pages cover every line (22 Dec 2026)."""
         k = _key(p)
         prev = self._seen.get(k)
         stamp = _stamp(p)
-        keep_whole = bool(whole) or (
-            prev is not None and prev["whole"] and prev["stamp"] == stamp)
-        self._seen[k] = {"stamp": stamp, "whole": keep_whole}
+        same = prev is not None and prev["stamp"] == stamp
+        seen = list(prev.get("lines") or []) if same else []
+        if lines and total > 0:
+            seen = _join_ranges(seen + [(int(lines[0]), int(lines[1]))])
+            if seen and seen[0][0] <= 1 and seen[0][1] >= total:
+                whole = True
+        self._reads += 1
+        self._seen[k] = {"stamp": stamp,
+                         "whole": bool(whole) or bool(same and prev["whole"]),
+                         "lines": seen, "read": self._reads,
+                         "before": {x: v for x, v in prev.items()
+                                    if x != "before"} if same else None}
+
+    def reads(self):
+        """How many reads so far: the mark for take_back_reads."""
+        return self._reads
+
+    def take_back_reads(self, mark):
+        """The answer carrying the reads made since `mark` was cut before the
+        kin got it, so they don't count. A kin was once shown the first 8,000
+        characters of a file and then allowed to replace all of it, because
+        the read was counted before the cut (22 Dec 2026)."""
+        for k, e in list(self._seen.items()):
+            if e.get("read", 0) > mark:
+                self._seen[k] = e.get("before") or {
+                    "stamp": e["stamp"], "whole": False, "lines": []}
 
     def record_write(self, p, whole=True):
         """The kin just wrote `p` itself. After `write_file` it knows the
@@ -138,8 +186,8 @@ def overwrite_refusal(ledger, p, tool="write_file", again=None):
             f"{tool}: refused -- you've only read PART of {p} ({size:,} bytes "
             f"in all) this turn. {tool} replaces the whole file, so the parts "
             f"you haven't seen would be lost. {add_instead} To replace it on "
-            f"purpose, read it all first (read_file with start_line=1 and no "
-            f"line_count reads to the end). Nothing was changed."
+            f"purpose, read the rest first (read_file says which start_line "
+            f"to go on from; the parts add up). Nothing was changed."
         )
     return ""
 

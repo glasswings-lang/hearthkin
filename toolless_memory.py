@@ -59,7 +59,8 @@ the whole file — which is the exact high-load emission small models truncate.
 import re
 
 from kin_persistence import (
-    archive_staging, list_staging_files, load_app_prompt, load_staging,
+    archive_staging, archive_staging_prefix, list_staging_files,
+    load_app_prompt, load_staging, split_staging_sections,
 )
 
 # Tools that make a kin NOT tool-less for memory purposes. If it has any way
@@ -248,9 +249,25 @@ def _is_memory_path(path):
     return p == _ALLOWED_FILE or p.startswith(_ALLOWED_DIR)
 
 
-def build_block(kin_name, *, budget_chars=DEFAULT_BUDGET_CHARS):
-    """Return `(block_text_or_None, shown_scopes)` — the kin's pending staging
-    notes, framed, ready to inline before the live user turn.
+def _budget_of(kin_name):
+    """How much of the notes fits in one go: the kin's own "Tool result cap",
+    the same limit a kin with tools reads its notes under. 0 = no limit."""
+    try:
+        from kin_persistence import load_agent_config, tool_result_cap_of
+        return tool_result_cap_of(load_agent_config(kin_name) or {})
+    except Exception:
+        return DEFAULT_BUDGET_CHARS
+
+
+def build_block(kin_name, *, budget_chars=None):
+    """Return `(block_text_or_None, shown)` — the kin's pending staging
+    notes, framed, ready to inline before the live user turn. `shown` is
+    `{scope: how many of its notes were shown}`, so only those are filed away
+    afterwards.
+
+    Notes are shown whole, oldest first, as many as fit, and always at least
+    one. They used to be cut at 6,000 characters and then ALL filed away,
+    including the ones the kin never saw (22 Dec 2026).
 
     None when there is nothing pending, so an idle kin's prompt is unchanged
     (and its cached prefix is not disturbed for no reason). Never raises: a
@@ -259,28 +276,38 @@ def build_block(kin_name, *, budget_chars=DEFAULT_BUDGET_CHARS):
     try:
         files = list_staging_files(kin_name) or {}
         if not files:
-            return None, []
-        parts, shown, spent = [], [], 0
+            return None, {}
+        budget = _budget_of(kin_name) if budget_chars is None else budget_chars
+        parts, shown, spent, left = [], {}, 0, 0
         for scope in sorted(files):
             text = (load_staging(kin_name, scope) or "").strip()
             if not text:
                 continue
-            room = budget_chars - spent
-            if room <= 400 and shown:
-                parts.append(f"[{len(files) - len(shown)} more scope(s) not "
-                             f"shown this turn — they stay pending.]")
-                break
-            if len(text) > room:
-                text = text[:room].rstrip() + "\n[... truncated for length]"
-            parts.append(f"--- staging: {scope} ---\n{text}")
-            shown.append(scope)
-            spent += len(text)
+            preamble, sections = split_staging_sections(text)
+            if not sections:
+                preamble, sections = "", [text]
+            take = 0
+            for sec in sections:
+                if (shown or take) and budget and spent + len(sec) > budget:
+                    break
+                spent += len(sec)
+                take += 1
+            left += len(sections) - take
+            if not take:
+                continue
+            body = (preamble + "".join(sections[:take])).strip()
+            parts.append(f"--- staging: {scope} ---\n{body}")
+            shown[scope] = take
         if not parts:
-            return None, []
+            return None, {}
+        if left:
+            parts.append(f"[{left} more note{'' if left == 1 else 's'} not "
+                         f"shown this time. They stay pending, for next "
+                         f"time.]")
         header = load_app_prompt("toolless_memory_block", kin_name)
         return header + "\n\n" + "\n\n".join(parts), shown
     except Exception:
-        return None, []
+        return None, {}
 
 
 # An explicit ask to tend, in the person's own words. Deliberately narrow: it
@@ -317,7 +344,7 @@ def asks_for_tending(messages):
 
 
 def inject(messages, kin_name, enabled_tools, *,
-           tending=False, budget_chars=DEFAULT_BUDGET_CHARS, model=None):
+           tending=False, budget_chars=None, model=None):
     """Inline the staging block into the latest user turn.
 
     **Only at a tending moment.** `tending=True` is a scheduled wake-up (or
@@ -406,7 +433,12 @@ def commit(kin_name, reply_text, enabled_tools, *, shown_scopes=(),
         if landed:
             for scope in shown_scopes or ():
                 try:
-                    if archive_staging(kin_name, scope):
+                    # Only the notes it was shown; the rest stay pending.
+                    n = (shown_scopes.get(scope)
+                         if isinstance(shown_scopes, dict) else None)
+                    done = (archive_staging(kin_name, scope) if n is None
+                            else archive_staging_prefix(kin_name, scope, n)[0])
+                    if done:
                         archived.append(scope)
                 except Exception:
                     continue

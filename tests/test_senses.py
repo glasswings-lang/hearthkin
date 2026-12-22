@@ -78,8 +78,8 @@ print("--- which stretches go out ---")
 check("a short piece goes whole", senses.plan_clips(120) == [(0.0, 120.0)])
 survey = senses.plan_clips(7200)
 check("a two-hour piece is sampled, not sent whole",
-      len(survey) == len(senses.SURVEY_POINTS)
-      and all(n == senses.SURVEY_CLIP_SECS for _, n in survey))
+      len(survey) == 4
+      and all(n == 45 for _, n in survey))
 check("...from across the whole piece, in order",
       survey[0][0] < 600 and survey[-1][0] > 6000
       and [s for s, _ in survey] == sorted(s for s, _ in survey))
@@ -88,7 +88,7 @@ check("...and no stretch runs past the end",
 check("a window can be asked for in minutes:seconds",
       senses.plan_clips(7200, "31:00", 90) == [(1860.0, 90.0)])
 check("a window is capped",
-      senses.plan_clips(7200, 0, 10000) == [(0.0, senses.MAX_WINDOW_SECS)])
+      senses.plan_clips(7200, 0, 10000) == [(0.0, 240.0)])
 check("a window near the end stops at the end",
       senses.plan_clips(100, "1:30", 60) == [(90.0, 10.0)])
 check("a start past the end sends nothing", senses.plan_clips(100, 200) == [])
@@ -128,7 +128,7 @@ def _fake_ollama_callable(ollama_host=None, request_timeout_secs=None):
 
 def _fake_or_blocking(model, messages, options, think_effort, tools, cache,
                       show_thinking=True, cache_ttl="auto",
-                      provider_routing=None):
+                      provider_routing=None, **_kw):
     sent.append(("hosted", messages))
     return llm_backend.ChatResult(content="a low hum", thinking="",
                                   tool_calls=[], usage={})
@@ -165,8 +165,8 @@ try:
     labels = [b["text"] for b in blocks if b.get("type") == "text"
               and b["text"].startswith("Clip starting at")]
     check("a long piece goes as several labelled stretches",
-          len([b for b in blocks if b.get("type") == "input_audio"]) == len(senses.SURVEY_POINTS)
-          and len(labels) == len(senses.SURVEY_POINTS))
+          len([b for b in blocks if b.get("type") == "input_audio"]) == 4
+          and len(labels) == 4)
 
     sent.clear()
     senses.hear(SHORT, "is it low?", agent_name="Bracken", model="localear:latest")

@@ -260,13 +260,14 @@ def load_tools(allowed_names, *, context=None, model=None, cron_turn=False,
     # Need gate: drop the tending-only tools unless there's something to
     # tend (or this is a scheduled tend). Keeps everyday/play turns lean
     # for small models without ever hiding the tools when tending matters.
-    # Proactive gate: reach_out is never an everyday tool. Strip any stale
-    # allowlist entry, then grant it only on a heartbeat (proactive_wake) or a
-    # scheduled cron wake.
+    # reach_out and message_kin aren't in a kin's own tool list. Strip any
+    # stale entry, then grant them by who the turn is for: a heartbeat, a
+    # wake-up, the person at the desktop or in a room, or whoever is speaking
+    # on Telegram or Discord with them ticked.
     allowed_names = [n for n in allowed_names if n not in _PROACTIVE_TOOLS]
     if proactive_wake or cron_turn:
         allowed_names = allowed_names + [
-            n for n in _PROACTIVE_TOOLS
+            n for n in sorted(_PROACTIVE_TOOLS)
             if n in _REGISTRY and n not in allowed_names
         ]
     elif granted:
@@ -275,20 +276,23 @@ def load_tools(allowed_names, *, context=None, model=None, cron_turn=False,
         # speaker, in a group too). A letter on the person's own "This is
         # me" turn doesn't count against the daily limit, as on the desktop.
         allowed_names = allowed_names + [
-            n for n in _PROACTIVE_TOOLS
+            n for n in sorted(_PROACTIVE_TOOLS)
             if n in set(granted) and n in _REGISTRY
             and n not in allowed_names
         ]
         if speaker_is_me:
             context["kin_mail_prompted"] = True
     elif person_present:
-        # A conversation with the person themself there: the desktop, or
-        # their own direct message (never a group, a channel, a room, or
-        # anyone else). They can ask a kin to write to another kin, and
-        # what's written then doesn't count against the daily limit, which
-        # is for kin writing with nobody watching (22 Nov 2026).
-        if "message_kin" in _REGISTRY and "message_kin" not in allowed_names:
-            allowed_names = allowed_names + ["message_kin"]
+        # The person at the desktop. They can ask a kin to write to another
+        # kin, and what's written then doesn't count against the daily limit,
+        # which is for kin writing with nobody watching (22 Nov 2026). And
+        # reach_out, since 22 Dec 2026: "put it in my individual chat" is an
+        # ordinary thing to ask, and the kin manual already said they had it
+        # here. (Rooms, Telegram and Discord come through `granted`, above.)
+        allowed_names = allowed_names + [
+            n for n in sorted(_PROACTIVE_TOOLS)
+            if n in _REGISTRY and n not in allowed_names
+        ]
         context["kin_mail_prompted"] = True
     # A proactive tool the kin has switched off in its Tools tab
     # ("proactive_tools_off", 23 Nov 2026), and anything the caller leaves
@@ -485,6 +489,9 @@ def _make_executor(fn, bound_context):
             )
         return str(fn(**valid))
 
+    # run_tool_loop tells it the answer limit, and takes back a read whose
+    # answer it had to cut (tools/_read_ledger.py).
+    runner.read_ledger = bound_context.get("read_ledger")
     return runner
 
 

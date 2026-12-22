@@ -16,59 +16,87 @@ from ._io import (find_existing_path, path_within_kin, resolve_kin_path,
 _MAX_BYTES = 65536
 
 
-def _sliced_result(text, total_bytes, start_line, line_count,
-                    on_disk_note, heal_note):
-    """Shared tail of read_file: turn decoded `text` into the line-range or
-    whole-file (byte-capped) result, with its footer. `on_disk_note` names
-    what `total_bytes` actually measures — the file's own bytes for a plain
-    text file, or the EXTRACTED text's bytes for a .docx, since those are
-    nowhere near the same number and the footer would mislead otherwise."""
-    line_mode = start_line > 0 or line_count > 0
-    if line_mode:
-        lines = text.splitlines(keepends=True)
-        total_lines = len(lines)
-        start = max(0, (start_line or 1) - 1)
-        if start >= total_lines:
-            return (
-                f"read_file: start_line={start_line} is past the end of "
-                f"this file ({total_lines:,} lines total, ~{total_bytes:,} "
-                f"{on_disk_note})." + heal_note
-            )
-        end = total_lines if line_count <= 0 else min(
-            total_lines, start + int(line_count))
-        slice_text = "".join(lines[start:end])
-        hit_eof = end >= total_lines
-        footer = (
-            f"\n\n[read_file: returned lines {start + 1}-{end} of "
-            f"{total_lines:,}"
-            + (" (end of file)" if hit_eof else "")
-            + f"; full file is ~{total_bytes:,} {on_disk_note}.]"
-        )
-        return slice_text + footer + heal_note
+def _room(read_ledger, agent_name, text, heal_note):
+    """How many characters of the file fit in one answer, or None for no
+    limit: the kin's "Tool result cap" less the notes around the text."""
+    cap = int(getattr(read_ledger, "result_cap", 0) or 0)
+    if cap <= 0:
+        return None
+    from ._places import exec_reminder
+    return max(200, cap - 400 - len(heal_note)
+               - len(exec_reminder(agent_name, text)))
 
-    truncated = total_bytes > _MAX_BYTES
-    total_lines = len(text.splitlines())
-    if truncated:
-        # Truncate on the decoded text, not raw bytes, so a multi-byte
-        # character never gets split mid-sequence.
-        text = text.encode("utf-8")[:_MAX_BYTES].decode("utf-8", "ignore")
-    if truncated:
-        text += (
-            f"\n\n[read_file: showing first {_MAX_BYTES:,} bytes of "
-            f"~{total_bytes:,} {on_disk_note}"
-            + (f" ({total_lines:,} lines total)" if total_lines else "")
-            + "; pass start_line and line_count to fetch a specific slice.]"
-        )
+
+def _fit(lines, start, end, room, max_bytes=None):
+    """The furthest line (exclusive) such that lines[start:that] fits, always
+    whole lines. `start` itself when even the first one doesn't fit."""
+    chars = size = 0
+    for i in range(start, end):
+        chars += len(lines[i])
+        if max_bytes is not None:
+            size += len(lines[i].encode("utf-8"))
+        if (room is not None and chars > room) or (
+                max_bytes is not None and size > max_bytes):
+            return i
+    return end
+
+
+def _sliced_result(text, total_bytes, start_line, line_count,
+                    on_disk_note, heal_note, room=None):
+    """Shared tail of read_file: `text` as the lines asked for, as many as fit
+    in one answer, with a footer that says how to go on. Returns (result,
+    first, last, total); first is 0 when no whole line was shown.
+    `on_disk_note` names what `total_bytes` measures: the file's own bytes for
+    a plain text file, or the EXTRACTED text's for a .docx, since those are
+    nowhere near the same number and the footer would mislead otherwise.
+
+    Pages end on a whole line, and fit the kin's own answer limit, since
+    22 Dec 2026. Before, the limit cut the page afterwards, taking the footer
+    with it, and the kin wasn't told there was more or how to ask."""
+    lines = text.splitlines(keepends=True)
+    total = len(lines)
+    line_mode = start_line > 0 or line_count > 0
+    start = max(0, (start_line or 1) - 1)
+    if line_mode and start >= total:
+        return ((
+            f"read_file: start_line={start_line} is past the end of "
+            f"this file ({total:,} lines total, ~{total_bytes:,} "
+            f"{on_disk_note})." + heal_note), 0, 0, total)
+    want = total if line_count <= 0 else min(total, start + int(line_count))
+    end = _fit(lines, start, want, room,
+               None if line_mode else _MAX_BYTES)
+    if end == start and want > start:
+        # One line longer than a whole answer. Show what fits of it, and be
+        # plain that it's a part.
+        shown = lines[start]
+        if room is not None:
+            shown = shown[:room]
+        if not line_mode:
+            shown = shown.encode("utf-8")[:_MAX_BYTES].decode("utf-8", "ignore")
+        more = (f" Read on with start_line={start + 2}." if start + 1 < total
+                else "")
+        return ((
+            f"{shown}\n\n[read_file: only the first {len(shown):,} characters "
+            f"of line {start + 1} of {total:,}; that one line is "
+            f"{len(lines[start]):,} characters, more than you can be shown at "
+            f"once. find_text can find words further along in it.{more}]"
+            + heal_note), 0, 0, total)
+    body = "".join(lines[start:end])
+    if start == 0 and end >= total:
+        footer = (f"\n\n[read_file: whole file ({total:,} lines, "
+                  f"~{total_bytes:,} {on_disk_note}).]")
     else:
-        text += (
-            f"\n\n[read_file: whole file ({total_lines:,} lines, "
-            f"~{total_bytes:,} {on_disk_note}).]"
-        )
-    return text + heal_note
+        footer = (
+            f"\n\n[read_file: returned lines {start + 1}-{end} of {total:,}"
+            + (" (end of file)" if end >= total else "")
+            + f"; full file is ~{total_bytes:,} {on_disk_note}."
+            + (f" That's all that fits at once. Read on with "
+               f"start_line={end + 1}." if end < want else "") + "]")
+    return body + footer + heal_note, start + 1, end, total
 
 
 def _conversation_result(p, text, total_bytes, start_line, line_count,
-                         agent_name, heal_note):
+                         agent_name, heal_note, room=None):
     from . import _conversation_view as cv
     lines = text.splitlines(keepends=True)
     total = len(lines)
@@ -80,23 +108,27 @@ def _conversation_result(p, text, total_bytes, start_line, line_count,
     if start >= total:
         return (f"read_file: start_line={start_line} is past the end of "
                 f"{whose} ({total:,} lines).") + heal_note
-    if line_count > 0:
-        end = min(total, start + int(line_count))
-        body = cv.render(lines, start, end, lab,
-                         whole_single=(end - start == 1))
+    want = total if line_count <= 0 else min(total, start + int(line_count))
+    if want - start == 1 and line_count > 0:
+        end = want
+        body = cv.render(lines, start, end, lab, whole_single=True)
     else:
-        # The whole file, or from start_line on, as far as fits.
-        end, parts, size = start, [], 0
-        while end < total:
+        # The lines asked for, as far as fits in one answer.
+        end, parts, size, chars = start, [], 0, 0
+        while end < want:
             part = cv.render(lines, end, end + 1, lab)
-            if parts and size + len(part.encode("utf-8")) > _MAX_BYTES:
+            if parts and (
+                    (line_count <= 0
+                     and size + len(part.encode("utf-8")) > _MAX_BYTES)
+                    or (room is not None
+                        and chars + len(part) + 2 > room - 300)):
                 break
             parts.append(part)
             size += len(part.encode("utf-8")) + 2
+            chars += len(part) + 2
             end += 1
         body = "\n\n".join(parts)
-    more = "" if end >= total else (
-        " Pass start_line and line_count for more.")
+    more = "" if end >= total else f" Read on with start_line={end + 1}."
     footer = (
         f"\n\n[read_file: lines {start + 1}-{end} of {total:,} in {whose}"
         + (" (end of file)" if end >= total else "")
@@ -161,16 +193,18 @@ def read_file(
       (the default) to read until end-of-file (or the byte cap, on a
       whole-file read).
 
-    When you pass any line argument, the byte cap doesn't apply — you've
-    asked for a specific slice and we trust you to ask for one that
-    fits. Useful patterns:
+    There is a limit to how much you can be shown at once. If what you
+    asked for doesn't fit, you get as many whole lines as do, and the note
+    at the end says which `start_line` to read on from. Pages add up: once
+    you've read every line of a file this turn, it counts as read in full.
+    Useful patterns:
 
     - First 50 lines of a file: `read_file("conversation.jsonl",
       line_count=50)`.
     - Lines 200-249: `read_file("conversation.jsonl", start_line=200,
       line_count=50)`.
-    - Whole file (default): `read_file("memory.md")`. Capped at 64K
-      bytes with a truncation marker if the file is larger.
+    - Whole file (default): `read_file("memory.md")`. A long one comes
+      a page at a time (64K bytes at most, or your own limit if smaller).
 
     The returned text includes a brief footer noting the file's total
     line count, the byte size on disk, and whether the slice you asked
@@ -234,7 +268,8 @@ def read_file(
         return _remind(agent_name, _sliced_result(
             text, total_bytes, start_line, line_count,
             f"bytes of extracted text, the words taken from this "
-            f"{describe(kind)}", heal_note))
+            f"{describe(kind)}", heal_note,
+            _room(read_ledger, agent_name, text, heal_note))[0])
 
     total_bytes = len(data)
 
@@ -250,47 +285,17 @@ def read_file(
                 read_ledger.record_read(p, whole=False)
             return _remind(agent_name, _conversation_result(
                 p, text, total_bytes, start_line, line_count, agent_name,
-                heal_note))
+                heal_note, _room(read_ledger, agent_name, text, heal_note)))
 
-    # Decide the read shape: line-range or whole-file. Any non-zero
-    # line argument switches to line-range mode.
-    line_mode = start_line > 0 or line_count > 0
-
-    if line_mode:
-        # Decode the whole file once; line-mode trusts the kin to ask
-        # for a fitting slice and skips the byte cap. robust_decode
-        # handles UTF-8 → cp1252 → UTF-8-with-replace gracefully.
-        text = robust_decode(data)
-        result = _sliced_result(text, total_bytes, start_line, line_count,
-                                "bytes", heal_note)
-        if read_ledger is not None and not result.startswith("read_file:"):
-            # A slice counts as the whole file only when it ran from the
-            # first line to the last.
-            total_lines = len(text.splitlines(keepends=True))
-            whole = (start_line <= 1 and (
-                line_count <= 0 or int(line_count) >= total_lines))
-            read_ledger.record_read(p, whole=whole)
-        return _remind(agent_name, result)
-
-    # Whole-file mode: apply the byte cap to keep context safe, working on
-    # the raw bytes first (matches the on-disk size the footer reports).
-    truncated = total_bytes > _MAX_BYTES
-    total_lines = len(data.splitlines())
-    if truncated:
-        data = data[:_MAX_BYTES]
+    # Decoded once, whole. robust_decode handles UTF-8, cp1252 and
+    # UTF-8-with-replacement.
     text = robust_decode(data)
+    result, first, last, total = _sliced_result(
+        text, total_bytes, start_line, line_count, "bytes", heal_note,
+        _room(read_ledger, agent_name, text, heal_note))
     if read_ledger is not None:
-        read_ledger.record_read(p, whole=not truncated)
-    if truncated:
-        text += (
-            f"\n\n[read_file: showing first {_MAX_BYTES:,} bytes of "
-            f"~{total_bytes:,} on disk"
-            + (f" ({total_lines:,} lines total)" if total_lines else "")
-            + "; pass start_line and line_count to fetch a specific slice.]"
-        )
-    else:
-        text += (
-            f"\n\n[read_file: whole file ({total_lines:,} lines, "
-            f"~{total_bytes:,} bytes).]"
-        )
-    return _remind(agent_name, text + heal_note)
+        # Only the whole lines really shown count towards having seen it.
+        read_ledger.record_read(p, whole=(total == 0),
+                                lines=(first, last) if first else None,
+                                total=total)
+    return _remind(agent_name, result)

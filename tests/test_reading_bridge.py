@@ -70,8 +70,11 @@ with tempfile.TemporaryDirectory() as td:
     res = read_shared_files([real])
     check(res[0][1] is True and "singing bowl" in res[0][2],
           "read_shared_files loads content")
-    res_big = read_shared_files([real], max_bytes=5)
-    check(res_big[0][1] is False and "cap" in res_big[0][2],
+    import app_limits
+    _over, app_limits.over = app_limits.over, lambda size, name: size > 5
+    res_big = read_shared_files([real])
+    app_limits.over = _over
+    check(res_big[0][1] is False and "read_file" in res_big[0][2],
           "oversized shared file refused with a steer, not read")
 
     # build_shared_context_block frames it as really-here.
@@ -145,7 +148,6 @@ from reading_bridge import (  # noqa: E402
     is_text_attachment,
     decode_attachment,
     build_attachment_context_block,
-    MAX_TEXT_ATTACHMENT_BYTES,
 )
 
 check(is_text_attachment("notes.md", "application/octet-stream"),
@@ -165,7 +167,7 @@ _ok, _txt = decode_attachment("hello".encode("utf-8"))
 check(_ok and _txt == "hello", "attachment: utf-8 decodes")
 _ok, _txt = decode_attachment(b"He said \x93hi\x94")
 check(_ok and "hi" in _txt, "attachment: cp1252 smart quotes don't crash")
-_ok, _err = decode_attachment(b"x" * (MAX_TEXT_ATTACHMENT_BYTES + 1))
+_ok, _err = decode_attachment(b"x" * (20 * 1024 * 1024 + 1))
 check(not _ok and "limit" in _err, "attachment: oversized rejected with a reason")
 _ok, _err = decode_attachment(b"")
 check(not _ok, "attachment: empty rejected")
@@ -179,9 +181,12 @@ check(_blk.startswith("[hearthkin:"),
 
 # Failures must appear IN the block. A kin that can't read the file should
 # still learn a file was sent — silence is the bug being fixed.
-_bad = build_attachment_context_block([("huge.log", b"y" * (MAX_TEXT_ATTACHMENT_BYTES + 1))])
+_bad = build_attachment_context_block([("huge.log", b"y" * (20 * 1024 * 1024 + 1))])
 check("huge.log" in _bad and "could not load" in _bad,
       "attachment block: oversized file is REPORTED, not silently dropped")
+_bad3 = build_attachment_context_block([("gone.txt", "it couldn't be fetched: timed out")])
+check("timed out" in _bad3 and "empty" not in _bad3,
+      "attachment block: a failed download says so, never that it was empty")
 _bad2 = build_attachment_context_block([("broken.txt", b"")])
 check("broken.txt" in _bad2 and "could not load" in _bad2,
       "attachment block: failed download is REPORTED, not silently dropped")

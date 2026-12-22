@@ -35,7 +35,10 @@ class RecallSettingsDialog(wx.Dialog):
         self._save_param = save_param
         self._recall_pct_values = []
 
-        panel = wx.Panel(self)
+        # Scrolls: with the pointers row the window's contents outgrew it, and
+        # two of the notes were squeezed to nothing (22 Dec 2026).
+        import wx.lib.scrolledpanel as _scrolled
+        panel = _scrolled.ScrolledPanel(self)
         sizer = wx.BoxSizer(wx.VERTICAL)
 
         # Read-only TextCtrl, not StaticText: a checkbox names itself from
@@ -81,6 +84,30 @@ class RecallSettingsDialog(wx.Dialog):
         items_row.Add(items_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
         items_row.Add(self.recall_items_field)
         sizer.Add(items_row, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
+
+        hint_row = wx.BoxSizer(wx.HORIZONTAL)
+        hint_row.Add(wx.StaticText(
+            panel, label="Most p&ointers to its notes (0 = none):"),
+            flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+        self.recall_hint_field = _IntField(
+            panel, value=self.cfg.get("recall_hint_items", 3),
+            min_val=0, max_val=50, size=(100, -1),
+            on_commit=lambda v: self._save_param("recall_hint_items", v))
+        hint_row.Add(self.recall_hint_field)
+        sizer.Add(hint_row, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
+        kind_note = wx.TextCtrl(
+            panel,
+            value=("A kin that can open its own files gets pointers: which "
+                   "notes touch on this, and where, so it can go and read "
+                   "them. For that kin, the pointers number is the one that "
+                   "counts. A kin that can't open files gets the notes "
+                   "themselves, and \"How present\" and \"Max recall "
+                   "items\" are for that."),
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
+            | wx.TE_NO_VSCROLL)
+        kind_note.SetMinSize((-1, 74))
+        kind_note.SetName("Which of these numbers counts for this kin")
+        sizer.Add(kind_note, flag=wx.EXPAND | wx.LEFT | wx.RIGHT, border=10)
 
         boost_lbl = wx.StaticText(
             panel, label="Always fa&vour (one word or phrase per line):")
@@ -196,6 +223,7 @@ class RecallSettingsDialog(wx.Dialog):
         self._rebuild_choosy_choice()
 
         panel.SetSizer(sizer)
+        panel.SetupScrolling(scroll_x=False)
         outer = wx.BoxSizer(wx.VERTICAL)
         outer.Add(panel, proportion=1, flag=wx.EXPAND)
         self.SetSizer(outer)

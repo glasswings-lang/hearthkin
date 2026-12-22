@@ -82,7 +82,12 @@ def humanize_error(msg, *, kin=None, host=None, redact=False, runs=None):
     # Bare "connection timed out" stays with the unreachable family below,
     # because that one really is a machine you can't get to.
     if any(k in low for k in (
-            "read timed out", "read timeout", "readtimeout")):
+            "read timed out", "read timeout", "readtimeout",
+            # How Python words it on a secure connection, so how every
+            # online provider's timeout arrives. It used to fall through to
+            # "Couldn't reach the provider", which sent someone looking for
+            # a provider that was right there (22 Dec 2026).
+            "read operation timed out")):
         if runs == "online":
             return (f"{who}'s provider took the request but didn't start "
                     "replying in time. Try again.")

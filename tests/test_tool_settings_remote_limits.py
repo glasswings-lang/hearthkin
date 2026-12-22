@@ -67,13 +67,12 @@ def main():
                for m in [re.search(r"&(\w)", l or "")] if m]
     check("shortcut letters are all different", len(letters) == len(set(letters)))
 
-    staging = getattr(dlg, "staging_read_field", None)
-    check("the staging sections-per-reply setting is there (it used to be file-only)",
-          staging is not None and staging in stops
-          and str(staging.GetValue()) == "5")
+    # The tending settings moved to Kin settings' Memory tab (19 Dec 2026).
+    check("the tending settings are no longer in this window",
+          getattr(dlg, "staging_read_field", None) is None
+          and getattr(dlg, "staging_keep_check", None) is None)
     for field, key, val in ((cap, "remote_max_tool_calls", "20"),
-                            (notice, "remote_tool_call_notice", "0"),
-                            (staging, "staging_sections_per_reply", "8")):
+                            (notice, "remote_tool_call_notice", "0")):
         if field is None:
             continue
         field.SetValue(val)

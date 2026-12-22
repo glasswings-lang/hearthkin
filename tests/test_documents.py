@@ -343,8 +343,12 @@ check("a book sent as an upload: the beginning, and where the whole is saved",
       and "Line 19999" not in block, block[-400:])
 ok, txt = reading_bridge.decode_attachment((work / "poem.docx").read_bytes(), "poem.docx")
 check("an uploaded document reads as its words", ok and "The light came early," in txt)
-check("uploads of documents may be bigger than text",
-      reading_bridge.attachment_byte_cap("a.pdf") > reading_bridge.attachment_byte_cap("a.txt"))
+_long = b"A line of plain text.\n" * 20000
+block = reading_bridge.build_attachment_context_block([("diary.txt", _long)], KIN)
+kept = Path(os.environ["HEARTHKIN_HOME"]) / "kin" / KIN / "attachments" / "diary.txt"
+check("a long plain text upload is kept and read on with, like a book",
+      "A line of plain text." in block and str(kept) in block
+      and kept.read_bytes() == _long and len(block) < 60000)
 
 print()
 if _fails:

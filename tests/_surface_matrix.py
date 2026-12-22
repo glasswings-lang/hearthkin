@@ -772,7 +772,9 @@ CAPABILITIES = [
             "rather than a setting that doesn't reach",
         markers=("reasoning_block", "💭 Reasoning"),
         surfaces={
-            "desktop": Present(markers="💭 Reasoning"),
+            "desktop": Present(markers="Reasoning:\\n",
+                               where="frame/chat_stream_mixin.py",
+                               note="Also in each message's menu."),
             "telegram": Present(markers="reasoning_block"),
             "discord": Present(markers="reasoning_block"),
             "cron": Present(markers="reasoning_block", where="hearthkin_cron.py"),
@@ -993,9 +995,11 @@ CAPABILITIES = [
             "nobody watching",
         markers=("max_tool_calls",),
         surfaces={
-            "desktop": NotHere(
-                "The person is watching and can press Stop; 'Max tool rounds "
-                "per reply' still applies."),
+            "desktop": Present(
+                note="Only for a wake-up answered in the open window, held to "
+                     "the kin's own limit (22 Dec 2026). In chat the person "
+                     "is watching and can press Stop; 'Max tool rounds per "
+                     "reply' still applies."),
             "telegram": Present(),
             "discord": Present(),
             "cron": Present(markers="_WAKE_TOOL_CAP"),
@@ -1071,6 +1075,37 @@ CAPABILITIES = [
     ),
 
     Capability(
+        key="used_footer",
+        what="Names the tools a reply used, under it, with a switch",
+        why="It's the one sign a model can't fake; Telegram had it, the main "
+            "window and rooms didn't (22 Dec 2026)",
+        markers=("tool_summary",),
+        surfaces={
+            "desktop": Present(markers="show_used",
+                               where="frame/render_mixin.py"),
+            "telegram": Present(),
+            "discord": Present(),
+            "cron": Present(note="as the place it posts to"),
+        },
+    ),
+
+    Capability(
+        key="recalled_footer",
+        what="Names the memories a reply drew on, under it, with a switch",
+        why="Without it, a kin drawing on the wrong note looks like a kin "
+            "being odd",
+        markers=("show_recall_summary",),
+        surfaces={
+            "desktop": Present(markers="show_recalled",
+                               where="frame/render_mixin.py"),
+            "telegram": Present(),
+            "discord": Present(),
+            "cron": NotHere("Its reply is posted with the tools line only; "
+                            "the memories are in the kin's own record."),
+        },
+    ),
+
+    Capability(
         key="block_lines_switch",
         what="The person is told what a reply block did (a message to another "
              "kin, a file saved, a park move), under a switch, here",
@@ -1124,8 +1159,11 @@ CAPABILITIES = [
 
 ROOMS = {
     # Its own two switches, in the room's settings (23 Nov 2026).
-    "tool_calls_switch": Present(markers="_show_tools"),
+    # The shared display checks the room's own switch (_shows_here).
+    "tool_calls_switch": Present(markers="_on_tool_call_display"),
     "block_lines_switch": Present(markers="_room_shows"),
+    "used_footer": Present(markers="show_used"),
+    "recalled_footer": Present(markers="show_recalled"),
     # The same two switches as a group, through the one rule (21 Nov 2026).
     "sharing_switches": Present(markers="visible_rows"),
     # Since 21 Nov 2026 the person's messages in a room go through the
@@ -1196,8 +1234,8 @@ ROOMS = {
         note="A room turn runs under the main window's watchdog, which "
              "holds off and says what has the model."),
     "reasoning_display": Present(
-        markers=" reasoning]",
-        note="Its own shape: '[Name reasoning]' above the reply."),
+        markers=", reasoning:",
+        note="A line under the reply, and in each message's menu."),
     "recall_legibility": Present(
         markers="_room_recall_used",
         note="Since 12 Nov 2026: the Activity line names the kin and how "

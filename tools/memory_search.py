@@ -316,10 +316,11 @@ def _pick_context_line(text, query_tokens, path, kin_dir):
 
 # How many top-BM25 files feed the reranker, and the hard ceiling on chunks
 # embedded per query (bounds latency + embed cost over the network). For a
-# kin with <= _SEMANTIC_CANDIDATE_FILES files this is effectively full
+# kin with no more files than that this is effectively full
 # semantic search; for a large corpus it stays bounded.
-_SEMANTIC_CANDIDATE_FILES = 25
-_SEMANTIC_MAX_CHUNKS = 200
+# The number is the person's (app_limits "limit_memory_files", 0 = all), and
+# the most pieces of them compared grows with it, 8 a file.
+_SEMANTIC_CHUNKS_PER_FILE = 8
 _SEMANTIC_CHUNK_CHARS = 600
 
 
@@ -478,15 +479,19 @@ def _rank_semantic(file_texts, query, kin_dir, cap, embed_model):
     scores = bm25.get_scores(query_tokens)
     order = sorted(range(len(file_texts)),
                    key=lambda i: scores[i], reverse=True)
-    candidates = [file_texts[i] for i in order[:_SEMANTIC_CANDIDATE_FILES]]
+    import app_limits
+    most_files = app_limits.limit("limit_memory_files")
+    most_chunks = most_files * _SEMANTIC_CHUNKS_PER_FILE
+    candidates = [file_texts[i] for i in
+                  (order[:most_files] if most_files else order)]
 
     chunks = []  # (path, lineno, text)
     for path, text in candidates:
         for lineno, ctext in _chunk_text(text):
             chunks.append((path, lineno, ctext))
-            if len(chunks) >= _SEMANTIC_MAX_CHUNKS:
+            if most_chunks and len(chunks) >= most_chunks:
                 break
-        if len(chunks) >= _SEMANTIC_MAX_CHUNKS:
+        if most_chunks and len(chunks) >= most_chunks:
             break
     if not chunks:
         return None

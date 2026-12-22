@@ -639,7 +639,7 @@ def backup_identity_file(p, agent_name):
 # How many earlier copies of one file to keep. Enough to undo a bad morning
 # (a scheduled run that clobbered something, then a second run on top of it),
 # small enough that a file a kin rewrites every hour doesn't fill the disk.
-FILE_BACKUPS_KEEP = 5
+# The number is the person's: app_limits "limit_file_backups" (0 = all).
 
 
 def _backup_label(src, agent_name):
@@ -663,7 +663,7 @@ def _backup_label(src, agent_name):
         return f"outside-{tag}__{src.name}"
 
 
-def backup_file_before_change(p, agent_name, keep=FILE_BACKUPS_KEEP):
+def backup_file_before_change(p, agent_name, keep=None):
     """Copy `p` aside before a tool replaces or shrinks it.
 
     The soul and memory index already had this (`backup_identity_file`).
@@ -679,6 +679,9 @@ def backup_file_before_change(p, agent_name, keep=FILE_BACKUPS_KEEP):
     have their own backup above)."""
     if not agent_name:
         return ""
+    if keep is None:
+        import app_limits
+        keep = app_limits.limit("limit_file_backups")
     src = Path(p)
     try:
         if not src.is_file() or src.stat().st_size == 0:

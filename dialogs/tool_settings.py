@@ -279,43 +279,9 @@ class ToolSettingsDialog(wx.Dialog):
              "this many tool calls, Hearthkin says so once, out loud, and "
              "tells you how to stop it. Default 10; 0 means never.")
 
-        # 26 Nov 2026: counted in sections per reply, replacing a size in
-        # characters, which never limited how many pieces a kin took.
-        self.staging_read_field = row(
-            "&Staging notes: most sections the kin reads in one reply:",
-            lambda: _IntField(
-                panel, value=cfg.get("staging_sections_per_reply", 5),
-                min_val=1, max_val=500, size=(100, -1),
-                on_commit=lambda v: self._save_param("staging_sections_per_reply", v)))
-        help("When the kin reads its staging notes to tend its memory, each "
-             "reply gets this many new sections, whole, and no more; one "
-             "section is usually one bookmark. Then it's told to stop, keep "
-             "what matters, and tell you what it found if you're there; the "
-             "next sections come in its next reply. Reading sections it has "
-             "already seen doesn't count. A scheduled wake-up is one reply "
-             "too, so this is also how much one wake-up tends. Default 5; "
-             "the smallest is 1.")
-
-        # 25 Nov 2026: a kin read batch after batch before writing anything.
-        self.staging_keep_check = wx.CheckBox(
-            panel,
-            label="Staging notes: hold the &next piece until the kin has "
-                  "written from the last one")
-        self.staging_keep_check.SetValue(
-            bool(cfg.get("staging_keep_between_batches", True)))
-        self.staging_keep_check.Bind(
-            wx.EVT_CHECKBOX,
-            lambda e: self._save_param("staging_keep_between_batches",
-                                       e.IsChecked()))
-        sizer.Add(self.staging_keep_check,
-                  flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
-        help("ON (default): after the kin reads a piece of its staging notes, "
-             "Hearthkin won't give it the next piece until it has written "
-             "something to its memory, a depth log or today's journal, or "
-             "filed that piece away. So it tends one piece at a time instead "
-             "of reading everything and squashing it into one summary. "
-             "Reading the same piece again is always allowed. OFF: it can "
-             "ask for piece after piece straight away.")
+        # The two tending settings (staging sections per reply, and holding
+        # the next piece) moved to Kin settings' Memory tab on 19 Dec 2026,
+        # beside everything else about distilling and tending.
 
         # Tools left out of scheduled wake-ups and heartbeats (cron_tools_off). Added
         # 15 Nov 2026 after a kin's tending wake-ups spent every call on exec

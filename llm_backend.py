@@ -255,6 +255,9 @@ def _resolve_ollama_host():
 # its client here, so this one guard covers chats and crons alike. (The
 # streaming desktop path also has its own chunk-based UI watchdog.)
 _OLLAMA_CONNECT_TIMEOUT = 15.0
+# An online call made with no kin's limit to go by. Every chat() call passes
+# one (_resolve_watchdog_timeout_secs).
+_HOSTED_READ_TIMEOUT = 300.0
 _OLLAMA_READ_TIMEOUT = 900.0  # fallback read cap (15 min) when no per-kin
                               # watchdog setting is resolvable; normally the
                               # per-kin value governs (see _resolve_watchdog_timeout_secs)
@@ -319,7 +322,13 @@ def _resolve_watchdog_timeout_secs(kin_name, model, surface=None):
     tool-loop chats, and crons. Deliberately kept in sync with
     Hearthkin._compute_watchdog_timeout_ms:
       1. per-kin `watchdog_timeout_minutes` if > 0 (floored at 5 min)
-      2. else auto: 5 min + 1 min per 8k of num_ctx above 8k, capped 30 min
+      2. an online provider's model: 5 min (its speed isn't this machine's)
+      3. else auto: 5 min + 1 min per 8k of num_ctx above 8k, capped 30 min
+
+    Online calls use it too since 22 Dec 2026. They had a fixed 60 seconds,
+    whatever the kin's setting said: in a room, the second kin to answer ran
+    beside the first one's compaction, both sending 215,000 tokens, and was
+    dropped at 60 seconds while the provider was still reading.
 
     UNATTENDED surfaces then get a floor applied on top — see
     _UNATTENDED_SURFACES. The floor can only RAISE the cap, never lower
@@ -345,6 +354,8 @@ def _resolve_watchdog_timeout_secs(kin_name, model, surface=None):
         override = 0
     if override > 0:
         secs = max(BASE_MIN, override) * 60
+    elif is_hosted_model(model):
+        secs = BASE_MIN * 60
     else:
         try:
             num_ctx = int(cfg.get("num_ctx", 8192) or 8192)
@@ -1381,7 +1392,7 @@ def chat(
         # for a file write that was never going to happen.
         if tools and _needs_large_output_reserve(tools):
             effective_num_predict = max(
-                effective_num_predict, TOOL_LOOP_MIN_OUTPUT_TOKENS)
+                effective_num_predict, tool_reply_room(max_context_tokens))
         # A reply reserve must never be able to eat the window it sits in.
         # The tool loop floors num_predict at 8,000 so a write_file's
         # content argument can't be cut off mid-JSON — sound on a big
@@ -1428,7 +1439,8 @@ def chat(
         reserve_tokens = effective_num_predict
         if _kin_may_emit_large_argument(kin_name):
             reserve_tokens = min(_reserve_ceiling,
-                                 max(reserve_tokens, TOOL_LOOP_MIN_OUTPUT_TOKENS))
+                                 max(reserve_tokens,
+                                     tool_reply_room(max_context_tokens)))
         extra_reserve_real = max(0, reserve_tokens - _RESPONSE_RESERVE_TOKENS)
         if extra_reserve_real:
             est_budget -= extra_reserve_real / ratio
@@ -1652,14 +1664,21 @@ def chat(
     )
 
     if _is_openrouter_model(model):
+        # The same per-kin limit as an Ollama call (22 Dec 2026).
+        req_secs = _resolve_watchdog_timeout_secs(kin_name, model, ctx.surface)
         if stream:
             # The streamed iterator carries the provider's usage frame on
             # its final Chunk; _stream_with_usage logs + calibrates off
             # it as the stream completes, matching the blocking path.
             return _stream_with_usage(
-                _chat_openrouter_stream(model, messages, options, think_effort, tools, cache, show_thinking, cache_ttl, openrouter_provider),
+                _chat_openrouter_stream(model, messages, options, think_effort, tools, cache, show_thinking, cache_ttl, openrouter_provider, request_timeout_secs=req_secs),
                 ctx)
-        result = _chat_openrouter_blocking(model, messages, options, think_effort, tools, cache, show_thinking, cache_ttl, openrouter_provider)
+        try:
+            result = _chat_openrouter_blocking(model, messages, options, think_effort, tools, cache, show_thinking, cache_ttl, openrouter_provider, request_timeout_secs=req_secs)
+        except Exception as e:
+            if _is_request_timeout(e):
+                _log_hang_watchdog(ctx.surface, kin_name, model, e, req_secs)
+            raise
         _log_call_usage(ctx, result.usage)
         return result
 
@@ -3738,7 +3757,7 @@ def _is_pydantic_validation_error(e):
     return False
 
 
-def _ollama_chat_raw(model, messages, options, think, tools, keep_alive=None, ollama_host=None):
+def _ollama_chat_raw(model, messages, options, think, tools, keep_alive=None, ollama_host=None, request_timeout_secs=None):
     """Direct HTTP fallback for the blocking Ollama path. The ollama-
     python client wraps responses in Pydantic models; for tool-call
     responses, `Message.tool_calls[i].function.arguments` is typed as
@@ -3774,10 +3793,10 @@ def _ollama_chat_raw(model, messages, options, think, tools, keep_alive=None, ol
         method="POST",
     )
     try:
-        # 120s ceiling so a wedged local Ollama doesn't hang the worker
-        # for 5 minutes — closer to the streaming watchdog window
-        # rather than well past it (audit L15).
-        with _urlrequest.urlopen(req, timeout=120) as resp:
+        # The kin's own watchdog limit, as for every other call; it was a
+        # fixed two minutes (22 Dec 2026).
+        with _urlrequest.urlopen(
+                req, timeout=request_timeout_secs or _HOSTED_READ_TIMEOUT) as resp:
             return _json.loads(resp.read().decode("utf-8"))
     except _urlerror.HTTPError as e:
         raise LLMBackendError(f"Ollama HTTP {e.code} {e.reason}") from e
@@ -3816,7 +3835,8 @@ def _chat_ollama_blocking(model, messages, options, think, tools, keep_alive=Non
         # model name, etc.), propagate as-is.
         if not tools or not _is_pydantic_validation_error(e):
             raise
-        resp = _ollama_chat_raw(model, messages, options, think, tools, keep_alive, ollama_host)
+        resp = _ollama_chat_raw(model, messages, options, think, tools, keep_alive, ollama_host,
+                                request_timeout_secs=request_timeout_secs)
     _reset_stop()
     _note_stop(_field(resp, "done_reason"))
     return _normalize_ollama_response(resp)
@@ -4205,6 +4225,14 @@ class _HostConnectionCache:
                 except Exception:
                     pass
             else:
+                # A kept connection still has the limit it was opened with,
+                # and that may have been another kin's.
+                conn.timeout = timeout
+                if conn.sock is not None:
+                    try:
+                        conn.sock.settimeout(timeout)
+                    except OSError:
+                        pass
                 return conn
         if scheme == "http":
             return http.client.HTTPConnection(host, port, timeout=timeout)
@@ -4284,7 +4312,7 @@ def _provider_call_setup(provider):
     return spec, spec["base"].rstrip("/") + "/chat/completions", headers
 
 
-def _openrouter_blocking_request(payload, provider="openrouter"):
+def _openrouter_blocking_request(payload, provider="openrouter", timeout=None):
     """POST to OpenRouter /chat/completions (non-streaming) via the
     persistent-connection cache. Returns the parsed JSON dict.
 
@@ -4299,7 +4327,8 @@ def _openrouter_blocking_request(payload, provider="openrouter"):
     # downgrade to Connection: close, which kills our pooling.
     headers["Connection"] = "keep-alive"
     status, raw, resp_headers = _OR_BLOCKING_CONN_CACHE.request_json(
-        url, headers=headers, body=body, timeout=60,
+        url, headers=headers, body=body,
+        timeout=timeout or _HOSTED_READ_TIMEOUT,
     )
     if status >= 400:
         _notify_hosted_failure(provider, status)
@@ -4398,7 +4427,7 @@ def _raise_openrouter_error_from_status(status, body, headers):
     raise LLMBackendError(f"Provider error {status}: {detail}")
 
 
-def _openrouter_request(payload, *, stream, provider="openrouter"):
+def _openrouter_request(payload, *, stream, provider="openrouter", timeout=None):
     """POST to OpenRouter /chat/completions. Returns the urllib response object.
 
     Caller is responsible for reading the response (line-by-line for SSE,
@@ -4410,7 +4439,8 @@ def _openrouter_request(payload, *, stream, provider="openrouter"):
     for _h, _v in headers.items():
         req.add_header(_h, _v)
     try:
-        return urllib.request.urlopen(req, timeout=120 if stream else 60)
+        return urllib.request.urlopen(
+            req, timeout=timeout or _HOSTED_READ_TIMEOUT)
     except urllib.error.HTTPError as e:
         _notify_hosted_failure(provider, e.code)
         _raise_openrouter_error(e)
@@ -4479,14 +4509,17 @@ def _raise_openrouter_error(http_err):
 # heartbeats forever without emitting tokens would otherwise hang the
 # worker until app restart. If no REAL progress (content / thinking /
 # tool_calls / usage frame) lands within this window, the stream is
-# declared stalled and the call fails loudly instead.
-_SSE_STALL_DEADLINE_SECS = 300
+# declared stalled and the call fails loudly instead. The window is the kin's
+# own watchdog setting (22 Dec 2026; it was a fixed 300 seconds, so a kin set
+# to 40 minutes was still cut off at 5).
 
 
-def _chat_openrouter_stream(model, messages, options, think_effort, tools, cache, show_thinking=True, cache_ttl="auto", provider_routing=None) -> Iterator[Chunk]:
+def _chat_openrouter_stream(model, messages, options, think_effort, tools, cache, show_thinking=True, cache_ttl="auto", provider_routing=None, request_timeout_secs=None) -> Iterator[Chunk]:
     payload = _build_openrouter_payload(model, messages, options, think_effort, tools, cache, stream=True, show_thinking=show_thinking, cache_ttl=cache_ttl, provider_routing=provider_routing)
     resp = _openrouter_request(
-        payload, stream=True, provider=provider_for_model(model))
+        payload, stream=True, provider=provider_for_model(model),
+        timeout=request_timeout_secs)
+    stall_secs = request_timeout_secs or _HOSTED_READ_TIMEOUT
     # SSE: lines starting with "data: ", terminated by "data: [DONE]".
     _reset_stop()
     final_usage = None
@@ -4503,12 +4536,11 @@ def _chat_openrouter_stream(model, messages, options, think_effort, tools, cache
             # a slow provider goes silent between actual tokens.
             if line.startswith(":"):
                 # Heartbeats deliberately do NOT count as progress —
-                # only real chunks reset the stall clock. See
-                # _SSE_STALL_DEADLINE_SECS.
-                if time.monotonic() - last_progress > _SSE_STALL_DEADLINE_SECS:
+                # only real chunks reset the stall clock.
+                if time.monotonic() - last_progress > stall_secs:
                     raise LLMBackendError(
                         "stream stalled: provider sent heartbeats but no "
-                        f"tokens for {_SSE_STALL_DEADLINE_SECS}s"
+                        f"tokens for {int(stall_secs)}s"
                     )
                 yield Chunk(heartbeat=True)
                 continue
@@ -4554,7 +4586,7 @@ def _chat_openrouter_stream(model, messages, options, think_effort, tools, cache
     yield Chunk(done=True, usage=final_usage)
 
 
-def _chat_openrouter_blocking(model, messages, options, think_effort, tools, cache, show_thinking=True, cache_ttl="auto", provider_routing=None) -> ChatResult:
+def _chat_openrouter_blocking(model, messages, options, think_effort, tools, cache, show_thinking=True, cache_ttl="auto", provider_routing=None, request_timeout_secs=None) -> ChatResult:
     payload = _build_openrouter_payload(model, messages, options, think_effort, tools, cache, stream=False, show_thinking=show_thinking, cache_ttl=cache_ttl, provider_routing=provider_routing)
     # Retry-on-empty. OpenRouter's upstream providers occasionally
     # return a 200 with no choices, or choices with empty content +
@@ -4573,7 +4605,8 @@ def _chat_openrouter_blocking(model, messages, options, think_effort, tools, cac
     _reset_stop()
     for attempt in range(2):
         data = _openrouter_blocking_request(
-            payload, provider=provider_for_model(model))
+            payload, provider=provider_for_model(model),
+            timeout=request_timeout_secs)
         last_data = data
         choices = data.get("choices") or []
         if not choices:
@@ -5059,10 +5092,27 @@ MAX_TOOL_ITERATIONS = 8
 # gets truncated mid-string, fails to parse, and the tool ends up running
 # with empty args ("missing required argument"). So the loop floors
 # num_predict here: generous enough for a real file write, still a hard
-# ceiling (not unbounded). The tight conversational cap still applies to
-# plain (non-tool) replies — those take a code path that never reaches
-# run_tool_loop.
+# ceiling (not unbounded). The person's own number still holds for what the
+# kin SAYS (speech_cap in _chat_collect_streaming).
 TOOL_LOOP_MIN_OUTPUT_TOKENS = 8000
+
+
+def tool_reply_room(window=None):
+    """How many tokens one step of a kin with tools may use in all: thinking,
+    words and a file it writes. The person's own number (app_limits
+    "limit_reply_room_tokens"), or, left on automatic, 8,000 or an eighth of
+    the kin's window when that's more, up to 32,000. It was 8,000 for all:
+    in a room a kin spent the lot thinking and its reply stopped after one
+    sentence (22 Dec 2026)."""
+    import app_limits
+    chosen = app_limits.limit("limit_reply_room_tokens")
+    if chosen:
+        return chosen
+    try:
+        eighth = int(window or 0) // 8
+    except (TypeError, ValueError):
+        eighth = 0
+    return max(TOOL_LOOP_MIN_OUTPUT_TOKENS, min(32000, eighth))
 
 # Which tools can actually emit an argument long enough to need that floor.
 #
@@ -5523,7 +5573,39 @@ def _loop_should_stop(should_stop):
         return False
 
 
-def _chat_collect_streaming(model, messages, *, on_content, should_stop=None, **kwargs):
+# Text that isn't the kin talking: reasoning written inline, and a fenced
+# block, which is how a kin writes out a file, a letter, or a park move.
+_NOT_SPEECH_RE = re.compile(
+    r"<think(?:ing)?>.*?(?:</think(?:ing)?>|\Z)"
+    r"|^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)",
+    re.DOTALL | re.MULTILINE | re.IGNORECASE)
+_TOOL_TEXT_RE = re.compile(r"<\|?(?:tool_call|python_tag|function)", re.I)
+_CHARS_PER_TOKEN = 4
+
+
+def _said_enough(text, cap_tokens):
+    """Has the kin said as much as its reply-length setting allows? Counts
+    only what it says out loud, and lets it finish the sentence it's in (up
+    to a quarter over), so a reply ends between sentences, not mid-word."""
+    if _TOOL_TEXT_RE.search(text):
+        return False            # a tool call written as text: let it finish
+    open_block = False
+    for m in _NOT_SPEECH_RE.finditer(text):
+        if m.end() == len(text):
+            open_block = True   # in the middle of writing a block
+    if open_block:
+        return False
+    said = _NOT_SPEECH_RE.sub("", text)
+    limit = int(cap_tokens) * _CHARS_PER_TOKEN
+    if len(said) <= limit:
+        return False
+    if len(said) > limit * 1.25:
+        return True
+    return bool(re.search(r"(?:[.!?\u2026][\"'*_)\]\u201d\u2019]*\s*|\n\s*)\Z", said))
+
+
+def _chat_collect_streaming(model, messages, *, on_content, should_stop=None,
+                            speech_cap=None, **kwargs):
     """Run a STREAMING chat() call but return a blocking-shaped ChatResult,
     forwarding each content delta to `on_content(text)` the instant it
     arrives. This is what lets run_tool_loop stream its talking turn to a
@@ -5546,7 +5628,16 @@ def _chat_collect_streaming(model, messages, *, on_content, should_stop=None, **
     interrupt a reply from outside — on_content exceptions are deliberately
     swallowed (see above), so a rendering callback can't double as a stop
     channel. Its own exceptions are swallowed too and treated as "keep
-    going": a flaky stop check must never truncate a healthy reply."""
+    going": a flaky stop check must never truncate a healthy reply.
+
+    `speech_cap`: tokens. The person's own reply-length setting, applied to
+    what the kin SAYS while the request itself keeps room for writing files
+    (see TOOL_LOOP_MIN_OUTPUT_TOKENS). Reaching it ends the reply exactly as
+    a provider's length limit does, and take_cut_off() says so."""
+    capped = False
+    said_len = next_look = 0
+    if speech_cap:
+        next_look = int(speech_cap) * _CHARS_PER_TOKEN
     content_parts = []
     thinking_parts = []
     tool_acc = []
@@ -5573,6 +5664,15 @@ def _chat_collect_streaming(model, messages, *, on_content, should_stop=None, **
             _accumulate_stream_tool_calls(tool_acc, tcs)
         if getattr(chunk, "done", False) and getattr(chunk, "usage", None):
             usage = chunk.usage or {}
+        if speech_cap and c and not tool_acc:
+            said_len += len(c)
+            if said_len > next_look:
+                if _said_enough("".join(content_parts), speech_cap):
+                    capped = not getattr(chunk, "done", False)
+                    if capped:
+                        break
+    if capped:
+        _note_stop("length")
     return ChatResult(
         content="".join(content_parts),
         thinking="".join(thinking_parts),
@@ -5659,6 +5759,23 @@ def _take_interjections(interject):
     except Exception:
         return []
     return [m for m in got if isinstance(m, dict) and m.get("role")]
+
+
+def trim_tool_result(name, result, cap):
+    """`result` cut to about `cap` characters (0 = no limit), saying so, and
+    keeping the tool's own closing notes. Those notes say how to get the rest
+    ("Read on with start_line=...", "Narrow the path"), and cutting from the
+    end threw away exactly that (22 Dec 2026)."""
+    if not cap or cap <= 0 or len(result) <= cap:
+        return result
+    m = re.search(r"(?:\n+\[%s: [^\n]*\])+\s*\Z" % re.escape(name or ""), result)
+    tail = m.group(0).rstrip() if m else ""
+    if len(tail) > cap // 2:
+        tail = ""
+    note = (f"\n[truncated at {cap:,} chars: this answer is {len(result):,} "
+            f"characters long and that is the most you can be shown at once. "
+            f"Ask for a smaller piece to see the rest.]")
+    return result[:cap - len(tail)] + note + tail
 
 
 def run_tool_loop(model, messages, tools, tool_executor, *, options=None, cache=False,
@@ -5767,8 +5884,16 @@ def run_tool_loop(model, messages, tools, tool_executor, *, options=None, cache=
     # See TOOL_LOOP_MIN_OUTPUT_TOKENS for the full rationale.
     loop_options = dict(options or {})
     _np = loop_options.get("num_predict")
-    if not _np or _np < TOOL_LOOP_MIN_OUTPUT_TOKENS:
-        loop_options["num_predict"] = TOOL_LOOP_MIN_OUTPUT_TOKENS
+    _speech = {}
+    _room = tool_reply_room(kwargs.get("max_context_tokens"))
+    if not _np or _np < _room:
+        loop_options["num_predict"] = _room
+        # The bigger number is only for writing files. What the kin says is
+        # held to the person's own setting, on every surface that shows the
+        # reply as it's written. It used to override the setting outright:
+        # "2,000" meant 8,000 for any kin with tools (22 Dec 2026).
+        if _np and _np > 0:
+            _speech = {"speech_cap": int(_np)}
 
     def _show_final_turn(text):
         """The loop's last answers (tool-call limit reached, a stuck loop, too
@@ -5821,7 +5946,8 @@ def run_tool_loop(model, messages, tools, tool_executor, *, options=None, cache=
         if on_content is not None:
             result = _chat_collect_streaming(
                 model, history, on_content=on_content, should_stop=should_stop,
-                options=loop_options, tools=tools, cache=cache, **kwargs)
+                options=loop_options, tools=tools, cache=cache, **_speech,
+                **kwargs)
         else:
             result = chat(model, history, options=loop_options, stream=False,
                           tools=tools, cache=cache, **kwargs)
@@ -5998,6 +6124,7 @@ def run_tool_loop(model, messages, tools, tool_executor, *, options=None, cache=
                 except ValueError:
                     arg_malformed = True
             is_error = False
+            _ledger, _reads_before = None, 0
             if arg_malformed:
                 tool_result = (
                     f"{name}: tool call arguments were malformed or cut "
@@ -6011,6 +6138,10 @@ def run_tool_loop(model, messages, tools, tool_executor, *, options=None, cache=
                     tool_result = f"{name}: tool not available"
                     is_error = True
                 else:
+                    _ledger = getattr(executor, "read_ledger", None)
+                    if _ledger is not None:
+                        _ledger.result_cap = max(0, int(tool_result_cap or 0))
+                        _reads_before = _ledger.reads()
                     try:
                         tool_result = str(executor(args))
                     except Exception as e:
@@ -6018,10 +6149,10 @@ def run_tool_loop(model, messages, tools, tool_executor, *, options=None, cache=
                         is_error = True
             # Size cap — the one exception to zero-transform
             if tool_result_cap > 0 and len(tool_result) > tool_result_cap:
-                tool_result = (
-                    tool_result[:tool_result_cap]
-                    + f"\n[truncated at {tool_result_cap} chars]"
-                )
+                tool_result = trim_tool_result(name, tool_result,
+                                               tool_result_cap)
+                if _ledger is not None:
+                    _ledger.take_back_reads(_reads_before)
             iteration_results.append(tool_result)
             if on_tool_call is not None:
                 try:

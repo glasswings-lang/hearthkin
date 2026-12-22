@@ -90,6 +90,13 @@ class InputAttachMixin:
         if code == wx.WXK_ESCAPE and self._streaming:
             self._on_stop(None)
             return
+        # Page Up from the very start of the box goes into the messages, as
+        # in Unigram (22 Dec 2026).
+        if (code == wx.WXK_PAGEUP and not event.HasAnyModifiers()
+                and self.input_box.GetInsertionPoint() == 0
+                and self.chat_display.items):
+            self.chat_display.SetFocus()
+            return
         event.Skip()
 
     def _on_ctrl_enter_menu(self, event):
@@ -288,7 +295,8 @@ class InputAttachMixin:
             return
         # Up-front validation: size + extension. Better to refuse here
         # than to fail at send time after the user typed their message.
-        from kin_persistence import ALLOWED_IMAGE_EXTS, MAX_ATTACHMENT_BYTES
+        from kin_persistence import ALLOWED_IMAGE_EXTS, picture_too_big
+        import app_limits
         ext = os.path.splitext(path)[1].lower().lstrip(".")
         if ext == "jpeg":
             ext = "jpg"
@@ -305,12 +313,9 @@ class InputAttachMixin:
             wx.MessageBox(f"Couldn't read that file: {e}",
                           "Attach image", wx.OK | wx.ICON_WARNING)
             return
-        if size > MAX_ATTACHMENT_BYTES:
-            mb = size / (1024 * 1024)
-            cap_mb = MAX_ATTACHMENT_BYTES // (1024 * 1024)
+        if app_limits.over(size, "limit_picture_mb"):
             wx.MessageBox(
-                f"That image is {mb:.1f} MB — over the {cap_mb} MB cap. "
-                f"Try resizing it or sending a smaller version.",
+                f"That picture can't be added: {picture_too_big(size)}.",
                 "Image too large", wx.OK | wx.ICON_WARNING,
             )
             return

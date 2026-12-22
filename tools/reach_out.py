@@ -45,9 +45,11 @@ def _where_it_goes(cfg, to=""):
 
 
 def reach_out(message: str, to: str = "", agent_name: str = "") -> str:
-    """Send a short message on your own initiative, to reach out when you
-    genuinely have something you want to bring someone: a thought, a question,
-    something you noticed or want to share.
+    """Send a short message to someone somewhere other than this
+    conversation: on your own initiative, when you genuinely have something you
+    want to bring them (a thought, a question, something you noticed), or
+    because your person asked you to put something there, like in their own
+    chat with you while you're all in a room.
 
     `to` is WHERE it goes. Leave it out and it goes to your operator — the
     person who runs you. If your operator has opened other places to you, they

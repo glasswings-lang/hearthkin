@@ -36,9 +36,7 @@ import threading
 
 from kin_persistence import append_failure_log, tool_result_cap_of
 
-# Cap on image attachments pulled from one message, and per-image size.
-DISCORD_MAX_IMAGES = 4
-DISCORD_MAX_IMAGE_BYTES = 8 * 1024 * 1024
+import app_limits
 
 try:
     import discord
@@ -56,11 +54,10 @@ DISCORD_MSG_LIMIT = 2000
 # more than N generations run concurrently across all channels — so a
 # mention-spammer across many channels can't saturate the Ollama host /
 # thread pool (a cheap DoS / cost-amplification otherwise).
-DISCORD_USER_COOLDOWN_SECS = 3.0
-DISCORD_MAX_CONCURRENT_GENERATIONS = 3
-# How many of one person's messages may wait their turn at once. Past this
-# they're told, not silently dropped (12 Nov 2026).
-DISCORD_MAX_WAITING_PER_PERSON = 3
+# The numbers are the person's (app_limits.py): "limit_discord_gap_secs",
+# "limit_discord_at_once", and "limit_discord_waiting", how many of one
+# person's messages may wait their turn at once. Past that they're told, not
+# silently dropped (12 Nov 2026).
 # Discord cuts a message at 2,000 characters; a piece this long was cut by
 # the client, so its continuation is on its way (see _coalesce).
 DISCORD_SPLIT_LEN = 1990
@@ -240,10 +237,10 @@ class DiscordBot:
         self._dm_channels = set()
         # Abuse throttles: per-user cooldown timestamps + a global bounded
         # concurrency semaphore (created lazily on the loop). See the
-        # DISCORD_USER_COOLDOWN_SECS / DISCORD_MAX_CONCURRENT_GENERATIONS
-        # constants.
+        # "limit_discord_gap_secs" and "limit_discord_at_once" settings.
         self._user_last_reply = {}
         self._gen_semaphore = None
+        self._gen_semaphore_size = None
         # One-time warning latch: if allow_from is empty (deny-by-default)
         # the bot silently ignores everyone, which would look like a broken
         # bot to a blind operator. Surface it once via on_status.
@@ -745,7 +742,8 @@ class DiscordBot:
         import time
         uid = message.author.id
         waiting = self.__dict__.setdefault("_waiting", {})
-        if waiting.get(uid, 0) >= DISCORD_MAX_WAITING_PER_PERSON:
+        most_waiting = app_limits.limit("limit_discord_waiting")
+        if most_waiting and waiting.get(uid, 0) >= most_waiting:
             await self._send_chunked(
                 message.channel,
                 "I've already got a few of your messages waiting, so I "
@@ -755,18 +753,29 @@ class DiscordBot:
         try:
             await self._maybe_busy_notice(message)
             gap = time.monotonic() - self._user_last_reply.get(uid, 0.0)
-            if gap < DISCORD_USER_COOLDOWN_SECS:
-                await asyncio.sleep(DISCORD_USER_COOLDOWN_SECS - gap)
+            pace = app_limits.limit("limit_discord_gap_secs")
+            if gap < pace:
+                await asyncio.sleep(pace - gap)
             self._user_last_reply[uid] = time.monotonic()
 
             # Download any attached images up front (only when the kin's model
             # can actually see them). Cleaned up after the turn either way.
-            image_paths = await self._download_images(message)
+            left_out = []
+            image_paths = await self._download_images(message, left_out)
             # Text documents (.txt/.md/source) were previously skipped by the
             # image filter and dropped without a word — "check this out"
             # arrived with nothing attached. Unlike images these need no
             # model support.
-            text_docs = await self._download_text_documents(message)
+            text_docs = await self._download_text_documents(message, left_out)
+            if left_out:
+                # They used to be dropped without a word (22 Dec 2026).
+                what = "; ".join(f"{n} ({why})" for n, why in left_out)
+                await self._send_chunked(
+                    message.channel, f"I couldn't take everything you sent. "
+                                     f"Left out: {what}.")
+                content = ((content + "\n\n") if content else "") + (
+                    f"[hearthkin: this message also brought files you "
+                    f"weren't given: {what}. The person has been told.]")
             await self._generate_in_turn(message, content, image_paths,
                                          text_docs)
             # Anything said mid-reply that the reply never got to: answer it
@@ -896,9 +905,13 @@ class DiscordBot:
         """One reply, under the global concurrency cap and this channel's
         lock. Together they bound total in-flight generations so a spammer
         across many channels can't saturate the backend."""
-        if self._gen_semaphore is None:
-            self._gen_semaphore = asyncio.Semaphore(
-                DISCORD_MAX_CONCURRENT_GENERATIONS)
+        # Made anew when the number changes; replies already running finish
+        # under the old one.
+        at_once = app_limits.limit("limit_discord_at_once") or 1_000_000
+        if (self._gen_semaphore is None
+                or getattr(self, "_gen_semaphore_size", at_once) != at_once):
+            self._gen_semaphore = asyncio.Semaphore(at_once)
+            self._gen_semaphore_size = at_once
         lock = self._channel_locks.setdefault(
             message.channel.id, asyncio.Lock())
         async with self._gen_semaphore, lock:
@@ -926,12 +939,6 @@ class DiscordBot:
                                          "is_me"))
                 await self._send_chunked(message.channel, "⚠️ " + humanize_error(
                     e, kin=self.agent_name, redact=not mine))
-            finally:
-                for p in image_paths:
-                    try:
-                        os.remove(p)
-                    except Exception:
-                        pass
 
     def _dm_mark(self, channel_id):
         """{"dm": True} for a direct-message channel, else {}."""
@@ -1010,8 +1017,12 @@ class DiscordBot:
                 # "[time] [Name] words": names, marks and times kept for
                 # every person's message, Discord's own and other places'
                 # (it used to send their words bare). chat_helpers.
-                turns.append({"role": "user", "content": person_row_text(
-                    m, _kin_cfg, "discord")[0]})
+                t = {"role": "user", "content": person_row_text(
+                    m, _kin_cfg, "discord")[0]}
+                # Pictures come back too; "Images kept" decides how many.
+                if isinstance(m.get("attachments"), list) and m["attachments"]:
+                    t["attachments"] = list(m["attachments"])
+                turns.append(t)
             elif role in ("user", "assistant", "system") and content:
                 t = {"role": role, "content": content}
                 # Fed back only when the kin feeds its reasoning back, as on
@@ -1034,7 +1045,7 @@ class DiscordBot:
         return turns
 
     def _persist_turn(self, channel_id, role, content, share, said=None,
-                      speaker=None, ts=None, thinking=None):
+                      speaker=None, ts=None, thinking=None, attachments=None):
         """Store one turn in whichever store `share` selects (merged
         conversation.jsonl vs segregated discord_history.json).
 
@@ -1051,6 +1062,8 @@ class DiscordBot:
             turn["said"] = said
         if thinking:
             turn["thinking"] = thinking
+        if attachments:
+            turn["attachments"] = list(attachments)
         if speaker:
             turn.update({k: v for k, v in speaker.items()
                          if k in ("sender_id", "sender_name", "fronting")
@@ -1670,7 +1683,8 @@ class DiscordBot:
         # fails the message is still on record, never orphaned. `said` keeps
         # the words without the name in front, so /regen can send them again.
         self._persist_turn(channel_id, "user", content, share, said=content,
-                           speaker=_speaker, ts=_ts)
+                           speaker=_speaker, ts=_ts,
+                           attachments=image_paths or None)
 
         # Load the kin's tools, gated by THIS user's bucket — the same
         # (kin tools.json) ∩ (per-user bucket) intersection the Telegram
@@ -1861,6 +1875,10 @@ class DiscordBot:
             kin_name=self.agent_name,
             ollama_host=resolve_kin_ollama_host(
                 cfg.get("ollama_host_name", "")),
+            # The kin's OpenRouter provider order, as everywhere else.
+            openrouter_provider=llm_backend.build_openrouter_provider_routing(
+                cfg.get("openrouter_provider_order"),
+                bool(cfg.get("openrouter_allow_fallbacks", True))),
         )
         channel = message.channel
         # In-place streaming: the reply fills into ONE message as tokens
@@ -1871,23 +1889,40 @@ class DiscordBot:
         # Throttled well clear of Discord's message-edit rate limit.
         from telegram_bot import _TelegramStreamEditor
 
+        def _on_loop(coro, timeout):
+            """Run `coro` on the bot's loop and wait. If it takes too long it
+            is cancelled, so it can't arrive late on top of a second try."""
+            fut = asyncio.run_coroutine_threadsafe(coro, self._loop)
+            try:
+                return fut.result(timeout=timeout)
+            except BaseException:
+                fut.cancel()
+                raise
+
         def _send(text):
             try:
-                return asyncio.run_coroutine_threadsafe(
-                    channel.send((text or "…")[:DISCORD_MSG_LIMIT]),
-                    self._loop).result(timeout=20)
+                return _on_loop(
+                    channel.send((text or "…")[:DISCORD_MSG_LIMIT]), 60)
             except Exception:
                 return None
+
+        def _resend(pieces):
+            # The careful sender: it tries again, and says so in the channel
+            # if a part really can't be sent.
+            _on_loop(self._send_chunked(channel, None, pieces=pieces), 600)
 
         def _edit(handle, text):
             if handle is None:
                 return
             try:
-                asyncio.run_coroutine_threadsafe(
-                    handle.edit(content=(text or "…")[:DISCORD_MSG_LIMIT]),
-                    self._loop).result(timeout=20)
-            except Exception:
-                pass
+                _on_loop(handle.edit(
+                    content=(text or "…")[:DISCORD_MSG_LIMIT]), 60)
+            except Exception as e:
+                # Not swallowed: the editor needs to know, or the end of a
+                # reply stays missing and it reports the message as finished.
+                append_failure_log("discord_failures.log", self.agent_name,
+                                   f"edit channel={channel_id}", e)
+                raise
 
         def _stream_clean(t):
             # Shape the live text the way the finished message will be shaped,
@@ -1901,7 +1936,7 @@ class DiscordBot:
 
         ed = _TelegramStreamEditor(_send, _edit, throttle_secs=4.0,
                                    max_len=DISCORD_MSG_LIMIT,
-                                   clean=_stream_clean)
+                                   clean=_stream_clean, resend=_resend)
         # Filled by the tool loop's turn hook below; read by the empty-reply
         # salvage after cleanup. Plain list so the closure can append.
         intermediate_seen = []
@@ -2069,7 +2104,7 @@ class DiscordBot:
         if cfg.get("show_thinking", False):
             import turn_steering
             _block = turn_steering.reasoning_block(
-                thinking, cfg=cfg, hard_cap=DISCORD_MSG_LIMIT - 200)
+                thinking, cfg=cfg)
             if _block:
                 self._post_sync(channel, _block)
         # Tool round-trips, stored so the kin can see what it DID last turn,
@@ -2368,7 +2403,8 @@ class DiscordBot:
         try:
             import park_keeper
             cmd, res = park_keeper.route_reply(
-                text, lambda c, s="": host.run(self.agent_name, c, say=s))
+                text, lambda c, s="": host.run(self.agent_name, c, say=s),
+                moves_max=park_keeper.kin_park_moves(self.agent_name))
             if not res:
                 return False
             if self._block_lines_on():
@@ -2588,12 +2624,17 @@ class DiscordBot:
 
         return wrapped
 
-    async def _download_images(self, message):
-        """Return local temp-file paths for image attachments on `message`,
-        but ONLY when the kin's model can actually see images — otherwise
-        it's a pointless download. Capped in count and size. Best-effort:
-        a bad attachment is skipped, never fatal. Caller deletes the files
-        after the turn."""
+    async def _download_images(self, message, left_out=None):
+        """Save the pictures on `message` in the kin's attachments folder,
+        as the desktop and Telegram do, and return their references. ONLY
+        when the kin's model can actually see images — otherwise it's a
+        pointless download. Best-effort: a bad attachment is skipped, never
+        fatal.
+
+        They used to go to temporary files, which the model call refuses
+        (it only opens files inside the kin's own folder), and were deleted
+        straight after, so a later turn couldn't look back at one (22 Dec
+        2026)."""
         paths = []
         try:
             from llm_backend import model_supports_images
@@ -2602,25 +2643,35 @@ class DiscordBot:
                 return paths
         except Exception:
             return paths
-        import tempfile
-        for att in list(getattr(message, "attachments", []) or [])[:DISCORD_MAX_IMAGES]:
+        from kin_persistence import picture_too_big, save_attachment_bytes
+        left_out = left_out if left_out is not None else []
+        most = app_limits.limit("limit_files_each")
+        for att in list(getattr(message, "attachments", []) or []):
             ctype = (getattr(att, "content_type", "") or "")
             if not ctype.startswith("image/"):
                 continue
+            name = getattr(att, "filename", "") or "a picture"
+            if most and len(paths) >= most:
+                left_out.append((name, f"only {most} pictures are taken from "
+                                       f"one message"))
+                continue
+            size = getattr(att, "size", 0) or 0
+            if app_limits.over(size, "limit_picture_mb"):
+                left_out.append((name, picture_too_big(size)))
+                continue
             try:
                 data = await att.read()
-            except Exception:
+            except Exception as e:
+                left_out.append((name, f"it couldn't be fetched: {e}"))
                 continue
-            if not data or len(data) > DISCORD_MAX_IMAGE_BYTES:
-                continue
-            suffix = os.path.splitext(getattr(att, "filename", "") or "")[1] or ".png"
             try:
-                fd, path = tempfile.mkstemp(prefix="discord_img_", suffix=suffix)
-                os.close(fd)
-                with open(path, "wb") as f:
-                    f.write(data)
-                paths.append(path)
-            except Exception:
+                paths.append(save_attachment_bytes(
+                    self.agent_name, data,
+                    mime_type=ctype.split(";")[0].strip()))
+            except Exception as e:
+                append_failure_log("discord_failures.log", self.agent_name,
+                                   "save picture", e)
+                left_out.append((name, str(e).rstrip(".")))
                 continue
         return paths
 
@@ -2642,8 +2693,8 @@ class DiscordBot:
                 saved = None
                 if reading_bridge.is_sound_file(name, mime):
                     kind = "sound file"
-                    if int(getattr(att, "size", 0) or 0) <= \
-                            reading_bridge.MAX_SOUND_BYTES:
+                    if not app_limits.over(getattr(att, "size", 0),
+                                           "limit_document_mb"):
                         data = await att.read()
                         saved = reading_bridge.save_sound_file(
                             self.agent_name, name, data)
@@ -2677,16 +2728,16 @@ class DiscordBot:
         """Read and transcribe a voice message. Returns the words, or None
         after telling the person why it couldn't be heard. The words are
         echoed back first, so the person knows what the kin received."""
-        import voice_notes
         ch = message.channel
         if getattr(self, "transcribe_voice", None) is None:
             await self._send_chunked(ch, (
                 f"{self.agent_name} can't hear voice messages here: "
                 "Hearthkin's dictation isn't available. Please type it."))
             return None
-        if (getattr(att, "size", 0) or 0) > voice_notes.MAX_VOICE_BYTES:
+        if app_limits.over(getattr(att, "size", 0), "limit_document_mb"):
             await self._send_chunked(
-                ch, "That voice message is too long for me to transcribe.")
+                ch, "That voice message is a bigger file than I'm set to "
+                    "take. Please send a shorter one, or type it.")
             return None
         try:
             data = await att.read()
@@ -2705,7 +2756,7 @@ class DiscordBot:
         await self._send_chunked(ch, f"🎙 Heard: {heard}")
         return heard
 
-    async def _download_text_documents(self, message):
+    async def _download_text_documents(self, message, left_out=None):
         """Return [(filename, bytes)] for attached NON-image files we'd read as
         text. Unlike images this needs no model capability — every model reads
         text — so there's no vision gate here.
@@ -2726,14 +2777,24 @@ class DiscordBot:
                 continue  # the image path owns these
             if not reading_bridge.is_text_attachment(name, ctype):
                 continue
-            if len(out) >= DISCORD_MAX_IMAGES:
-                break  # same per-message fan-out cap as images
+            most = app_limits.limit("limit_files_each")
+            if most and len(out) >= most:
+                if left_out is not None:
+                    left_out.append((name, f"only {most} documents are taken "
+                                           f"from one message"))
+                continue
+            size = getattr(att, "size", 0) or 0
+            if app_limits.over(size, "limit_document_mb"):
+                out.append((name, f"it's {size // (1024 * 1024)} MB, over the "
+                            f"{app_limits.limit('limit_document_mb')} MB "
+                            f"limit for a file"))
+                continue
             try:
                 data = await att.read()
             except Exception as e:
                 append_failure_log("discord_failures.log", self.agent_name,
                                    f"text attachment read failed {name!r}", e)
-                data = b""
+                data = f"it couldn't be fetched from Discord: {e}"
             out.append((name, data or b""))
         return out
 
@@ -2747,30 +2808,15 @@ class DiscordBot:
             pass
 
     def _post_sync(self, channel, text):
-        """Blocking chunked send from the executor thread — the fallback
-        when the streamed finalize edit fails."""
-        from chat_helpers import split_for_limit
-        for i, chunk in enumerate(split_for_limit(text or "",
-                                                  DISCORD_MSG_LIMIT)):
-            try:
-                asyncio.run_coroutine_threadsafe(
-                    channel.send(chunk), self._loop).result(timeout=20)
-            except Exception as e:
-                # Told, not silently cut short (21 Nov 2026), as in
-                # _send_chunked.
-                append_failure_log("discord_failures.log", self.agent_name,
-                                   f"send channel={channel.id} piece={i}", e)
-                # Only what's known: this helper sends notices and errors
-                # too, not only the kin's reply, and a timeout may still
-                # deliver (accuracy audit, 24 Nov 2026).
-                try:
-                    asyncio.run_coroutine_threadsafe(channel.send(
-                        "(Part of this message may not have reached Discord, "
-                        "so the rest could be missing here.)"),
-                        self._loop).result(timeout=20)
-                except Exception:
-                    pass
-                return
+        """Send from a worker thread and wait: the careful sender, which
+        tries again and says so in the channel if a part can't be sent."""
+        try:
+            asyncio.run_coroutine_threadsafe(
+                self._send_chunked(channel, text or ""),
+                self._loop).result(timeout=600)
+        except Exception as e:
+            append_failure_log("discord_failures.log", self.agent_name,
+                               f"post channel={getattr(channel, 'id', '')}", e)
 
     @staticmethod
     def _is_allowed(author_id, allow_from):
@@ -2802,7 +2848,7 @@ class DiscordBot:
             parts.append(f"{k}={s}")
         return ", ".join(parts)[:200]
 
-    async def _send_chunked(self, channel, text):
+    async def _send_chunked(self, channel, text, pieces=None):
         """Send `text` within Discord's 2000-character limit, split by the
         shared splitter (chat_helpers.split_for_limit): counted cautiously,
         so an emoji-heavy piece can't come out over, and broken at a line or
@@ -2816,13 +2862,26 @@ class DiscordBot:
         Rate limits need nothing here: the discord library waits and retries
         those itself."""
         from chat_helpers import split_for_limit
-        pieces = split_for_limit(text, DISCORD_MSG_LIMIT)
+        pieces = pieces or split_for_limit(text, DISCORD_MSG_LIMIT)
         for i, chunk in enumerate(pieces):
-            try:
-                await channel.send(chunk)
-            except Exception as e:
-                append_failure_log("discord_failures.log", self.agent_name,
-                                   f"send channel={channel.id} piece={i}", e)
+            sent = False
+            for wait in (2.0, 5.0, None):
+                try:
+                    await channel.send(chunk)
+                    sent = True
+                    break
+                except Exception as e:
+                    append_failure_log(
+                        "discord_failures.log", self.agent_name,
+                        f"send channel={channel.id} piece={i}", e)
+                    # A dropped connection or a fault at Discord's end is
+                    # tried again; a refusal (4xx) won't change by asking.
+                    status = getattr(e, "status", None)
+                    if wait is None or (isinstance(status, int)
+                                        and 400 <= status < 500):
+                        break
+                    await asyncio.sleep(wait)
+            if not sent:
                 try:
                     await channel.send(
                         "(Part of this message couldn't be sent to Discord, "

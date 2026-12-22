@@ -35,9 +35,8 @@ from ._exec_state import register_background_process
 
 _DEFAULT_TIMEOUT = 30
 _MIN_TIMEOUT = 1
-_MAX_TIMEOUT = 600   # 10 min sanity cap; use background=True for longer
-_OUTPUT_CAP_STDOUT = 32_768
-_OUTPUT_CAP_STDERR = 32_768
+# The longest is the person's: app_limits "limit_exec_secs".
+_OUTPUT_CAP = 32_768
 
 # Suppress the console window that Windows would otherwise allocate when
 # a console-subsystem child (powershell, cmd) is spawned from pythonw.exe.
@@ -71,7 +70,7 @@ def _build_shell_argv(command, shell):
 def _cap_output(text, limit):
     if not text:
         return ""
-    if len(text) > limit:
+    if limit and len(text) > limit:
         return text[:limit] + f"\n[truncated at {limit} chars]"
     return text
 
@@ -95,6 +94,7 @@ def exec(
     timeout: int = _DEFAULT_TIMEOUT,
     background: bool = False,
     agent_name: str = "",
+    read_ledger=None,
 ) -> str:
     """Run a shell command and return its output. Use this when you need to do something on the host system that no other tool covers — running a script, checking git status, listing files, installing a package, etc. The shell defaults to PowerShell on Windows and bash elsewhere; the working directory defaults to your kin folder.
 
@@ -104,7 +104,8 @@ def exec(
         your kin folder; absolute paths are used as-is. Empty means
         kin folder.
       - timeout: seconds to wait before killing the process. Default 30,
-        max 600. Use background=True for longer-running work.
+        and at most what your person allows (600 unless they've changed
+        it). Use background=True for longer-running work.
       - background: when true, spawns the process detached and returns
         immediately with `[background pid=N]`. Use list_processes to
         see what's still running and kill_process to stop one.
@@ -113,9 +114,9 @@ def exec(
       ```
       exit_code: <N>
       stdout:
-      <up to 32K chars; "[truncated at 32768 chars]" if cut>
+      <the output; "[truncated at N chars]" if it was cut>
       stderr:
-      <up to 32K chars; "[truncated at 32768 chars]" if cut>
+      <the same>
       ```
 
     If the command hits the timeout, exit_code is -1 and a
@@ -142,7 +143,19 @@ def exec(
         timeout_int = int(timeout)
     except (TypeError, ValueError):
         timeout_int = _DEFAULT_TIMEOUT
-    timeout_int = max(_MIN_TIMEOUT, min(timeout_int, _MAX_TIMEOUT))
+    import app_limits
+    longest = app_limits.limit("limit_exec_secs")
+    asked, timeout_int = timeout_int, max(_MIN_TIMEOUT, timeout_int)
+    if longest:
+        timeout_int = min(timeout_int, longest)
+    _killed_note = (f" (you asked for {asked}s; {longest}s is the most your "
+                    f"person allows)" if timeout_int < asked else "")
+    # As much output as the kin's own "Tool result cap" lets it see, and
+    # never less than 32K a stream; no cut at all when that's set to 0.
+    out_cap = _OUTPUT_CAP
+    if read_ledger is not None and hasattr(read_ledger, "result_cap"):
+        kin_cap = int(read_ledger.result_cap or 0)
+        out_cap = max(_OUTPUT_CAP, kin_cap) if kin_cap else 0
 
     shell = ""  # per-kin override would read from cfg here; default for now
     argv = _build_shell_argv(command, shell)
@@ -201,11 +214,11 @@ def exec(
             creationflags=_NO_WINDOW_FLAG,
         )
     except subprocess.TimeoutExpired as e:
-        stdout = _cap_output(e.stdout or "", _OUTPUT_CAP_STDOUT)
-        stderr = _cap_output(e.stderr or "", _OUTPUT_CAP_STDERR)
+        stdout = _cap_output(e.stdout or "", out_cap)
+        stderr = _cap_output(e.stderr or "", out_cap)
         return (
             f"exit_code: -1\n"
-            f"[killed after {timeout_int}s]\n"
+            f"[killed after {timeout_int}s{_killed_note}]\n"
             f"stdout:\n{stdout}\n"
             f"stderr:\n{stderr}" + _saved_note
         )
@@ -214,8 +227,8 @@ def exec(
     except Exception as e:
         return f"exec: failed: {e}"
 
-    stdout = _cap_output(result.stdout or "", _OUTPUT_CAP_STDOUT)
-    stderr = _cap_output(result.stderr or "", _OUTPUT_CAP_STDERR)
+    stdout = _cap_output(result.stdout or "", out_cap)
+    stderr = _cap_output(result.stderr or "", out_cap)
     return (
         f"exit_code: {result.returncode}\n"
         f"stdout:\n{stdout}\n"

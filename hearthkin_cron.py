@@ -185,8 +185,20 @@ def _wake_started():
     return getattr(_WAKE_LOCAL, "started", None) or _WAKE_STARTED
 
 
-def _wake_tool_cap():
-    return getattr(_WAKE_LOCAL, "cap", None) or _WAKE_TOOL_CAP
+def _wake_tool_cap(kin=None):
+    """The most tool calls this run may make (0 = no limit): what the wake-up
+    was started with, else the kin's own setting, so a heartbeat or a
+    compaction started from the open app is held to it too (22 Dec 2026)."""
+    cap = getattr(_WAKE_LOCAL, "cap", None)
+    if cap is None:
+        cap = _WAKE_TOOL_CAP
+    if cap is None and kin:
+        try:
+            cap = max(0, int((load_agent_config(kin) or {}).get(
+                "remote_max_tool_calls", 15)))
+        except (TypeError, ValueError):
+            cap = 15
+    return cap or 0
 
 
 class in_app_wake_limits:
@@ -240,8 +252,9 @@ def _cron_tool_loop(*args, **kwargs):
                     pass
             sink(name, args_, result, is_error)
         kwargs["on_tool_call"] = _both
-    if _wake_tool_cap():
-        kwargs.setdefault("max_tool_calls", _wake_tool_cap())
+    _cap = _wake_tool_cap(kwargs.get("kin_name"))
+    if _cap:
+        kwargs.setdefault("max_tool_calls", _cap)
     result = llm_backend.run_tool_loop(*args, **kwargs)
     if getattr(result, "stopped", False) and _cron_should_stop():
         raise WakeStopped()
@@ -1230,6 +1243,7 @@ def maybe_kin_led_compaction(kin, cfg, occasion="wake-up"):
             model, msgs, tools=schemas, tool_executor=executor,
             options=options, max_context_tokens=max_ctx, kin_name=kin,
             surface="kin-compaction-memory",
+            tool_result_cap=int(tool_result_cap_of(cfg)),
             max_iterations=int(cfg.get("max_tool_iterations", 8) or 8),
             ollama_host=host)
     # 2. The note, as the person's compaction asks for it.
@@ -1402,11 +1416,15 @@ def live_compaction_running(kin):
 # memory pass plus a note took about 35 seconds on a 200,000-token history
 # (19 Dec 2026); this leaves plenty of room without hanging forever if a
 # compaction ever wedges.
-LIVE_COMPACTION_WAIT_SECS = 300
+# The number is the person's: app_limits "limit_compaction_wait_secs".
+def live_compaction_wait_secs():
+    """How long, in seconds; infinity when they've said to wait for it."""
+    import app_limits
+    return app_limits.limit("limit_compaction_wait_secs") or float("inf")
 
 
 def wait_for_live_compaction(kin, on_wait=None,
-                             timeout=LIVE_COMPACTION_WAIT_SECS, poll=0.5,
+                             timeout=None, poll=0.5,
                              place=None):
     """If `kin` is compacting the conversation a message is about to be
     answered from, wait for it to finish, then return, so the caller reads
@@ -1437,7 +1455,8 @@ def wait_for_live_compaction(kin, on_wait=None,
             on_wait()
         except Exception:
             pass
-    deadline = time.monotonic() + max(0.0, float(timeout))
+    deadline = time.monotonic() + max(0.0, float(
+        live_compaction_wait_secs() if timeout is None else timeout))
     while live_compaction_running(key) and time.monotonic() < deadline:
         time.sleep(poll)
     return True
@@ -2294,7 +2313,8 @@ def _run_cron_park_turn(kin, reply, messages, model, options, cache,
 
     def _run_move(text):
         cmd, res = _PK.route_reply(
-            text, lambda c, s="": host.run(kin, c, say=s))
+            text, lambda c, s="": host.run(kin, c, say=s),
+            moves_max=_PK.kin_park_moves(kin))
         if not res:
             return False
         moves.append((cmd, res))
@@ -2494,7 +2514,9 @@ def run_heartbeat(kin, cfg, should_stop=None):
     # 28% of every model call on this install, all of it competing with the
     # person actually waiting for a reply.
     try:
-        hb_budget = int((cfg.get("heartbeat") or {}).get("history_tokens", 2500) or 2500)
+        # 0 is a choice ("All that fits"), not a missing number.
+        hb_budget = (cfg.get("heartbeat") or {}).get("history_tokens", 2500)
+        hb_budget = 2500 if hb_budget in (None, "") else int(hb_budget)
     except (TypeError, ValueError):
         hb_budget = 2500
     messages = _build_messages(kin, framed, enabled_tools=names,

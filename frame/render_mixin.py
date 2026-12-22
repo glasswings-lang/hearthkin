@@ -19,10 +19,36 @@ class RenderMixin:
         return speaker
 
     def _append_block(self, speaker, text, ts=None):
-        self.chat_display.AppendText(f"\n[{self._block_header(speaker, ts)}]\n{text}\n")
+        """One whole message in the list; "park" lines are Hearthkin's own."""
+        if speaker == "park" or str(speaker).startswith("park:"):
+            self.chat_display.note(f"{speaker}\n{text}")
+            return
+        from chat_items import Item
+        mine = speaker == "You"
+        self.chat_display.add(Item(
+            "message", text, speaker, mine, ts or datetime.datetime.now(),
+            named=not mine and (self.current_room is not None
+                                or speaker != self.current_agent)))
 
     def _append_block_header(self, speaker, ts=None):
-        self.chat_display.AppendText(f"\n[{self._block_header(speaker, ts)}]\n")
+        """The next words shown are this speaker's, as a new message."""
+        self.chat_display.begin(
+            speaker, ts=ts, named=(self.current_room is not None
+                                   or speaker != self.current_agent))
+
+    def _sync_message_list(self):
+        """Tie the list to what's saved, once something was: each message
+        gets its place in the conversation, so it can be edited or deleted,
+        and its footers. Changes nothing the person can hear."""
+        try:
+            if self.current_room is not None:
+                self._render_room_conversation(keep_notes=True)
+            else:
+                self._render_conversation(keep_notes=True)
+        except Exception as e:
+            from frame_shared import append_failure_log
+            append_failure_log("save_failures.log", self.current_agent or "?",
+                               "message list", e)
 
     def _append_attachment_markers(self, refs):
         """Paint one '[image: filename.ext]' line per attachment ref.
@@ -37,7 +63,12 @@ class RenderMixin:
             name = os.path.basename(rel) or rel
             ap = attachment_abspath(self.current_agent, rel) if self.current_agent else None
             suffix = "" if ap is not None else " (missing)"
-            self.chat_display.AppendText(f"[image: {name}{suffix}]\n")
+            item = self.chat_display.items[-1] if self.chat_display.items \
+                else None
+            if item is not None and item.kind == "message":
+                item.pictures.append(name + suffix)
+                self.chat_display.SetString(
+                    len(self.chat_display.items) - 1, item.label())
 
     def _guard_think_capability(self, model, requested_think, label):
         """Suppress think=True when the active model doesn't declare the
@@ -389,7 +420,7 @@ class RenderMixin:
                 n += 1
         return n
 
-    def _render_conversation(self):
+    def _render_conversation(self, keep_notes=False):
         """Repaint chat_display from self.conversation. Walks the message
         list rather than iterating once-per-message so tool-call round-trips
         (one assistant-with-tool_calls turn + one or more tool-result turns)
@@ -429,14 +460,7 @@ class RenderMixin:
         configured size; the button updates its visibility through
         _refresh_load_older_button each time we re-render.
         """
-        parts = []
         n = len(self.conversation)
-        speaker = self.current_agent or "Model"
-        # "Show tool calls" for this kin in the main window (23 Nov 2026).
-        try:
-            _show_tools = self._desktop_shows("tool_calls")
-        except Exception:
-            _show_tools = True
         # Compute the windowed start index. _render_window is set
         # in _load_agent based on app preference. 0 (no kin) or a
         # value >= n means "render everything".
@@ -454,96 +478,14 @@ class RenderMixin:
                 if isinstance(msg, dict) and msg.get("role") == "user":
                     break
                 i -= 1
-        while i < n:
-            msg = self.conversation[i]
-            role = msg.get("role")
-            ts = msg.get("ts", "")
-            ts_obj = None
-            if ts:
-                try:
-                    ts_obj = datetime.datetime.fromisoformat(ts)
-                except ValueError:
-                    ts_obj = None
-            if role == "user":
-                # "You" for the person at this keyboard; the recorded name
-                # for anybody else. Imported multi-party history (a group
-                # log carried in from another platform) puts several people
-                # in the user slot, and labelling all of them "You" made a
-                # three-way conversation read back as a monologue. Turns
-                # with no recorded speaker — every desktop-native one — are
-                # unchanged.
-                who = (msg.get("speaker") or "").strip()
-                try:
-                    own_name = (self.config.get("user_name", "") or "").strip()
-                except Exception:
-                    own_name = ""
-                if not who or (own_name and who == own_name):
-                    who = "You"
-                header = self._block_header(who, ts_obj)
-                parts.append(f"\n[{header}]\n{msg.get('content', '') or ''}\n")
-                # Image-attachment markers — one line per attached file,
-                # rendered the same way as the live-send path so the
-                # transcript stays consistent across save/reload.
-                atts = msg.get("attachments")
-                if isinstance(atts, list):
-                    for rel in atts:
-                        if not isinstance(rel, str) or not rel:
-                            continue
-                        name = os.path.basename(rel) or rel
-                        parts.append(f"[image: {name}]\n")
-                i += 1
-            elif role == "assistant":
-                tool_calls = msg.get("tool_calls") or []
-                content = msg.get("content")
-                # Pair each tool_call with the tool-result turn that follows.
-                j = i + 1
-                for tc in tool_calls:
-                    fn = tc.get("function") or {}
-                    name = fn.get("name", "")
-                    args_raw = fn.get("arguments", "{}")
-                    try:
-                        args = json.loads(args_raw) if isinstance(args_raw, str) else (args_raw or {})
-                    except (json.JSONDecodeError, TypeError):
-                        args = {}
-                    tcid = tc.get("id")
-                    result_text = ""
-                    if (j < n
-                            and self.conversation[j].get("role") == "tool"
-                            and self.conversation[j].get("tool_call_id") == tcid):
-                        result_text = self.conversation[j].get("content", "") or ""
-                        j += 1
-                    try:
-                        args_str = ", ".join(f"{k}={v!r}" for k, v in (args or {}).items())
-                    except Exception:
-                        args_str = "?"
-                    if len(args_str) > 200:
-                        args_str = args_str[:200] + "..."
-                    if len(result_text) > 500:
-                        result_text = result_text[:500] + "\n... [truncated]"
-                    header = self._block_header(speaker, ts_obj)
-                    if _show_tools:
-                        parts.append(
-                            f"\n[{header}]\n[tool: {name}({args_str})]\n{result_text}\n"
-                        )
-                # The actual reply content (a tool-only turn has content=None
-                # and is fully described by the tool blocks above).
-                if isinstance(content, str) and content:
-                    header = self._block_header(speaker, ts_obj)
-                    parts.append(f"\n[{header}]\n{content}\n")
-                i = j
-            elif role == "tool":
-                # Orphan tool turn (not paired with a preceding assistant in
-                # the walk above). Shouldn't happen with well-formed history;
-                # skip rather than render as a bare attribution.
-                i += 1
-            else:
-                # system / unknown — skip
-                i += 1
-        # Single SetValue commits the whole rendered history in one
-        # shot. ChangeValue would suppress the EVT_TEXT event; we
-        # use SetValue because chat_display is read-only and isn't
-        # bound to EVT_TEXT anyway — either method paints the same.
-        self.chat_display.SetValue("".join(parts))
+        import chat_items
+        self.chat_display.show(chat_items.build(
+            self.conversation[i:], kin=self.current_agent or "Model",
+            own_name=(self.config.get("user_name", "") or "").strip(),
+            show_tools=self._desktop_shows("tool_calls"),
+            show_used=self._desktop_shows("tool_summary"),
+            show_recalled=self._desktop_shows("recall_summary")),
+            keep_notes=keep_notes)
         # Show or hide the "Load older messages" button based on
         # whether the window covers the full conversation.
         self._refresh_load_older_button()

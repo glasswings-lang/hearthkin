@@ -91,15 +91,9 @@ for k in ("Opal", "Vesper"):
     kp.save_agent_config(k, dict(kp.DEFAULT_AGENT_CONFIG, model="stub"))
 
 
-class _Display:
-    def __init__(self):
-        self.text = ""
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _list_display import ListDisplay as _Display  # noqa: E402
 
-    def AppendText(self, t):
-        self.text += t
-
-    def SetValue(self, t):
-        self.text = t
 
 
 class _Box:
@@ -156,8 +150,7 @@ class Room:
     def _set_status(self, t):
         self.status.append(t)
 
-    def _block_header(self, speaker, ts):
-        return speaker
+    config = {"user_name": "Wren"}
 
     def _run_next_kin_in_round(self):
         self.ran.append(list(self._room_active_order))
@@ -298,6 +291,9 @@ class PicRoom(Room):
     _room_opened_by_kin = Frame._room_opened_by_kin
     _room_fit_images = Frame._room_fit_images
     config = {"user_name": "Wren"}
+
+    def _sync_message_list(self):
+        pass
 
     def __init__(self):
         super().__init__([])

@@ -10,6 +10,7 @@ from .chat_send_mixin import ChatSendMixin
 from .chat_stream_mixin import ChatStreamMixin
 from .file_menu_mixin import FileMenuMixin
 from .render_mixin import RenderMixin
+from .message_actions_mixin import MessageActionsMixin
 from .prefs_toggles_mixin import PrefsTogglesMixin
 from .rooms_mixin import RoomsMixin
 from .memory_mixin import MemoryMixin

@@ -208,35 +208,18 @@ class RoomsMixin:
         except Exception:
             return True
 
-    def _render_room_conversation(self):
-        """Repaint chat_display from self.room_conversation.
-
-        Performance: builds the whole transcript in Python and commits
-        with a single SetValue, mirroring _render_conversation. The
-        previous shape called _append_block once per message — the
-        O(N²) Win32 EDIT pattern plus one NVDA UIA TextChanged event
-        per message that the kin path was explicitly rewritten to
-        remove (audit M-F13). Output format matches _append_block
-        exactly: "\\n[header]\\ncontent\\n" per message."""
-        parts = []
-        for msg in self.room_conversation:
-            # A kin's stored tool steps are for that kin's next read, not the
-            # transcript: they were shown live as they ran, and a re-render
-            # full of raw tool results would bury the conversation.
-            if msg.get("role") == "tool" or (
-                    msg.get("tool_calls") and not (msg.get("content") or "").strip()):
-                continue
-            speaker = msg.get("speaker") or ("You" if msg.get("role") == "user" else "Model")
-            ts = msg.get("ts", "")
-            ts_obj = None
-            if ts:
-                try:
-                    ts_obj = datetime.datetime.fromisoformat(ts)
-                except ValueError:
-                    ts_obj = None
-            header = self._block_header(speaker, ts_obj)
-            parts.append(f"\n[{header}]\n{msg.get('content', '') or ''}\n")
-        self.chat_display.SetValue("".join(parts))
+    def _render_room_conversation(self, keep_notes=False):
+        """Show the room's messages (chat_items.build), the same list and the
+        same rules as the main window. Hearthkin's notes to a kin and other
+        bookkeeping aren't messages, so they aren't in it."""
+        import chat_items
+        self.chat_display.show(chat_items.build(
+            self.room_conversation, room=True,
+            own_name=(self.config.get("user_name", "") or "").strip(),
+            show_tools=self._room_shows("tool_calls"),
+            show_used=self._room_shows("tool_summary"),
+            show_recalled=self._room_shows("recall_summary")),
+            keep_notes=keep_notes)
 
     def _update_round_label(self):
         if self.current_room is None:
@@ -251,7 +234,7 @@ class RoomsMixin:
             self.round_label.SetValue(f"Round {total}")
 
     def _append_block_plain(self, text):
-        self.chat_display.AppendText(f"\n{text}\n")
+        self.chat_display.note(text)
 
     def _normalize_member_names(self, raw_names, kin):
         """Match user-entered names against kin list, case-insensitively.
@@ -308,6 +291,8 @@ class RoomsMixin:
                 cfg["distill_to_memory"] = res["distill_to_memory"]
                 cfg["show_tool_calls"] = bool(res.get("show_tool_calls", True))
                 cfg["show_block_actions"] = bool(res.get("show_block_actions", True))
+                cfg["show_tool_summary"] = bool(res.get("show_tool_summary", True))
+                cfg["show_recall_summary"] = bool(res.get("show_recall_summary", True))
                 # The two sharing boxes, as editing a room saves them: a new
                 # room used to drop both, so they were off until the room
                 # was edited again (found 22 Nov 2026, fixed 14 Dec).
@@ -379,6 +364,8 @@ class RoomsMixin:
                 new_cfg["sees_private"] = bool(res.get("sees_private"))
                 new_cfg["show_tool_calls"] = bool(res.get("show_tool_calls", True))
                 new_cfg["show_block_actions"] = bool(res.get("show_block_actions", True))
+                new_cfg["show_tool_summary"] = bool(res.get("show_tool_summary", True))
+                new_cfg["show_recall_summary"] = bool(res.get("show_recall_summary", True))
                 save_room_config(target, new_cfg)
                 self._room_write_sharing(target, normalized,
                                          new_cfg["private_sees"],
@@ -573,6 +560,7 @@ class RoomsMixin:
             )
         self._append_block("You", user_text + (
             "\n[image attached]" if refs else ""), datetime.datetime.now())
+        self._sync_message_list()
 
         # User typing breaks the auto-round chain (counter resets)
         self._room_auto_count = 0
@@ -616,7 +604,7 @@ class RoomsMixin:
         on a thread: it's put off and tried again each second, the line
         said once, and the turn goes ahead (reading the room fresh, its
         compaction row included) as soon as the compaction is done. Never
-        longer than hearthkin_cron.LIVE_COMPACTION_WAIT_SECS."""
+        longer than hearthkin_cron.live_compaction_wait_secs()."""
         import time
         import hearthkin_cron
         room = self.current_room
@@ -631,7 +619,7 @@ class RoomsMixin:
                 self._compact_say(hearthkin_cron.compaction_wait_line(kin_name))
             except Exception:
                 pass
-        if time.monotonic() - held >= hearthkin_cron.LIVE_COMPACTION_WAIT_SECS:
+        if time.monotonic() - held >= hearthkin_cron.live_compaction_wait_secs():
             self._room_turn_held_since = None
             return False
         wx.CallLater(1000, self._run_next_kin_in_round)
@@ -847,11 +835,20 @@ class RoomsMixin:
             import hearthkin_cron
             from chat_helpers import last_send_fill_pct
             cfg = dict(load_agent_config(kin) or {})
-            if not cfg.get("kin_led_compaction"):
-                return
             pct = last_send_fill_pct(kin, cfg)
             mark = int(cfg.get("compact_hint_pct", 70) or 0)
             if mark <= 0 or pct < mark:
+                return
+            if not cfg.get("kin_led_compaction"):
+                # Not switched on: the person is told instead, as in every
+                # other chat. A room never said (22 Dec 2026).
+                from chat_helpers import compact_hint
+                text = compact_hint(
+                    kin, cfg, f"room:{self.current_room}",
+                    "You can compact it: Chat menu, Compact this "
+                    "conversation, Control Shift K.")
+                if text:
+                    wx.CallAfter(self._compact_say, text)
                 return
             room = self.current_room
             messages = self._room_compact_messages(kin)
@@ -1033,6 +1030,13 @@ class RoomsMixin:
                 # to fall through to the branch below and come back to its
                 # kin as the kin's OWN words.
                 if speaker != kin_name:
+                    # What another kin said before using a tool was said to
+                    # everyone; the call and its result weren't.
+                    if role == "assistant" and speaker and not m.get(
+                            "said_below") and str(content or "").strip():
+                        history.append({"role": "user", "content": ts_prefix
+                                        + speaker_attribution_prefix(speaker)
+                                        + str(content)})
                     continue
                 if role == "system":
                     if content:
@@ -1308,7 +1312,10 @@ class RoomsMixin:
             "presence_penalty": cfg.get("presence_penalty", 0.0),
             "frequency_penalty": cfg.get("frequency_penalty", 0.0),
             "num_ctx": _num_ctx_of(cfg),
-            "num_predict": self.room_cfg.get("per_turn_token_cap", 2000),
+            # The room's number, or with 0 the kin's own reply cap.
+            "num_predict": (int(self.room_cfg.get("per_turn_token_cap", 2000)
+                                or 0)
+                            or int(cfg.get("num_predict", 2000) or 2000)),
             # Halt the moment the model tries to open another speaker's
             # bracket block — this is what stops SpeakerNine from writing a whole
             # fake transcript of Jade/Finn/Luna. Built just below.
@@ -1362,13 +1369,12 @@ class RoomsMixin:
             watchdog_ms, self._on_stream_watchdog_fire, my_gen,
         )
         self._start_still_waiting_timer(my_gen)
-        # Room replies are post-processed (strip_self_tag /
-        # strip_trailing_other_speakers) before display, so painting
-        # progressively would show a prefix that's about to be stripped.
-        # Room stays atomic-paint; cursor stays at 0.
         self._paint_cursor = 0
+        self._room_painted = ""      # this step's words, as shown
+        self._room_said_before = []  # words shown before a tool call
         self._current_room_speaker = kin_name
         self._current_room_model = model
+        self._room_names_now = self._room_other_names()
 
         self.send_btn.Disable()
         self.stop_btn.Enable()
@@ -1471,7 +1477,7 @@ class RoomsMixin:
         # said so (block_hints, 22 Nov 2026).
         messages = self._inject_tool_use_hint(
             list(messages), [], kin=kin_name, surface="room",
-            person_present=False)
+            person_present=True)
         # Per-turn memory recall for this room kin — its own relevant depth,
         # inlined on the latest user turn (no tool call). The block is a
         # clearly-bracketed [hearthkin: …] note, not a [Name]: speaker turn, so
@@ -1551,11 +1557,18 @@ class RoomsMixin:
         except (TypeError, ValueError):
             room_tool_result_cap = 8000
         from frame.chat_send_mixin import desktop_confine
+        # reach_out and message_kin too (22 Dec 2026). Every tool follows the
+        # person speaking, and in a room that's the person themself; rooms
+        # were left out when that rule was made, and nobody was told. On
+        # rounds the kin take by themselves (Auto-continue), letters count
+        # against the daily limit, as whenever nobody's asking.
         schemas, executor = kin_tools.load_tools(
             enabled_tool_names,
             context={"agent_name": kin_name,
                      "confine_paths": desktop_confine(kin_name, False)},
             model=room_kin_model,
+            granted=("reach_out", "message_kin"),
+            speaker_is_me=not getattr(self, "_room_auto_mode", False),
         )
         executor = self._wrap_exec_executor(executor, kin_name)
         # Rooms get the authoring-bridge hint too since 12 Nov 2026, when
@@ -1564,7 +1577,7 @@ class RoomsMixin:
         messages = self._inject_tool_use_hint(
             list(messages), [s["function"]["name"] for s in schemas],
             with_authoring_hint=True, kin=kin_name, surface="room",
-            person_present=False,
+            person_present=True,
         )
         # Per-turn memory recall for this room kin (its own depth, inlined on
         # the latest user turn; no tool call). Fail-soft.
@@ -1602,12 +1615,25 @@ class RoomsMixin:
             self._speak_status_phase("Typing")
         wx.CallAfter(_announce_typing)
 
-        _show_tools = self._room_shows("tool_calls")  # this room's switch
-
+        # Shown as in the main window (22 Dec 2026): words as they come, then
+        # each tool call under what was said before it (the display checks
+        # this room's switch). Rooms waited for the end and showed only what
+        # came after the last tool call; anything said before one was never
+        # seen, by the person or by the other kin.
         def on_tool_call(name, args, result, is_error):
-            if my_gen != self._stream_id or not _show_tools:
+            if my_gen != self._stream_id:
                 return
             wx.CallAfter(self._on_tool_call_display, my_gen, name, args, result)
+
+        def on_content(text):
+            if my_gen != self._stream_id:
+                return
+            wx.CallAfter(self._on_room_chunk, my_gen, text)
+
+        def on_turn():
+            if my_gen != self._stream_id:
+                return
+            wx.CallAfter(self._room_next_step, my_gen)
 
         result = llm_backend.run_tool_loop(
             model, messages,
@@ -1615,6 +1641,7 @@ class RoomsMixin:
             options=options, cache=cache, cache_ttl=cache_ttl,
             openrouter_provider=openrouter_provider,
             on_tool_call=on_tool_call,
+            on_content=on_content, on_turn=on_turn,
             think=think, think_effort=think_effort,
             show_thinking=show_thinking,
             max_context_tokens=max_ctx_tokens,
@@ -1672,7 +1699,6 @@ class RoomsMixin:
                 return
             self._stream_buf = final_content
             self._think_buf = final_thinking
-            self._paint_cursor = 0
             self._pending_room_tool_history = added_turns
             self._on_room_kin_done(my_gen)
         from chat_helpers import take_cut_off
@@ -1705,11 +1731,66 @@ class RoomsMixin:
             speaker = self._current_room_speaker or "Kin"
             self._set_status(f"{speaker} typing…")
             self._speak_status_phase("Typing")
-        # Buffer only — room replies are post-processed (strip_self_tag /
-        # strip_trailing_other_speakers) before display, so we can't safely
-        # paint until the full reply is in hand. Kin (1:1) mode streams
-        # sentence-by-sentence via _on_stream_chunk; room mode stays atomic.
+        # A sentence at a time, as in the main window, cleaned first so a
+        # "[Name]:" it copied from the room never shows.
         self._stream_buf += text
+        from chat_helpers import _last_sentence_end
+        if _last_sentence_end(self._stream_buf, self._paint_cursor):
+            self._room_show_words()
+
+    def _room_other_names(self):
+        """Everyone else shown to the kin in this room, by name."""
+        from chat_helpers import speakers_shown
+        uname = (self.config or {}).get("user_name", "")
+        return {n for n in speakers_shown(
+            [dict(r, sender_name=uname) if r.get("role") == "user" else r
+             for r in self.room_conversation if isinstance(r, dict)],
+            also=(uname, "You"))
+            if n.casefold() != (self._current_room_speaker or "").casefold()}
+
+    def _room_clean(self, text):
+        """A step's words as they're kept: no inline reasoning, no names."""
+        words, _t = extract_inline_thinking(text or "", "")
+        return clean_kin_reply(
+            words, self._current_room_speaker,
+            known_speakers=getattr(self, "_room_names_now", None) or ())[0]
+
+    def _room_show_words(self, final=False):
+        """Show what the kin has said so far in this step and hasn't been
+        shown: whole sentences, or everything when the step is over."""
+        import re
+        from chat_helpers import _last_sentence_end
+        buf = self._stream_buf or ""
+        end = len(buf) if final else (_last_sentence_end(buf, 0) or 0)
+        part = buf[:end]
+        if not final and re.search(r"<think", part, re.I) and not re.search(
+                r"</think(?:ing)?>\s*\S", part, re.I):
+            return      # still thinking out loud
+        said = self._room_clean(part)
+        painted = getattr(self, "_room_painted", "")
+        if said.startswith(painted):
+            if len(said) > len(painted):
+                self.chat_display.AppendText(said[len(painted):])
+                self._room_painted = said
+        elif final and said.strip():
+            # Cleaning changed what came before: show it whole, not in bits.
+            self.chat_display.next_part()
+            self.chat_display.AppendText(said)
+            self._room_painted = said
+        self._paint_cursor = end
+
+    def _room_next_step(self, gen):
+        """A new step of the reply is starting (after a tool call): finish
+        showing the last one's words and start afresh."""
+        if self._closing or gen != self._stream_id:
+            return
+        self._room_show_words(final=True)
+        if self._room_painted.strip():
+            self._room_said_before.append(self._room_painted)
+            self.chat_display.next_part()
+        self._stream_buf = ""
+        self._room_painted = ""
+        self._paint_cursor = 0
 
     def _on_room_kin_done(self, gen):
         if self._closing:
@@ -1724,6 +1805,10 @@ class RoomsMixin:
         self._stream_buf = ""
         self._think_buf = ""
         self._streaming = False
+        painted = getattr(self, "_room_painted", "")
+        said_before = list(getattr(self, "_room_said_before", None) or [])
+        self._room_painted, self._room_said_before = "", []
+        self._paint_cursor = 0
 
         # Per-kin thinking display / feed settings
         kin_cfg = load_agent_config(self._current_room_speaker) if self._current_room_speaker else {}
@@ -1740,20 +1825,11 @@ class RoomsMixin:
 
         if thinking:
             self._log(f"THINKING [{self._current_room_speaker}]: {thinking}")
-        if thinking and show_thinking:
-            self.chat_display.AppendText(f"[{self._current_room_speaker} reasoning]\n{thinking}\n")
-
         raw_reply = reply
         # clean_kin_reply owns the ORDER (timestamp unwrapped first — see its
         # docstring; the old order here let "[TS] [OtherKin]:" through and
         # that is exactly how the room impersonation leak persisted).
-        from chat_helpers import speakers_shown
-        _uname = (self.config or {}).get("user_name", "")
-        _shown = {n for n in speakers_shown(
-            [dict(r, sender_name=_uname) if r.get("role") == "user" else r
-             for r in self.room_conversation if isinstance(r, dict)],
-            also=(_uname, "You"))
-            if n.casefold() != (self._current_room_speaker or "").casefold()}
+        _shown = self._room_other_names()
         reply, _imp = clean_kin_reply(reply, self._current_room_speaker,
                                       known_speakers=_shown)
         if _imp:
@@ -1792,7 +1868,10 @@ class RoomsMixin:
                 if candidate:
                     salvaged_content = candidate
             if salvaged_content:
-                self.chat_display.AppendText(salvaged_content + "\n")
+                # Shown already, above its tool call: not a second time.
+                _norm = " ".join(salvaged_content.split())
+                if _norm not in " ".join(" ".join(said_before).split()):
+                    self.chat_display.AppendText(salvaged_content)
                 reply_to_save = salvaged_content
                 self._room_salvaged_intermediate = True
                 self._room_salvaged_tool_names = tool_names
@@ -1803,7 +1882,7 @@ class RoomsMixin:
                 )
             else:
                 empty_marker = "[no reply produced]"
-                self.chat_display.AppendText(empty_marker + "\n")
+                self.chat_display.note(empty_marker)
                 reply_to_save = empty_marker
                 self._room_salvaged_intermediate = False
                 self._room_salvaged_tool_names = []
@@ -1813,11 +1892,21 @@ class RoomsMixin:
                     raw_reply,
                 )
         else:
-            self.chat_display.AppendText(reply + "\n")
+            if painted and reply.startswith(painted):
+                self.chat_display.AppendText(reply[len(painted):])
+            else:
+                if painted:
+                    self.chat_display.next_part()
+                self.chat_display.AppendText(reply)
             reply_to_save = reply
             self._room_salvaged_intermediate = False
             self._room_salvaged_tool_names = []
 
+        # After the reply, as in the main window: the words are already shown.
+        if thinking and show_thinking:
+            self.chat_display.note(f"{self._current_room_speaker}, reasoning:\n{thinking}")
+
+        self.chat_display.finish()
         ts = now_iso()
         # The kin's tool steps this turn, kept in the room's history before
         # its reply, in the order they happened, tagged with the kin so only
@@ -1834,6 +1923,16 @@ class RoomsMixin:
                 "role", "content", "tool_calls", "tool_call_id", "name")}
             _row["ts"] = ts
             _row["speaker"] = self._current_room_speaker
+            if _row["role"] == "assistant" and isinstance(
+                    _row.get("content"), str) and _row["content"].strip():
+                # Words said before a tool call are said to the whole room.
+                _row["content"] = self._room_clean(_row["content"]).strip()
+                if _row["content"] == (reply_to_save or "").strip():
+                    _row["said_below"] = True   # kept as the reply itself
+                elif _row["content"]:
+                    self._room_share_out(
+                        {k: _row[k] for k in ("role", "content", "ts",
+                                              "speaker")})
             self.room_conversation.append(_row)
         room_msg = {
             "role": "assistant",
@@ -1852,6 +1951,10 @@ class RoomsMixin:
         _t = thinking_to_save(thinking, kin_cfg)
         if _t:
             room_msg["thinking"] = _t
+        from chat_items import recalled_names
+        _who, _drew = getattr(self, "_room_recall_used", None) or ("", [])
+        if _who == self._current_room_speaker and recalled_names(_drew):
+            room_msg["recalled"] = recalled_names(_drew)
         if reply_to_save != "[no reply produced]":
             # Shown, never saved as the kin's words: the other kin read it as
             # something it said (audit, 20 Nov 2026).
@@ -1863,7 +1966,7 @@ class RoomsMixin:
             self._room_cut_off_for = None
             if _cut and _cut[0] == gen and _cut[1]:
                 from chat_helpers import CUT_OFF_LINE, cut_off_note_row
-                self.chat_display.AppendText(CUT_OFF_LINE + "\n")
+                self.chat_display.note(CUT_OFF_LINE)
                 self.room_conversation.append(cut_off_note_row(
                     self._current_room_speaker, ts=ts, room=True))
         # Salvage system note — if the room kin's reply was salvaged
@@ -1902,24 +2005,32 @@ class RoomsMixin:
                 if kin_note:
                     _notes.append(kin_note)
                 if human_note and self._room_shows("block_actions"):
-                    self.chat_display.AppendText(human_note + "\n")
+                    self.chat_display.note(human_note)
                 _read = turn_steering.read_gesture_note(
                     _speaker, reply_to_save, _tools, _turn_steps,
                     shared_this_turn=bool(
                         getattr(self, "_room_shared_this_turn", False)))
                 if _read:
                     _notes.append(_read)
-                # A ```manual block asks for part of the kin manual
-                # (reply_actions). No ```to: here: a room isn't where kin
-                # write to each other.
+                # A ```manual block asks for part of the kin manual, and a
+                # ```to:Name block writes to another kin (reply_actions; here
+                # too since 22 Dec 2026). Only a real block: a reply that
+                # opens "Kimi," in a room is talking to Kimi in the room.
+                import kin_mail
                 import reply_actions
+                from kin_persistence import proactive_on_for
+                _mail = (bool(kin_mail.FENCE_RE.search(reply_to_save))
+                         and "message_kin" in proactive_on_for(
+                             load_agent_config(_speaker) or {}))
                 _lines = []
-                _more, _ = reply_actions.after_reply(_speaker, reply_to_save,
-                                                     shown=_lines)
+                _more, _ = reply_actions.after_reply(
+                    _speaker, reply_to_save, kin_mail_ok=_mail,
+                    prompted=not getattr(self, "_room_auto_mode", False),
+                    shown=_lines)
                 _notes.extend(_more)
                 # Told to the person too, as on every surface (23 Nov 2026).
                 if _lines and self._room_shows("block_actions"):
-                    self.chat_display.AppendText("\n".join(_lines) + "\n")
+                    self.chat_display.note("\n".join(_lines))
             for _n in _notes:
                 self.room_conversation.append({
                     "role": "system", "content": _n, "ts": ts,
@@ -1943,6 +2054,7 @@ class RoomsMixin:
                 f"save_room_conversation (kin={self._current_room_speaker})",
                 e,
             )
+        self._sync_message_list()
 
         # Audible "reply complete" cue — high tone, slightly longer
         self._chime("done")
@@ -2018,7 +2130,8 @@ class RoomsMixin:
                              "move didn't run and nothing was changed.")
                 else:
                     cmd, res = park_keeper.route_reply(
-                        reply, lambda c, s="": host.run(speaker, c, say=s))
+                        reply, lambda c, s="": host.run(speaker, c, say=s),
+                        moves_max=park_keeper.kin_park_moves(speaker))
                     if res:
                         shown = "🌳 " + res
                         try:
@@ -2042,7 +2155,7 @@ class RoomsMixin:
         # Stopped meanwhile: show and keep what happened, but don't carry on.
         stopped = not getattr(self, "_room_active", False)
         if shown and self._room_shows("block_actions"):
-            self.chat_display.AppendText(shown + "\n")
+            self.chat_display.note(shown)
         if note:
             # The kin's own copy of what happened, read back to it alone.
             self.room_conversation.append({
@@ -2063,14 +2176,14 @@ class RoomsMixin:
         # Cancel the watchdog timer — error was surfaced cleanly, no
         # hang-recovery needed.
         self._cancel_stream_watchdog_timer()
-        partial = self._stream_buf
+        self._room_show_words(final=True)   # what hasn't been shown yet
         self._stream_buf = ""
         self._think_buf = ""
         self._streaming = False
-        if partial:
-            self.chat_display.AppendText(partial)
+        self._room_painted, self._room_said_before = "", []
+        self._paint_cursor = 0
         speaker = self._current_room_speaker
-        self.chat_display.AppendText(f"\n[error from {speaker}: {msg}]\n")
+        self.chat_display.note(f"[error from {speaker}: {msg}]")
         # Same as the desktop and the apps: kept on disk, and said in plain
         # words. Rooms used to show only the raw text and keep no record
         # (audit, 21 Nov 2026).

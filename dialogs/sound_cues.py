@@ -150,7 +150,8 @@ class SoundCuesDialog(wx.Dialog):
             label="Repeat the working sound e&very (seconds, 0 = never):"),
             flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
         try:
-            every = int(self.config.get("chime_working_secs", 30) or 30)
+            every = self.config.get("chime_working_secs", 30)
+            every = 30 if every in (None, "") else int(every)
         except (TypeError, ValueError):
             every = 30
         self.every_field = _IntField(

@@ -36,16 +36,22 @@ still covers its shape.
 import base64
 import io
 
-# How much sound goes out in one listen. A window the kin asks for is capped
-# at MAX_WINDOW_SECS; a piece no longer than that goes whole; anything longer
-# is sampled as SURVEY_CLIPS stretches of SURVEY_CLIP_SECS each.
-MAX_WINDOW_SECS = 240.0
-DEFAULT_WINDOW_SECS = 60.0
-SURVEY_CLIP_SECS = 45.0
-SURVEY_POINTS = (0.03, 0.35, 0.65, 0.93)
+import app_limits
 
-# Same ceiling the app uses for image attachments everywhere else.
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
+# How much sound goes out in one listen: a piece, or a window the kin asks
+# for, up to "limit_listen_secs" goes whole; anything longer is sampled as
+# clips. How many, how long, and the answer's length are settings too
+# (app_limits.py).
+DEFAULT_WINDOW_SECS = 60.0
+
+
+def survey_points(count):
+    """Where `count` clips sit in a piece, as fractions of its length."""
+    if count == 4:
+        return (0.03, 0.35, 0.65, 0.93)
+    if count <= 1:
+        return (0.35,)
+    return tuple(0.03 + 0.90 * i / (count - 1) for i in range(count))
 
 _LISTEN_FRAME = (
     "You are the ears for {kin}, a companion AI that cannot hear. {kin} "
@@ -100,6 +106,16 @@ def _kin_ollama_host(agent_name):
         return None
 
 
+def _kin_num_ctx(agent_name):
+    """The kin's own context size, for a listener running on this computer:
+    left unsaid, Ollama uses its small default and drops what doesn't fit."""
+    try:
+        from kin_persistence import load_agent_config
+        return int((load_agent_config(agent_name) or {}).get("num_ctx") or 0)
+    except Exception:
+        return 0
+
+
 def _clock(secs):
     secs = int(max(0, round(secs)))
     h, rem = divmod(secs, 3600)
@@ -134,21 +150,30 @@ def plan_clips(duration, start=None, length=None):
     if duration <= 0:
         return []
     start, length = parse_time(start), parse_time(length)
+    longest = float(app_limits.limit("limit_listen_secs"))
     if start is not None:
         start = min(max(0.0, float(start)), duration)
         want = float(length) if length else DEFAULT_WINDOW_SECS
-        want = max(1.0, min(want, MAX_WINDOW_SECS))
+        want = max(1.0, min(want, longest))
         return [(start, min(want, duration - start))] if duration > start else []
     if length:
         # A length with no start: from the beginning.
-        want = max(1.0, min(float(length), MAX_WINDOW_SECS, duration))
+        want = max(1.0, min(float(length), longest, duration))
         return [(0.0, want)]
-    if duration <= MAX_WINDOW_SECS:
+    if duration <= longest:
         return [(0.0, duration)]
+    points = survey_points(app_limits.limit("limit_listen_clips"))
+    each = min(float(app_limits.limit("limit_listen_clip_secs")), duration)
     clips = []
-    for frac in SURVEY_POINTS:
-        s = min(max(0.0, duration * frac), duration - SURVEY_CLIP_SECS)
-        clips.append((s, SURVEY_CLIP_SECS))
+    for frac in points:
+        s = min(max(0.0, duration * frac), duration - each)
+        # Clips that would run into each other join up, so no stretch is
+        # sent (and paid for) twice.
+        if clips and s <= clips[-1][0] + clips[-1][1]:
+            first = clips[-1][0]
+            clips[-1] = (first, s + each - first)
+        else:
+            clips.append((s, each))
     return clips
 
 
@@ -225,8 +250,11 @@ def _ask(model, frame, question, media, agent_name, surface):
     # endpoint"), and a little thought costs little next to the audio.
     extra = ({"think": True, "think_effort": "low", "show_thinking": False}
              if hosted else {"think": False})
+    options = {"temperature": 0.2, "num_predict": app_limits.limit("limit_senses_tokens")}
+    if not hosted and _kin_num_ctx(agent_name):
+        options["num_ctx"] = _kin_num_ctx(agent_name)
     result = llm_backend.chat(
-        model, messages, options={"temperature": 0.2, "num_predict": 1500},
+        model, messages, options=options,
         stream=False, kin_name=agent_name, surface=surface,
         ollama_host=None if hosted else _kin_ollama_host(agent_name), **extra)
     return (getattr(result, "content", "") or "").strip()
@@ -295,9 +323,9 @@ def see(path, question="", *, agent_name="", model=None):
         data = open(str(path), "rb").read()
     except OSError as e:
         return f"That file couldn't be read: {e}"
-    if len(data) > MAX_IMAGE_BYTES:
-        return (f"That picture is {len(data) // (1024 * 1024)} MB; the most "
-                f"that can be sent is 8 MB.")
+    if app_limits.over(len(data), "limit_picture_mb"):
+        from kin_persistence import picture_too_big
+        return f"That picture can't be sent: {picture_too_big(len(data))}."
     kind = _sniff_image_format(data)
     if not kind:
         return "That file isn't a picture this can read (JPEG, PNG, GIF or WebP)."

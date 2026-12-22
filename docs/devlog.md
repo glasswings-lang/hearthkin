@@ -6,6 +6,31 @@ wants to know what's different, without reading code. Every change gets a
 line here the day it's made (CLAUDE.md says so). The technical record is
 [`CHANGELOG.md`](../CHANGELOG.md); the code history is git.
 
+## 22 December 2026 (Claude, with the maintainer), on a branch, not released
+
+It started with a room: whichever kin answered second got "couldn't reach the
+provider", with the provider right there. The wait on an online model was a
+fixed 60 seconds, and the second kin's turn was running beside the first one's
+compaction. The person's question was the right one: why is any limit fixed,
+when every other timing in the program is theirs to set, and what else is?
+
+A read of the whole program found more than thirty. Four could lose words: a
+kin could replace a file it had only been shown the start of, Consolidate
+could save a cut-off rewrite over memory.md, a piece of a long Telegram or
+Discord reply could vanish unsaid, and notes could be filed away unshown. A
+dozen more were settings that existed and were overridden somewhere, the
+largest being reply length: any kin with tools got 8,000 tokens whatever the
+person had chosen, so that a file being written wouldn't be cut in half. Now
+the room for the file stays and the person's number applies to what's said.
+
+The rule from here: a limit someone can feel is a setting they can see, or it
+follows one that exists. app_limits.py is where the app-wide ones live, and a
+test fails if one is listed and unused.
+
+Two things the tests caught before a build did: a misplaced line that would
+have stopped every Discord reply, and that pictures sent on Discord had been
+saved somewhere the model call refuses to read.
+
 ## 19 December 2026 (Claude, with the maintainer), on a branch, not released
 
 Found by bringing a whole year of Claude Code history into a kin.

@@ -355,9 +355,9 @@ check("with the setting off, the next batch comes straight away",
       "not yet" not in off2 and f"note number {m:02d}" in off2)
 check("...and the reply doesn't claim a hold that isn't there",
       "only after that" not in off1 and "keep going" in off1)
-check("the setting is on the kin's tool settings screen",
+check("the setting is on Kin settings' Memory tab (since 19 Dec 2026)",
       "staging_keep_between_batches" in
-      (ROOT / "dialogs" / "tool_settings.py").read_text(encoding="utf-8"))
+      (ROOT / "dialogs" / "edit_kin.py").read_text(encoding="utf-8"))
 check("...and on by default",
       kp.DEFAULT_AGENT_CONFIG.get("staging_keep_between_batches") is True)
 

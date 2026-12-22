@@ -838,6 +838,112 @@ class EditKinDialog(wx.Dialog):
                         flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
         backlog_row.Add(self.distill_backlog_pace_spin)
 
+        # Note-taking passes (19 Dec 2026): how much conversation one pass is
+        # handed, and how much room its notes get. Passes used to be sized by
+        # the whole context window, with the notes' room fixed in the code at
+        # 6,000; a kin with a big window lost most of its notes. Both use the
+        # context picker the Model tab uses (arrow 4K to 1M, or type a size,
+        # saved as you arrow), so they work for any model.
+        from frame_shared import distill_note_tokens, distill_pass_tokens
+        pass_row = wx.BoxSizer(wx.HORIZONTAL)
+        pass_lbl = wx.StaticText(
+            host, label="Most con&versation in one note-taking pass:")
+        self.distill_pass_field = _ContextField(
+            host, value=distill_pass_tokens(self.cfg),
+            min_val=1024, max_val=1048576, size=(200, -1),
+            name="Most conversation in one note-taking pass",
+            on_commit=lambda v: self._save_param("distill_pass_tokens", v))
+        pass_row.Add(pass_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
+        pass_row.Add(self.distill_pass_field)
+
+        note_row = wx.BoxSizer(wx.HORIZONTAL)
+        note_lbl = wx.StaticText(
+            host, label="Room the notes from one pass ma&y use:")
+        self.distill_note_field = _ContextField(
+            host, value=distill_note_tokens(self.cfg),
+            min_val=256, max_val=1048576, size=(200, -1),
+            name="Room the notes from one pass may use",
+            on_commit=lambda v: self._save_param("distill_note_tokens", v))
+        note_row.Add(note_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
+        note_row.Add(self.distill_note_field)
+
+        pass_help = wx.TextCtrl(
+            host,
+            value=("When the kin leaves itself notes on its conversation, it "
+                   "reads it a pass at a time. The first box is how much one "
+                   "pass reads; the second is how much room the notes from "
+                   "that pass get. More room per amount read means fuller "
+                   "notes. If a pass's notes still run out of room, the rest "
+                   "is read in the next pass, so nothing is lost either way. "
+                   "Bigger passes cost a little less, because each pass "
+                   "re-reads the kin's own prompt and memory. Keep the room "
+                   "within what the kin's model can write in one reply. "
+                   "Defaults: 32K and 8K. Neither changes how much the kin "
+                   "holds while talking with you."),
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
+            | wx.TE_NO_VSCROLL)
+        pass_help.SetName("About note-taking passes")
+        pass_help.SetMinSize((-1, 88))
+
+        # Tending, moved here from Tool behaviour settings (19 Dec 2026): they
+        # are about memory, and everything else about distilling and tending
+        # is on this tab. Same keys, same save, same wording.
+        # 26 Nov 2026: counted in sections per reply, replacing a size in
+        # characters, which never limited how many pieces a kin took.
+        staging_read_row = wx.BoxSizer(wx.HORIZONTAL)
+        staging_read_lbl = wx.StaticText(
+            host,
+            label="Tending: most staging sect&ions the kin reads in one reply:")
+        self.staging_read_field = _IntField(
+            host, value=self.cfg.get("staging_sections_per_reply", 5),
+            min_val=1, max_val=500, size=(80, -1),
+            name="Tending: most staging sections the kin reads in one reply",
+            on_commit=lambda v: self._save_param(
+                "staging_sections_per_reply", v))
+        staging_read_row.Add(staging_read_lbl,
+                             flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
+        staging_read_row.Add(self.staging_read_field)
+        staging_read_help = wx.TextCtrl(
+            host,
+            value=("When the kin reads its staging notes to tend its memory, "
+                   "each reply gets this many new sections, whole, and no "
+                   "more; one section is usually one bookmark. Then it's told "
+                   "to stop, keep what matters, and tell you what it found if "
+                   "you're there; the next sections come in its next reply. "
+                   "Reading sections it has already seen doesn't count. A "
+                   "scheduled wake-up is one reply too, so this is also how "
+                   "much one wake-up tends. Default 5; the smallest is 1."),
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
+            | wx.TE_NO_VSCROLL)
+        staging_read_help.SetName("About tending sections per reply")
+        staging_read_help.SetMinSize((-1, 70))
+
+        # 25 Nov 2026: a kin read batch after batch before writing anything.
+        self.staging_keep_check = wx.CheckBox(
+            host,
+            label="Tending: hold the next piece until the kin has written "
+                  "from the &last one")
+        self.staging_keep_check.SetValue(
+            bool(self.cfg.get("staging_keep_between_batches", True)))
+        self.staging_keep_check.Bind(
+            wx.EVT_CHECKBOX,
+            lambda e: self._save_param("staging_keep_between_batches",
+                                       e.IsChecked()))
+        staging_keep_help = wx.TextCtrl(
+            host,
+            value=("ON (default): after the kin reads a piece of its staging "
+                   "notes, Hearthkin won't give it the next piece until it has "
+                   "written something to its memory, a depth log or today's "
+                   "journal, or filed that piece away. So it tends one piece "
+                   "at a time instead of reading everything and squashing it "
+                   "into one summary. Reading the same piece again is always "
+                   "allowed. OFF: it can ask for piece after piece straight "
+                   "away."),
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
+            | wx.TE_NO_VSCROLL)
+        staging_keep_help.SetName("About holding the next piece")
+        staging_keep_help.SetMinSize((-1, 70))
+
         # Per-surface counter overview + per-surface manual distill.
         counters_label = wx.StaticText(host, label="Pending messages since last distillation:")
         font = counters_label.GetFont()
@@ -891,6 +997,15 @@ class EditKinDialog(wx.Dialog):
             "One chunk at a time",
         ])
         self.walk_pacing_choice.SetSelection(0)
+        # The box shows the pacing saved for the surface highlighted in the
+        # list above (19 Dec 2026): it used to reset to Unattended every time
+        # this window opened, while a walk carried on one chunk at a time.
+        # Choosing in it saves at once, as you arrow, and a running walk
+        # reads its pacing before each chunk, so the change takes effect on
+        # the next one.
+        self.walk_pacing_choice.Bind(wx.EVT_CHOICE, self._on_pacing_chosen)
+        self.chat_counters_list.Bind(
+            wx.EVT_LISTBOX, lambda e: self._sync_pacing_choice())
 
         counters_btn_row = wx.BoxSizer(wx.HORIZONTAL)
         refresh_counters_btn = wx.Button(host, label="Re&fresh counters")
@@ -1022,6 +1137,20 @@ class EditKinDialog(wx.Dialog):
                          flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
         memory_sizer.Add(backlog_row,
                          flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        memory_sizer.Add(pass_row,
+                         flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        memory_sizer.Add(note_row,
+                         flag=wx.LEFT | wx.RIGHT | wx.TOP, border=6)
+        memory_sizer.Add(pass_help,
+                         flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=4)
+        memory_sizer.Add(staging_read_row,
+                         flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        memory_sizer.Add(staging_read_help,
+                         flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=4)
+        memory_sizer.Add(self.staging_keep_check,
+                         flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        memory_sizer.Add(staging_keep_help,
+                         flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=4)
         memory_sizer.Add(wx.StaticLine(host, style=wx.LI_HORIZONTAL),
                          flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         memory_sizer.Add(counters_label,
@@ -1283,6 +1412,19 @@ class EditKinDialog(wx.Dialog):
                 "desktop_show_block_actions",
                 bool(self.desk_blocks_check.GetValue())))
         _tool_widgets.append(self.desk_blocks_check)
+        for _key, _label, _name in (
+                ("desktop_show_tool_summary",
+                 "In the main window, name the tools a reply used, under it",
+                 "desk_used_check"),
+                ("desktop_show_recall_summary",
+                 "In the main window, name the memories a reply drew on, "
+                 "under it", "desk_recalled_check")):
+            _box = wx.CheckBox(host, label=_label)
+            _box.SetValue(bool(self.cfg.get(_key, True)))
+            _box.Bind(wx.EVT_CHECKBOX, lambda e, k=_key: self._save_param(
+                k, bool(e.IsChecked())))
+            setattr(self, _name, _box)
+            _tool_widgets.append(_box)
         self.tool_probe_btn = wx.Button(host, label="Test tool &calling…")
         self.tool_probe_btn.Bind(wx.EVT_BUTTON, self._on_test_tool_calling)
         _tool_widgets.append(self.tool_probe_btn)
@@ -1659,6 +1801,14 @@ class EditKinDialog(wx.Dialog):
             wx.EVT_CHECKBOX,
             lambda e: self._save_discord_param(
                 "show_tool_summary", bool(self.dc_summary_check.GetValue())))
+        # Which memories a reply drew on (22 Dec 2026: Telegram had the box,
+        # Discord only the setting).
+        self.dc_recall_check = wx.CheckBox(
+            host, label="Name the memories a reply &drew on, at its end")
+        self.dc_recall_check.Bind(
+            wx.EVT_CHECKBOX,
+            lambda e: self._save_discord_param(
+                "show_recall_summary", bool(self.dc_recall_check.GetValue())))
         # Discord's own wait for a message sent in pieces (23 Nov 2026); it
         # used to share Telegram's.
         dc_wait_row = wx.BoxSizer(wx.HORIZONTAL)
@@ -1776,7 +1926,8 @@ class EditKinDialog(wx.Dialog):
                    dc_allow_lbl, self.dc_users_list,
                    dc_users_btn_row,
                    self.dc_share_check, self.dc_tools_check,
-                   self.dc_blocks_check, self.dc_summary_check, dc_wait_row, dc_prog_row, dc_cap_row,
+                   self.dc_blocks_check, self.dc_summary_check,
+                   self.dc_recall_check, dc_wait_row, dc_prog_row, dc_cap_row,
                    dc_hist_row, dc_hist_help,
                    self.dc_enabled_check,
                    self.dc_status_label, dc_help):
@@ -2119,6 +2270,7 @@ class EditKinDialog(wx.Dialog):
         except Exception:
             pass
         self.dc_summary_check.SetValue(bool(dc.get("show_tool_summary", True)))
+        self.dc_recall_check.SetValue(bool(dc.get("show_recall_summary", True)))
         from chat_helpers import discord_reply_cap
         self.dc_reply_cap_field.SetValue(str(discord_reply_cap(self.cfg)))
         try:
@@ -2716,6 +2868,41 @@ class EditKinDialog(wx.Dialog):
             keys=keys, saved_key=prev_key, saved_index=prev_idx,
         )
         self._chat_counter_scope_keys = list(keys)
+        self._sync_pacing_choice()
+
+    # Same order as the walk_pacing_choice list; the strings are the on-disk
+    # values MemoryMixin._WALK_PACINGS checks.
+    _PACING_KEYS = ("unattended", "day", "hour", "chunk")
+
+    def _pacing_scope_key(self):
+        """The surface the pacing box is about: the one highlighted in the
+        per-surface list, or the main conversation when none is."""
+        idx = self.chat_counters_list.GetSelection()
+        if 0 <= idx < len(self._chat_counter_scope_keys):
+            return self._chat_counter_scope_keys[idx]
+        return "desktop"
+
+    def _sync_pacing_choice(self):
+        """Show the pacing actually saved for that surface's walk."""
+        try:
+            pacing = self.frame._walk_pacing_on_disk(
+                self.kin, self._pacing_scope_key())
+            if pacing in self._PACING_KEYS:
+                self.walk_pacing_choice.SetSelection(
+                    self._PACING_KEYS.index(pacing))
+        except Exception:
+            pass
+
+    def _on_pacing_chosen(self, _event):
+        """Save the chosen pacing for that surface straight away."""
+        idx = self.walk_pacing_choice.GetSelection()
+        if not (0 <= idx < len(self._PACING_KEYS)):
+            return
+        try:
+            self.frame._persist_walk_pacing(
+                self.kin, self._pacing_scope_key(), self._PACING_KEYS[idx])
+        except Exception:
+            pass
 
     def _convo_for_scope_cached(self, scope_key):
         """Per-scope conversation list for the counter overview,

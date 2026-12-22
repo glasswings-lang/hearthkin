@@ -31,14 +31,29 @@ class PrefsMixin:
         intro.SetName("What these preferences cover")
         intro.SetMinSize((-1, 40))
 
-        prefs_label = wx.StaticText(parent, label="App preferences:")
+        # Four tabs (19 Dec 2026). As one page, Preferences had more controls
+        # than letters: 24 had no Alt key, and two lost theirs on 14 Dec when
+        # letters were moved around. Each tab has its own letters, and only
+        # the open tab's controls are in Tab order, as in Kin settings.
+        # Grouping and order are the person's (agreed 19 Dec): Speech and
+        # sound, Chatting, Running Hearthkin, Connections and memory search.
+        from wx.lib import scrolledpanel
+        self.prefs_notebook = wx.Notebook(parent)
+        pages = []
+        for title in ("Speech and sound", "Chatting", "Running Hearthkin",
+                      "Connections and memory search"):
+            page = scrolledpanel.ScrolledPanel(self.prefs_notebook)
+            page.SetupScrolling(scroll_x=False)
+            self.prefs_notebook.AddPage(page, title)
+            pages.append(page)
+        sound, chat, run, conn = pages
 
-        self.log_check = wx.CheckBox(parent, label="&Log conversations to file")
+        self.log_check = wx.CheckBox(chat, label="&Log conversations to file")
         self.log_check.SetValue(self.config.get("logging_enabled", False))
         self.log_check.Bind(wx.EVT_CHECKBOX, self._on_log_toggle)
 
-        nvda_label = wx.StaticText(parent, label="NVDA reads replies:")
-        self.nvda_choice = wx.Choice(parent, choices=["Off", "Short ('Reply ready')", "Full reply", "Streaming (sentence by sentence)"])
+        nvda_label = wx.StaticText(sound, label="NVDA &reads replies:")
+        self.nvda_choice = wx.Choice(sound, choices=["Off", "Short ('Reply ready')", "Full reply", "Streaming (sentence by sentence)"])
         nvda_idx = {"off": 0, "short": 1, "full": 2, "stream": 3}.get(self.config.get("nvda_mode", "off"), 0)
         self.nvda_choice.SetSelection(nvda_idx)
         self.nvda_choice.Bind(wx.EVT_CHOICE, self._on_nvda_mode)
@@ -51,15 +66,15 @@ class PrefsMixin:
         # reachable read-only TextCtrl (not StaticText) so screen-reader
         # users hit it in the tab cycle.
         nvda_loaded, nvda_msg, nvda_path = nvda_status()
-        nvda_status_label = wx.StaticText(parent, label="NVDA controller DLL:")
+        nvda_status_label = wx.StaticText(sound, label="NVDA contro&ller DLL:")
         self.nvda_status_field = wx.TextCtrl(
-            parent,
+            sound,
             value=nvda_msg,
             style=wx.TE_READONLY | wx.TE_MULTILINE | wx.TE_WORDWRAP | wx.TE_NO_VSCROLL,
         )
         self.nvda_status_field.SetMinSize((-1, 48))
         self.nvda_status_field.SetName("NVDA controller DLL load status")
-        self.nvda_test_btn = wx.Button(parent, label="Test &NVDA speech")
+        self.nvda_test_btn = wx.Button(sound, label="Test &NVDA speech")
         self.nvda_test_btn.Bind(wx.EVT_BUTTON, self._on_test_nvda_speech)
         if not nvda_loaded:
             self.nvda_test_btn.Disable()
@@ -69,7 +84,7 @@ class PrefsMixin:
         # line: four cues x (checkbox + volume + test) is a wall of controls
         # for something most people set once. House pattern - everyday control
         # on the tab, the detail in a focused dialog.
-        self.sound_cues_btn = wx.Button(parent, label="Sound c&ues…")
+        self.sound_cues_btn = wx.Button(sound, label="Sound c&ues…")
         self.sound_cues_btn.Bind(wx.EVT_BUTTON, self._on_sound_cues)
 
         # Dictation — speaking into the message box instead of typing it.
@@ -78,10 +93,11 @@ class PrefsMixin:
         # to. Behind a button for the same reason as the sound cues —
         # a backend, a model, a device and a server address is a wall of
         # controls for something set once.
-        self.dictation_btn = wx.Button(parent, label="&Dictation…")
+        self.dictation_btn = wx.Button(sound, label="&Dictation…")
         self.dictation_btn.Bind(wx.EVT_BUTTON, self._on_dictation_settings)
 
-        self.chime_check = wx.CheckBox(parent, label="Play &chime on reply")
+        # Y, not C: the window's Close button is always there and has C.
+        self.chime_check = wx.CheckBox(sound, label="Pla&y chime on reply")
         self.chime_check.SetValue(self.config.get("reply_chime", False))
         self.chime_check.Bind(wx.EVT_CHECKBOX, self._on_chime_toggle)
 
@@ -94,9 +110,9 @@ class PrefsMixin:
         except (TypeError, ValueError):
             chime_vol_init = 80
         chime_vol_init = max(0, min(100, chime_vol_init))
-        self.chime_vol_lbl = wx.StaticText(parent, label="Chime &volume:")
-        self.chime_vol_slider = wx.Slider(parent, value=chime_vol_init, minValue=0, maxValue=100)
-        self.chime_vol_display = wx.StaticText(parent, label=f"{chime_vol_init}%")
+        self.chime_vol_lbl = wx.StaticText(sound, label="Chime &volume:")
+        self.chime_vol_slider = wx.Slider(sound, value=chime_vol_init, minValue=0, maxValue=100)
+        self.chime_vol_display = wx.StaticText(sound, label=f"{chime_vol_init}%")
         self.chime_vol_slider.Bind(wx.EVT_SLIDER, self._on_chime_volume)
         chime_vol_row = wx.BoxSizer(wx.HORIZONTAL)
         chime_vol_row.Add(self.chime_vol_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
@@ -104,7 +120,7 @@ class PrefsMixin:
         chime_vol_row.Add(self.chime_vol_display, flag=wx.ALIGN_CENTER_VERTICAL | wx.LEFT, border=6)
 
         self.chime_explainer = wx.TextCtrl(
-            parent,
+            sound,
             value=(
                 "How loud the reply chimes sound. Windows beeps are often very "
                 "quiet by default — turn this up if you can't hear them. Set to "
@@ -122,12 +138,12 @@ class PrefsMixin:
         # the chime widgets, before Enter) so tab order matches (tab order ==
         # widget-creation order on wxMSW).
         self.approval_alert_check = wx.CheckBox(
-            parent, label="Play a sound when a kin is waiting for a&pproval")
+            sound, label="Play a sound when a kin is waiting for a&pproval")
         self.approval_alert_check.SetValue(self.config.get("approval_alert", True))
         self.approval_alert_check.Bind(wx.EVT_CHECKBOX, self._on_approval_alert_toggle)
 
         self.approval_alert_explainer = wx.TextCtrl(
-            parent,
+            sound,
             value=(
                 "A two-tone cue (different from the reply chime) when a kin on "
                 "Telegram or Discord asks to run a command or use the webcam and "
@@ -146,14 +162,14 @@ class PrefsMixin:
         # above; created directly after it so tab order groups the two
         # alert switches together (tab order == creation order on wxMSW).
         self.problem_alert_check = wx.CheckBox(
-            parent,
+            sound,
             label="Play a sound when &background work stops unexpectedly")
         self.problem_alert_check.SetValue(self.config.get("problem_alert", True))
         self.problem_alert_check.Bind(wx.EVT_CHECKBOX,
                                       self._on_problem_alert_toggle)
 
         self.problem_alert_explainer = wx.TextCtrl(
-            parent,
+            sound,
             value=(
                 "A falling two-tone cue when work you left running stops on "
                 "its own: a kin's memory distillation failed, or a "
@@ -173,10 +189,10 @@ class PrefsMixin:
         # Custom sounds — an operator can drop their own WAVs in the folder to
         # replace any built-in tone (the defaults are loud). Button opens it.
         self.open_sounds_btn = wx.Button(
-            parent, label="Open my &sounds folder…")
+            sound, label="Open my &sounds folder…")
         self.open_sounds_btn.Bind(wx.EVT_BUTTON, self._on_open_sounds_folder)
         self.sounds_explainer = wx.TextCtrl(
-            parent,
+            sound,
             value=(
                 "Drop your own WAV files here to replace the built-in sounds — "
                 "name them send.wav, first.wav, done.wav (reply stages) or "
@@ -189,12 +205,12 @@ class PrefsMixin:
         )
         self.sounds_explainer.SetMinSize((-1, 80))
 
-        self.enter_check = wx.CheckBox(parent, label="Plain &Enter sends (else: Ctrl+Enter)")
+        self.enter_check = wx.CheckBox(chat, label="Plain &Enter sends (else: Ctrl+Enter)")
         self.enter_check.SetValue(self.config.get("enter_sends", False))
         self.enter_check.Bind(wx.EVT_CHECKBOX, self._on_enter_toggle)
 
         self.warn_model_swap_check = wx.CheckBox(
-            parent,
+            chat,
             label=(
                 "&Warn when changing a kin's model (voice continuity confirm)"
             ),
@@ -203,9 +219,9 @@ class PrefsMixin:
         self.warn_model_swap_check.Bind(wx.EVT_CHECKBOX, self._on_warn_model_swap_toggle)
 
         self.telegram_cmd_menu_check = wx.CheckBox(
-            parent,
+            chat,
             label=(
-                "Register Telegram slash-command &menu "
+                "Register &Telegram slash-command menu "
                 "(uncheck if typing a command sends /help — Unigram/screen readers)"
             ),
         )
@@ -221,7 +237,7 @@ class PrefsMixin:
         # gracefully on non-Windows. Close-to-tray works on any
         # platform but is most useful where there's actually a tray.
         self.tray_close_check = wx.CheckBox(
-            parent,
+            run,
             label=(
                 "Minimize to system &tray on close (Alt+F4)"
             ),
@@ -234,7 +250,7 @@ class PrefsMixin:
         )
 
         self.auto_update_check = wx.CheckBox(
-            parent,
+            run,
             label="Check for updates on sta&rtup",
         )
         self.auto_update_check.SetValue(
@@ -245,7 +261,7 @@ class PrefsMixin:
         )
 
         self.start_with_windows_check = wx.CheckBox(
-            parent,
+            run,
             label="Start &Hearthkin when Windows starts",
         )
         # Source-of-truth is the registry — re-read it here so a
@@ -277,7 +293,7 @@ class PrefsMixin:
         )
 
         self.foreground_lock_check = wx.CheckBox(
-            parent,
+            run,
             label="Keep Hearthkin's window reliably &focusable (recommended)",
         )
         self.foreground_lock_check.SetValue(
@@ -297,7 +313,7 @@ class PrefsMixin:
         # small Mac; someone with room to spare turns it off. Cloud kins never
         # wait for each other either way. Read per scan.
         self.heartbeat_turns_check = wx.CheckBox(
-            parent,
+            run,
             label=("Heartbeats for kin on the same &Ollama machine take turns, "
                    "and wait while it's busy (cloud kin never wait)"),
         )
@@ -306,6 +322,10 @@ class PrefsMixin:
         self.heartbeat_turns_check.Bind(
             wx.EVT_CHECKBOX, self._on_heartbeat_turns_toggle)
 
+        # Every size and time limit (app_limits.py, 22 Dec 2026).
+        self.limits_btn = wx.Button(run, label="Size and time li&mits…")
+        self.limits_btn.Bind(wx.EVT_BUTTON, self._on_limits)
+
         # Operator's display name — inlined as "[name] " on user turns
         # in room mode so the kin in a room can tell who the human is.
         # Plain TextCtrl + buddy StaticText (buddy label is the
@@ -313,7 +333,7 @@ class PrefsMixin:
         # Empty by default; empty value = no attribution prefix added.
         user_name_row = wx.BoxSizer(wx.HORIZONTAL)
         user_name_lbl = wx.StaticText(
-            parent, label="&Your name (shown to kin in rooms):",
+            chat, label="&Your name (shown to kin in rooms):",
         )
         # wx.TE_PROCESS_ENTER is REQUIRED for the EVT_TEXT_ENTER bind
         # below — without it, wxWidgets asserts and the entire
@@ -321,7 +341,7 @@ class PrefsMixin:
         # sends Enter to default-button processing, not to the text
         # control's own event handlers; the style flag opts in.
         self.user_name_field = wx.TextCtrl(
-            parent,
+            chat,
             value=str(self.config.get("user_name", "") or ""),
             style=wx.TE_PROCESS_ENTER,
         )
@@ -343,7 +363,7 @@ class PrefsMixin:
         # buddy label, so what the kin will actually call you — and that
         # blank means no name tag — reached sighted users only.
         user_name_explainer = wx.TextCtrl(
-            parent,
+            chat,
             value=(
                 "Inlined onto every message you send in a room so the "
                 "kin can tell who the human is, same way they see each "
@@ -365,11 +385,11 @@ class PrefsMixin:
         # way; this is a paint cap, not a retention cap.
         history_row = wx.BoxSizer(wx.HORIZONTAL)
         history_lbl = wx.StaticText(
-            parent,
-            label="Recent chat messages shown on kin load (0 = all):",
+            chat,
+            label="Recent chat &messages shown on kin load (0 = all):",
         )
         self.history_window_field = _IntField(
-            parent,
+            chat,
             value=int(self.config.get("chat_history_window", 200) or 0),
             min_val=0, max_val=100000,
             size=(100, -1),
@@ -387,7 +407,7 @@ class PrefsMixin:
         # SetName, so this never got announced — including what a safe
         # value is and what the "Load older messages" button steps by.
         history_explainer = wx.TextCtrl(
-            parent,
+            chat,
             value=(
                 "Big chat histories paint in chunks. 200 is a safe "
                 "default; 0 paints everything at once like before "
@@ -415,9 +435,8 @@ class PrefsMixin:
         # for what section they were in. The TextCtrl wraps the
         # heading text in something NVDA reads on focus, so the
         # cluster has a clear "Connections" anchor.
-        conn_sep = wx.StaticLine(parent, style=wx.LI_HORIZONTAL)
         conn_header = wx.TextCtrl(
-            parent,
+            conn,
             value="Connections — API keys:",
             style=wx.TE_READONLY | wx.TE_NO_VSCROLL,
         )
@@ -429,7 +448,7 @@ class PrefsMixin:
         # real call are all things you want before touching this section —
         # and as StaticText none of it was announced.
         conn_intro = wx.TextCtrl(
-            parent,
+            conn,
             value=(
                 "Keys for paid model providers and search services. Saved "
                 "to ~/.ai_programs/<provider>_key.json. Environment vars "
@@ -446,76 +465,84 @@ class PrefsMixin:
         # refresh it after Edit/Test. Keyed on the provider name.
         self._provider_key_displays = {}
 
+        # Each Edit and Test has its own letter on this tab: O P, B R, L V
+        # (semantic search below uses A I W M G K).
         or_row = self._build_provider_key_row(
-            parent, "openrouter", "OpenRouter API key:", "sk-or-…",
+            conn, "openrouter", "OpenRouter API key:", "sk-or-…",
+            edit_label="Edit &OpenRouter API key…",
+            test_label="Test O&penRouter API key",
         )
         brave_row = self._build_provider_key_row(
-            parent, "brave", "Brave Search API key:", "BSA…"
+            conn, "brave", "Brave Search API key:", "BSA…",
+            edit_label="Edit &Brave Search API key…",
+            test_label="Test B&rave Search API key",
         )
         elevenlabs_row = self._build_provider_key_row(
-            parent, "elevenlabs", "ElevenLabs API key:", "sk_…"
+            conn, "elevenlabs", "ElevenLabs API key:", "sk_…",
+            edit_label="Edit E&levenLabs API key…",
+            test_label="Test Ele&venLabs API key",
         )
 
         # (The former global "Ollama host" row lived here. Ollama machine
         # selection is now per-kin — chosen in the model browser, stored
         # as the kin's ollama_host_name. See model_browser's Machine
         # picker and migrate_global_ollama_host.)
-        semantic_row = self._build_semantic_memory_row(parent)
+        semantic_row = self._build_semantic_memory_row(conn)
 
-        sizer.Add(intro, flag=wx.LEFT | wx.RIGHT | wx.TOP | wx.BOTTOM, border=8)
-        sizer.AddSpacer(8)
-        sizer.Add(prefs_label, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.log_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(nvda_label, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.nvda_choice, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(nvda_status_label, flag=wx.LEFT | wx.RIGHT, border=6)
-        sizer.Add(self.nvda_status_field,
-                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.nvda_test_btn, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.chime_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.sound_cues_btn, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.dictation_btn, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(chime_vol_row, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.chime_explainer, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.approval_alert_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.approval_alert_explainer, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.problem_alert_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.problem_alert_explainer, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.open_sounds_btn, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.sounds_explainer, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.enter_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.warn_model_swap_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.telegram_cmd_menu_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.tray_close_check,
-                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.start_with_windows_check,
-                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.foreground_lock_check,
-                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.heartbeat_turns_check,
-                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(self.auto_update_check,
-                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(user_name_row,
-                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=6)
-        sizer.Add(user_name_explainer,
-                  flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(history_row, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=6)
-        sizer.Add(history_explainer, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
+        # Each tab laid out in the agreed order. `items` is (window or sizer,
+        # expand?); every row gets the same margins as before.
+        def lay_out(page, items):
+            s = wx.BoxSizer(wx.VERTICAL)
+            for item, expand in items:
+                s.Add(item, flag=(wx.EXPAND if expand else 0)
+                      | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
+            page.SetSizer(s)
 
-        sizer.Add(conn_sep, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP | wx.BOTTOM, border=6)
-        sizer.Add(conn_header, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(conn_intro, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(or_row, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(brave_row, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(elevenlabs_row, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
-        sizer.Add(semantic_row, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=6)
+        lay_out(sound, [
+            (nvda_label, False), (self.nvda_choice, False),
+            (nvda_status_label, False), (self.nvda_status_field, True),
+            (self.nvda_test_btn, False),
+            (self.dictation_btn, False),
+            (self.chime_check, False), (chime_vol_row, True),
+            (self.chime_explainer, True),
+            (self.sound_cues_btn, False),
+            (self.approval_alert_check, False),
+            (self.approval_alert_explainer, True),
+            (self.problem_alert_check, False),
+            (self.problem_alert_explainer, True),
+            (self.open_sounds_btn, False), (self.sounds_explainer, True),
+        ])
+        lay_out(chat, [
+            (user_name_row, True), (user_name_explainer, False),
+            (history_row, False), (history_explainer, False),
+            (self.enter_check, False),
+            (self.log_check, False),
+            (self.warn_model_swap_check, False),
+            (self.telegram_cmd_menu_check, False),
+        ])
+        lay_out(run, [
+            (self.start_with_windows_check, False),
+            (self.tray_close_check, False),
+            (self.foreground_lock_check, False),
+            (self.auto_update_check, False),
+            (self.heartbeat_turns_check, False),
+            (self.limits_btn, False),
+        ])
+        lay_out(conn, [
+            (conn_header, False), (conn_intro, True),
+            (or_row, True), (brave_row, True), (elevenlabs_row, True),
+            (semantic_row, True),
+        ])
 
+        sizer.Add(intro, flag=wx.EXPAND | wx.ALL, border=8)
+        sizer.Add(self.prefs_notebook, proportion=1,
+                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         parent.SetSizer(sizer)
 
     # --- Provider-key (API keys in Preferences → Connections) helpers --- #
 
-    def _build_provider_key_row(self, parent, provider_name, label_text, placeholder):
+    def _build_provider_key_row(self, parent, provider_name, label_text, placeholder,
+                                edit_label=None, test_label=None):
         """Build one Connections row inside its own StaticBox so the
         cluster announces as a group to NVDA. Each box contains:
         masked-key display + Edit + Test. The provider name lives on
@@ -545,12 +572,14 @@ class PrefsMixin:
             llm_backend.resolve_provider_key(provider_name)
         ))
         self._provider_key_displays[provider_name] = (display, placeholder)
-        edit_btn = wx.Button(box, label=f"Edit {clean_label}…")
+        # The caller passes labels with their Alt letter (19 Dec 2026: the
+        # Connections tab gives every button its own); otherwise none.
+        edit_btn = wx.Button(box, label=edit_label or f"Edit {clean_label}…")
         edit_btn.Bind(
             wx.EVT_BUTTON,
             lambda e, pn=provider_name: self._on_edit_provider_key(pn),
         )
-        test_btn = wx.Button(box, label=f"Test {clean_label}")
+        test_btn = wx.Button(box, label=test_label or f"Test {clean_label}")
         test_btn.Bind(
             wx.EVT_BUTTON,
             lambda e, pn=provider_name: self._on_test_provider_key(pn),
@@ -589,7 +618,7 @@ class PrefsMixin:
             wx.EVT_KILL_FOCUS, self._on_embed_model_changed)
         self.embed_model_field.Bind(
             wx.EVT_TEXT_ENTER, self._on_embed_model_changed)
-        download_btn = wx.Button(box, label="Download embedding model")
+        download_btn = wx.Button(box, label="Do&wnload embedding model")
         download_btn.Bind(wx.EVT_BUTTON, self._on_download_embed_model)
 
         row.Add(model_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
@@ -601,7 +630,7 @@ class PrefsMixin:
         # app-wide). Parallels the per-kin chat machine; "This machine" +
         # any saved remotes. Stored as embed_host.
         host_row = wx.BoxSizer(wx.HORIZONTAL)
-        embed_host_lbl = wx.StaticText(box, label="Embedding machine:")
+        embed_host_lbl = wx.StaticText(box, label="Embedding &machine:")
         self.embed_host_choice = wx.Choice(box, choices=[])
         self.embed_host_choice.Bind(wx.EVT_CHOICE, self._on_embed_host_changed)
         self._embed_host_values = []

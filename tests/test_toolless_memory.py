@@ -198,13 +198,13 @@ check("C1 it is inlined in the user turn (cache-safe placement)",
       inj[-1]["role"] == "user")
 check("C1 the person's question is still underneath",
       block.strip().endswith("anything you want to hold onto?"))
-check("C1 the scope is reported back for archiving", shown == ["desktop"])
+check("C1 the scope is reported back for archiving", list(shown) == ["desktop"])
 
 # C1-control: a kin that HAS the tools is left completely alone — no behaviour
 # change for any existing kin.
 same, none_shown = tlm.inject(turn, KIN, enabled_tools=["write_file"], tending=True)
 check("C1-control a kin with write_file is untouched",
-      same == turn and none_shown == [])
+      same == turn and list(none_shown) == [])
 same2, _ = tlm.inject(turn, KIN, enabled_tools=["read_staging"], tending=True)
 check("C1-control a kin with read_staging is untouched", same2 == turn)
 
@@ -287,7 +287,7 @@ whole = "\n".join(m["content"] for m in msgs)
 # untended because the kin kept nothing that turn. A wake-up is exactly when
 # that backlog should come back round.
 check("D1 staging work is reported, including the scope C5 left pending",
-      had_work and scopes == ["desktop", "telegram-dm"])
+      had_work and list(scopes) == ["desktop", "telegram-dm"])
 check("D1 the notes are in the wake-up itself",
       "swapped shifts with someone on Thursday" in whole)
 check("D1 the impossible instruction is corrected, not left standing",
@@ -302,7 +302,7 @@ had_ctl, scopes_ctl = HC._inject_staging_status(
     KIN, msgs_ctl, ["read_staging", "write_file", "archive_staging"])
 whole_ctl = "\n".join(m["content"] for m in msgs_ctl)
 check("D1-control a tooled kin is unchanged",
-      had_ctl and scopes_ctl == []
+      had_ctl and list(scopes_ctl) == []
       and "swapped shifts" not in whole_ctl
       and "You don't have them right now" not in whole_ctl)
 
@@ -325,7 +325,7 @@ check("D2 the tended scope was archived", not load_staging(KIN, "desktop"))
 msgs_empty = list(WAKE)
 had_empty, scopes_empty = HC._inject_staging_status(KIN, msgs_empty, [])
 check("D3 an empty staging yields no scopes to archive",
-      not had_empty and scopes_empty == [])
+      not had_empty and list(scopes_empty) == [])
 check("D3 and no tending correction is injected",
       "You don't have them right now"
       not in "\n".join(m["content"] for m in msgs_empty))
@@ -392,13 +392,13 @@ CHAT = [{"role": "user", "content": "how was your morning?"}]
 
 out_f, sc_f = tlm.inject(CHAT, KIN, [])
 check("F ordinary chat carries NO staging notes",
-      out_f == CHAT and sc_f == [])
+      out_f == CHAT and list(sc_f) == [])
 check("F ...so the live message is what the kin reads first",
       out_f[-1]["content"] == "how was your morning?")
 
 # A scheduled wake-up IS the moment.
 out_t, sc_t = tlm.inject(CHAT, KIN, [], tending=True)
-check("F a scheduled wake-up does carry them", sc_t == ["desktop"])
+check("F a scheduled wake-up does carry them", list(sc_t) == ["desktop"])
 
 # And so is being asked, in words, because a tool-less kin cannot answer that
 # ask by calling read_staging — the harness has to notice on its behalf.
@@ -406,7 +406,7 @@ for ask in ("would you tend your staging notes?",
             "can you go through your pending notes tonight",
             "please tend your memory before bed"):
     o, s = tlm.inject([{"role": "user", "content": ask}], KIN, [])
-    check(f"F asking works: {ask[:34]!r}", s == ["desktop"])
+    check(f"F asking works: {ask[:34]!r}", list(s) == ["desktop"])
 
 # Control: ordinary talk that merely mentions memory must not trip it.
 for chat in ("do you remember the harbour?",
@@ -414,7 +414,7 @@ for chat in ("do you remember the harbour?",
              "I read a book about staging plays",
              "what did you have for tea?"):
     o, s = tlm.inject([{"role": "user", "content": chat}], KIN, [])
-    check(f"F-control not tending: {chat[:32]!r}", s == [])
+    check(f"F-control not tending: {chat[:32]!r}", list(s) == [])
 
 archive_staging(KIN, "desktop")
 

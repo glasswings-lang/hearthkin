@@ -35,6 +35,7 @@ from frame import (
     ChatStreamMixin,
     FileMenuMixin,
     RenderMixin,
+    MessageActionsMixin,
     PrefsTogglesMixin,
     RoomsMixin,
     MemoryMixin,
@@ -45,7 +46,7 @@ from frame import (
 )
 
 
-class Hearthkin(DiagnosticsMixin, MenusMixin, UsageMixin, PrefsMixin, KinMgmtMixin, InputAttachMixin, ChatSendMixin, ChatStreamMixin, FileMenuMixin, RenderMixin, PrefsTogglesMixin, RoomsMixin, MemoryMixin, BotIntegrationMixin, StatusVoiceMixin, CronExecMixin, LifecycleMixin, wx.Frame):
+class Hearthkin(DiagnosticsMixin, MenusMixin, UsageMixin, PrefsMixin, KinMgmtMixin, InputAttachMixin, ChatSendMixin, ChatStreamMixin, FileMenuMixin, RenderMixin, MessageActionsMixin, PrefsTogglesMixin, RoomsMixin, MemoryMixin, BotIntegrationMixin, StatusVoiceMixin, CronExecMixin, LifecycleMixin, wx.Frame):
     def __init__(self):
         super().__init__(None, title=APP_NAME, size=(1000, 740))
         # One-time: fold any leftover global `ollama_host` into the

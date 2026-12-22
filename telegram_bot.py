@@ -651,8 +651,14 @@ class _TelegramStreamEditor:
     caller's own send."""
 
     def __init__(self, send, edit, *, throttle_secs=3.0, max_len=4096,
-                 now=None, clean=None):
+                 now=None, clean=None, resend=None):
         import time as _t
+        # resend(pieces): the careful sender, which waits, tries again, and
+        # tells the person if a piece really can't be sent. Used for any
+        # piece `send` couldn't deliver. `send` answers None when it fails,
+        # and that used to be taken for success, so later parts of a long
+        # reply could vanish without a word (22 Dec 2026).
+        self._resend = resend
         self._send = send
         self._edit = edit
         self._throttle = throttle_secs
@@ -766,19 +772,40 @@ class _TelegramStreamEditor:
         text = self._render_text(said)
         pieces = self._pieces(text)
         head = (pieces[0] if pieces else "") or "…"
+        rest = pieces[1:]
         if head != self._written:
             try:
                 self._edit(self._msg_id, head)
-            except Exception:
-                pass
-        for piece in pieces[1:]:
-            try:
-                self._send(piece)
-            except Exception:
-                break
+            except Exception as e:
+                if not _is_not_modified(e):
+                    # The message still shows only what was there before.
+                    # What's missing from it goes out as a message of its own.
+                    old = (self._written or "")
+                    rest = [head[len(old):] if head.startswith(old)
+                            and self._written != "…" else head] + rest
+                    rest = [r for r in rest if r.strip()]
+        self._deliver(rest)
         self._closed.append(text.strip())
         self._msg_id = None
         self._written = None
+
+    def _deliver(self, pieces):
+        """Send follow-on `pieces` in order. True when every one went out or
+        was handed to the careful sender (which reports for itself)."""
+        for i, piece in enumerate(pieces):
+            try:
+                ok = self._send(piece) is not None
+            except Exception:
+                ok = False
+            if not ok:
+                if self._resend is None:
+                    return False
+                try:
+                    self._resend(list(pieces[i:]))
+                except Exception:
+                    return False
+                return True
+        return True
 
     def _pieces(self, text):
         """`text` split for this app's per-message ceiling by the shared
@@ -833,18 +860,9 @@ class _TelegramStreamEditor:
                 return True
         if self._msg_id is None:
             pieces = self._pieces(final_text)
-            if pieces:
-                try:
-                    self._send(pieces[0])
-                except Exception:
-                    return False
-                for piece in pieces[1:]:
-                    try:
-                        self._send(piece)
-                    except Exception:
-                        break
-                return True
-            return False
+            # Nothing of it is on screen yet, so a failure can safely fall
+            # back to the caller sending the whole reply.
+            return bool(pieces) and self._deliver(pieces)
         pieces = self._pieces(final_text)
         head = (pieces[0] if pieces else "") or "…"
         if head != self._written:
@@ -869,12 +887,7 @@ class _TelegramStreamEditor:
                     # Better a possibly-duplicated full reply than a message
                     # frozen mid-sentence.
                     return False
-        for piece in pieces[1:]:
-            try:
-                self._send(piece)
-            except Exception:
-                return False
-        return True
+        return self._deliver(pieces[1:])
 
 
 # ─── The bot ────────────────────────────────────────────────────────────────
@@ -895,8 +908,8 @@ class TelegramBot:
     def _history_cap(self):
         """Effective per-user / per-group history trim cap. Reads
         cfg.telegram.history_cap; falls back to the class default
-        (100). 0 disables trimming entirely. Sanity floor of 10 so a
-        misconfigured zero-or-tiny value can't strangle context."""
+        (100). 0 disables trimming entirely. Any other number is used
+        as it is, as on Discord."""
         cfg = self.get_config() or {}
         try:
             val = cfg.get("history_cap", self.HISTORY_CAP)
@@ -907,7 +920,7 @@ class TelegramBot:
             return self.HISTORY_CAP
         if val <= 0:
             return 0  # 0 means "no trim"
-        return max(10, val)
+        return val
 
     def _save_histories(self):
         """Save every history with its row counts. Callers hold
@@ -1619,8 +1632,7 @@ class TelegramBot:
             import reading_bridge
             data, err = _download_telegram_file(
                 self.token, doc.get("file_id"),
-                max_bytes=reading_bridge.attachment_byte_cap(
-                    name, doc.get("mime_type") or ""))
+                max_bytes=reading_bridge.telegram_byte_cap())
         except Exception as e:
             data, err = None, str(e)
         if data is None:
@@ -1628,7 +1640,10 @@ class TelegramBot:
             append_failure_log(
                 "telegram_failures.log", self.agent_name,
                 f"text attachment download failed name={name!r}", err or "?")
-            return [(name, b"")]  # surfaces as "could not load" in the block
+            # The reason goes where the bytes would (decode_attachment), so
+            # the kin is told what happened, not that the file was empty.
+            return [(name, f"it couldn't be fetched from Telegram: "
+                           f"{err or 'no reason given'}")]
         return [(name, data)]
 
     def _extract_image_attachment(self, msg):
@@ -1656,7 +1671,6 @@ class TelegramBot:
         """
         from kin_persistence import (
             ATTACHMENT_MIME_TO_EXT,
-            MAX_ATTACHMENT_BYTES,
             save_attachment_bytes,
             append_failure_log,
         )
@@ -1690,8 +1704,10 @@ class TelegramBot:
         if file_id is None or mime_type is None:
             return None
 
+        import reading_bridge
         data, err = _download_telegram_file(
-            token, file_id, max_bytes=MAX_ATTACHMENT_BYTES,
+            token, file_id,
+            max_bytes=reading_bridge.telegram_byte_cap("limit_picture_mb"),
         )
         if err is not None or data is None:
             try:
@@ -1703,6 +1719,7 @@ class TelegramBot:
                 )
             except Exception:
                 pass
+            self._picture_problem = str(err or "no reason given")
             return None
         try:
             rel = save_attachment_bytes(self.agent_name, data,
@@ -1718,6 +1735,7 @@ class TelegramBot:
                 )
             except Exception:
                 pass
+            self._picture_problem = str(e)
             return None
 
     def _allowed_users(self):
@@ -2733,7 +2751,17 @@ class TelegramBot:
         # if there is one. Bundle into a list — same shape for both
         # DM and group handlers.
         if has_image:
+            self._picture_problem = ""
             photo_attachment = self._extract_image_attachment(msg)
+            if photo_attachment is None and self._picture_problem and (
+                    is_private or str(chat_id) in (
+                        (self.get_config() or {}).get("groups") or {})):
+                # It was only written to a log; the person was answered as if
+                # there'd been no picture (22 Dec 2026).
+                self._send_chunked(chat_id, (
+                    f"I couldn't take that picture: "
+                    f"{self._picture_problem.rstrip('.')}. "
+                    f"{self.agent_name} won't see it."))
         else:
             photo_attachment = None
         attachments = [photo_attachment] if photo_attachment is not None else None
@@ -2806,10 +2834,10 @@ class TelegramBot:
                 size = int(f.get("file_size") or 0)
             except (TypeError, ValueError):
                 size = 0
-            if size <= reading_bridge.MAX_SOUND_BYTES:
+            if size <= reading_bridge.telegram_byte_cap():
                 data, err = _download_telegram_file(
                     self.token, f.get("file_id"),
-                    max_bytes=reading_bridge.MAX_SOUND_BYTES)
+                    max_bytes=reading_bridge.telegram_byte_cap())
                 if data:
                     if not name:
                         ext = (f.get("mime_type") or "audio/mpeg").split("/")[-1]
@@ -2877,7 +2905,7 @@ class TelegramBot:
         """Download a voice message and transcribe it. Returns the words, or
         None after telling the person why it couldn't be heard. The words
         are echoed back first, so the person knows what the kin received."""
-        import voice_notes
+        import reading_bridge
         from kin_persistence import append_failure_log
         if self.transcribe_voice is None:
             self._send_chunked(chat_id, (
@@ -2888,7 +2916,7 @@ class TelegramBot:
         token = ((self.get_config() or {}).get("bot_token") or "").strip()
         data, err = _download_telegram_file(
             token, voice.get("file_id"),
-            max_bytes=voice_notes.MAX_VOICE_BYTES)
+            max_bytes=reading_bridge.telegram_byte_cap())
         if err is not None or not data:
             append_failure_log("telegram_failures.log", self.agent_name,
                                "download voice message", err or "no data")
@@ -3258,7 +3286,8 @@ class TelegramBot:
         try:
             cmd, res = park_keeper.route_reply(
                 reply_text,
-                lambda c, s="": host.run(self.agent_name, c, say=s))
+                lambda c, s="": host.run(self.agent_name, c, say=s),
+                moves_max=park_keeper.kin_park_moves(self.agent_name))
             if not res:
                 return False
             if self._block_lines_on():
@@ -4228,12 +4257,8 @@ class TelegramBot:
                 "chat, and some models or settings don't produce any."
             )
             return
-        # Telegram's per-message limit is 4096 chars; _send_chunked
-        # would split anyway, but we cap below that so the "from last
-        # reply" framing line stays attached to the reasoning.
+        # All of it: they asked. Split over messages if it's long.
         capped = thinking
-        if len(capped) > 3500:
-            capped = capped[:3500] + "\n\n[truncated]"
         self._send_chunked(
             chat_id,
             f"Reasoning from the last reply:\n\n{capped}"
@@ -4327,8 +4352,12 @@ class TelegramBot:
             from chat_helpers import clean_kin_reply, live_visible
             return clean_kin_reply(live_visible(text), self.agent_name)[0]
 
+        def _stream_resend(pieces):
+            self._send_chunked(chat_id, None, pieces=pieces)
+
         return _TelegramStreamEditor(_stream_send, _stream_edit,
-                                     clean=_stream_clean)
+                                     clean=_stream_clean,
+                                     resend=_stream_resend)
 
     def _compact_for_model(self, history):
         """Apply the kin's "Tool history kept" (Settings, Tools) to what the
@@ -7888,7 +7917,7 @@ class TelegramBot:
                 ap.event.set()
             self._pending_approvals.clear()
 
-    def _send_chunked(self, chat_id, text):
+    def _send_chunked(self, chat_id, text, pieces=None):
         """Send `text` as one or more Telegram messages, respecting the
         4096-char per-message limit, with 429-aware backoff so we don't
         hammer the API into a flood-wait.
@@ -7905,11 +7934,15 @@ class TelegramBot:
         worse.
 
         New shape:
-          - Each chunk gets up to 2 retries on 429, sleeping the
-            retry_after the server told us (capped to 60s for sanity).
-          - After 3 consecutive 429s across the loop, abort the rest
-            of the send. Continuing past that point only makes things
-            worse for the next n minutes / hours.
+          - Each chunk gets up to 2 retries: on 429, sleeping the
+            retry_after the server told us (capped to 60s for sanity); on a
+            dropped connection or a server fault, a few seconds.
+          - After two chunks in a row that still wouldn't go, abort the
+            rest. Continuing past that point only makes things worse for
+            the next n minutes / hours.
+          - If any part didn't go, the person is told, straight away or
+            before the next message that gets through (22 Dec 2026; it used
+            to be a log line only). Returns True when everything went.
           - Small inter-chunk delay so we don't ratchet ourselves into
             429 territory in the first place.
         """
@@ -7918,21 +7951,41 @@ class TelegramBot:
 
         cfg = self.get_config() or {}
         token = cfg.get("bot_token", "").strip()
-        if not text:
-            return
+        if not text and not pieces:
+            return True
 
         # Telegram's ceiling is 4096 UTF-16 units. The shared splitter counts
         # that way (an emoji is two) and breaks at a line or a space; this
         # used to cut every 4000 characters, mid-word, and an emoji-heavy
         # piece could still be over (21 Nov 2026).
         from chat_helpers import split_for_limit
-        chunks = split_for_limit(text, 4096)
+        chunks = list(pieces) if pieces else split_for_limit(text, 4096)
         consecutive_429s = 0
         MAX_CONSEC_429S = 3
         MAX_PER_CHUNK_RETRIES = 2
         INTER_CHUNK_DELAY = 0.5  # seconds; gentle pacing
         RETRY_AFTER_CAP = 60.0   # cap server retry hint at 60s
+        BLIP_WAITS = (2.0, 5.0)  # before trying a dropped connection again
+        MISSING = ("(Part of a message couldn't be sent to Telegram, so it's "
+                   "missing here. The whole of it is in the saved "
+                   "conversation.)")
 
+        def _tell_missing():
+            """Say a part is missing; if even that can't go, remember to say
+            it before the next message that can."""
+            owed = self.__dict__.setdefault("_missing_owed", set())
+            try:
+                telegram_api_call(token, "sendMessage",
+                                  {"chat_id": chat_id, "text": MISSING},
+                                  timeout=30)
+                owed.discard(chat_id)
+            except Exception:
+                owed.add(chat_id)
+
+        if chat_id in self.__dict__.get("_missing_owed", ()):
+            _tell_missing()
+
+        lost = lost_in_a_row = 0
         for idx, chunk in enumerate(chunks):
             attempts = 0
             sent = False
@@ -7946,58 +7999,64 @@ class TelegramBot:
                     )
                     sent = True
                     consecutive_429s = 0
-                except TelegramAPIError as e:
-                    if e.status == 429 and attempts < MAX_PER_CHUNK_RETRIES:
-                        wait = (e.retry_after or 5.0) + 0.5
-                        wait = min(wait, RETRY_AFTER_CAP)
+                    lost_in_a_row = 0
+                except Exception as e:
+                    status = getattr(e, "status", None) \
+                        if isinstance(e, TelegramAPIError) else None
+                    # Asked to slow down, a server fault, or a dropped
+                    # connection: wait and try again. Any other answer (the
+                    # chat is gone, the bot is blocked) won't change by
+                    # asking again.
+                    again = (status == 429 or not status or status >= 500)
+                    if again and attempts < MAX_PER_CHUNK_RETRIES:
+                        if status == 429:
+                            wait = min((e.retry_after or 5.0) + 0.5,
+                                       RETRY_AFTER_CAP)
+                        else:
+                            wait = BLIP_WAITS[attempts]
                         append_failure_log(
                             "telegram_failures.log",
                             self.agent_name,
                             f"send chat_id={chat_id} chunk={idx} "
-                            f"(429, sleeping {wait:.1f}s before retry)",
+                            f"({'429, ' if status == 429 else ''}sleeping "
+                            f"{wait:.1f}s before retry)",
                             e,
                         )
                         _time.sleep(wait)
                         attempts += 1
                         continue
-                    # Either a non-429 API error, or we've already
-                    # retried this chunk too many times. Log and
-                    # abandon this chunk.
                     append_failure_log(
                         "telegram_failures.log",
                         self.agent_name,
                         f"send chat_id={chat_id} chunk={idx}",
                         e,
                     )
-                    if e.status == 429:
+                    lost += 1
+                    lost_in_a_row += 1
+                    if status == 429:
                         consecutive_429s += 1
-                        if consecutive_429s >= MAX_CONSEC_429S:
-                            append_failure_log(
-                                "telegram_failures.log",
-                                self.agent_name,
-                                f"send chat_id={chat_id} aborting remaining "
-                                f"{len(chunks) - idx - 1} chunks after "
-                                f"{consecutive_429s} consecutive 429s "
-                                f"(flood-wait protection)",
-                                RuntimeError("flood-wait abort"),
-                            )
-                            return
-                    break  # move on to next chunk (or abort if at threshold)
-                except Exception as e:
-                    # Non-Telegram error (network blip, etc.). Log this
-                    # chunk's failure but try the next chunk — a
-                    # transient network failure shouldn't drop the
-                    # whole reply.
+                    break
+
+            # Two pieces running that wouldn't go after every retry: the
+            # line is down, or Telegram wants us quiet. Going on would only
+            # make a flood-wait longer. Say what's missing instead.
+            if lost_in_a_row >= 2 or consecutive_429s >= MAX_CONSEC_429S:
+                left = len(chunks) - idx - 1
+                if left:
                     append_failure_log(
                         "telegram_failures.log",
                         self.agent_name,
-                        f"send chat_id={chat_id} chunk={idx}",
-                        e,
+                        f"send chat_id={chat_id} aborting remaining "
+                        f"{left} chunks",
+                        RuntimeError("sending keeps failing"),
                     )
-                    break
+                break
 
             # Inter-chunk delay if more chunks remain. This is the
             # difference between "burst, get 429ed, recover" and
             # "burst, get 429ed, dig the hole deeper."
             if idx < len(chunks) - 1:
                 _time.sleep(INTER_CHUNK_DELAY)
+        if lost:
+            _tell_missing()
+        return not lost

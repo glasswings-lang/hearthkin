@@ -12,7 +12,7 @@ Checked here, from the code (no windows are built):
   * every window class in dialogs/ and model_browser.py;
   * each tab of Kin settings (dialogs/edit_kin.py), a tab at a time, since
     only the tab in front takes Alt keys;
-  * Preferences (frame/prefs_mixin.py and prefs_toggles_mixin.py, one page);
+  * each tab of Preferences (frame/prefs_mixin.py), a tab at a time;
   * each menu in frame/menus_mixin.py, and the tray menu (tray.py);
   * the main window's header and room buttons (frame/menus_mixin.py,
     frame/rooms_mixin.py).
@@ -143,12 +143,36 @@ for st in init.body:
 check("Kin settings' tabs were found (the check can see them)", tabs >= 9,
       tabs)
 
-# Preferences: one page.
-items = []
-for fn in ("prefs_mixin.py", "prefs_toggles_mixin.py"):
-    items += _strings(ast.parse(
-        (ROOT / "frame" / fn).read_text(encoding="utf-8")))
-_scope_report("Preferences", items, found)
+# Preferences, a tab at a time (tabs since 19 Dec 2026: as one page it had
+# more controls than letters). A control's tab is the page it's placed on:
+# the first thing passed to it (sound, chat, run, conn). The key rows and
+# the semantic search box are built by helpers and sit on Connections.
+# The window's Close button ("&Close", the shared dialog builder) is there
+# whichever tab is in front, so it counts on every tab.
+PREF_TABS = {"sound": "Speech and sound", "chat": "Chatting",
+             "run": "Running Hearthkin",
+             "conn": "Connections and memory search"}
+psrc = (ROOT / "frame" / "prefs_mixin.py").read_text(encoding="utf-8")
+ptree = ast.parse(psrc)
+per_tab = {t: [] for t in PREF_TABS}
+for node in ast.walk(ptree):
+    if not isinstance(node, ast.Call):
+        continue
+    func = getattr(node.func, "attr", "") or getattr(node.func, "id", "")
+    first = node.args[0] if node.args else None
+    tab = None
+    if isinstance(first, ast.Name) and first.id in PREF_TABS:
+        tab = first.id
+    elif func == "_build_provider_key_row" or (
+            isinstance(first, ast.Name) and first.id == "box"):
+        tab = "conn"
+    if tab and func != "lay_out":
+        per_tab[tab] += _strings(node)
+for tab, name in PREF_TABS.items():
+    check(f"Preferences' {name} tab was found (the check can see it)",
+          bool(per_tab[tab]))
+    _scope_report(f"Preferences, {name} tab",
+                  per_tab[tab] + [(0, "&Close")], found)
 
 # Menus, each menu on its own, and the tray menu.
 for fn, scope_name in (("frame/menus_mixin.py", "menu"),

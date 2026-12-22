@@ -788,7 +788,7 @@ def play_turn(agent_name, reply_text, run_move, ask=None, awaiting=None,
     return out
 
 
-def route_reply(reply_text, run, known_verbs=None):
+def route_reply(reply_text, run, known_verbs=None, moves_max=None):
     """Harvest the one ``> command`` from a kin's reply and run it.
 
     ``run`` is a callable ``run(command) -> narrated_result`` (wrap
@@ -824,7 +824,11 @@ def route_reply(reply_text, run, known_verbs=None):
         return None, ("(nothing was run from that: %s. Your words are safe and "
                       "nothing was changed in the park. If you did mean to "
                       "make a move, put it on its own final line.)" % quote_why)
-    cmds = all_lines[:PARK_COMMANDS_PER_REPLY_MAX]
+    # The kin's own "moves per turn" setting (0 = no limit). A caller that
+    # doesn't say gets the setting's default. It was a fixed 6 whatever the
+    # person had set (22 Dec 2026).
+    limit = PARK_COMMANDS_PER_REPLY_MAX if moves_max is None else int(moves_max)
+    cmds = all_lines[:limit] if limit > 0 else list(all_lines)
     if not cmds:
         return None, None
 
@@ -857,7 +861,7 @@ def route_reply(reply_text, run, known_verbs=None):
         # exactly the failure this whole change is fixing.
         parts.append("(%d more commands in that reply weren't run -- %d is the "
                      "most one turn may make.)"
-                     % (len(all_lines) - len(cmds), PARK_COMMANDS_PER_REPLY_MAX))
+                     % (len(all_lines) - len(cmds), limit))
     return "; ".join(cmds), (chr(10) * 2).join(parts)
 
 

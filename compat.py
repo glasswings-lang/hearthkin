@@ -492,7 +492,7 @@ def _check_output_token_cap(cfg, profile, notes, kin_name=""):
     # kin has a tool_trust value ("untrusted" by default, which is
     # truthy), so that gate applied the 8000 floor to tool-less kin
     # and warned on every one of them.
-    from llm_backend import TOOL_LOOP_MIN_OUTPUT_TOKENS
+    from llm_backend import tool_reply_room
     has_tools = False
     if kin_name:
         try:
@@ -500,7 +500,7 @@ def _check_output_token_cap(cfg, profile, notes, kin_name=""):
             has_tools = bool(load_kin_tools(kin_name))
         except Exception:
             has_tools = False
-    effective = max(np, TOOL_LOOP_MIN_OUTPUT_TOKENS) if has_tools else np
+    effective = max(np, tool_reply_room(cfg.get("num_ctx"))) if has_tools else np
     if effective > profile.max_output_tokens:
         notes.append(CompatNote(
             SEVERITY_WARNING,

@@ -34,6 +34,8 @@ Design sibling: ``docs/design/park-mode-emote-interface.md`` and
 import os
 import re
 
+import app_limits
+
 # ---- Sharing is the loading -------------------------------------------------
 
 # A quoted path: "...ending in .ext" — quotes let the path contain spaces
@@ -66,13 +68,16 @@ def _expand(p):
     return os.path.expanduser(p.strip().strip("`'\""))
 
 
-def extract_shared_paths(text, *, max_paths=4):
+def extract_shared_paths(text, *, max_paths=None):
     """Return, in order, the paths in ``text`` that point at a real existing
     file. Existence is the load-bearing filter — it keeps a stray "foo.done"
     or a filename mentioned in passing from being read; only a path that
     actually resolves to a file on disk is returned. De-duplicated, capped at
     ``max_paths`` so a message full of paths can't balloon a turn.
     """
+    # None = the person's own number (app_limits "limit_files_each").
+    most = (app_limits.limit("limit_files_each") if max_paths is None
+            else max_paths)
     if not text:
         return []
     seen, out = set(), []
@@ -90,12 +95,16 @@ def extract_shared_paths(text, *, max_paths=4):
                 continue
             seen.add(key)
             out.append(full)
-            if len(out) >= max_paths:
+            if most and len(out) >= most:
                 return out
     return out
 
 
-def read_shared_files(paths, *, max_bytes=256 * 1024):
+def _words_too_long(text):
+    return app_limits.over(len(text.encode("utf-8")), "limit_attach_words_kb")
+
+
+def read_shared_files(paths):
     """Read each path as text (tolerant decode), size-capped. Returns a list of
     ``(path, ok, content_or_error)``. Never raises — a bad file is reported in
     its tuple so it can't sink the surrounding turn. Uses the same tolerant
@@ -118,7 +127,7 @@ def read_shared_files(paths, *, max_bytes=256 * 1024):
             # RTF saved as ".doc" -- and PDF). Its file can be far bigger
             # than its words, so the cap applies to the words.
             if ext in DOCUMENT_EXTS:
-                if size > MAX_DOCUMENT_ATTACHMENT_BYTES:
+                if app_limits.over(size, "limit_document_mb"):
                     out.append((p, False,
                                 f"file is {size // (1024 * 1024)} MB, too big to "
                                 f"open here; read it with read_file instead"))
@@ -129,19 +138,21 @@ def read_shared_files(paths, *, max_bytes=256 * 1024):
                 except DocumentError as e:
                     out.append((p, False, str(e)))
                     continue
-                if len(content.encode("utf-8")) > max_bytes:
+                if _words_too_long(content):
                     out.append((p, False,
                                 f"its words come to more than the "
-                                f"{max_bytes // 1024} KB that fit here; read "
+                                f"{app_limits.limit('limit_attach_words_kb')} KB that fit here; read "
                                 f"it with read_file, which can go through it "
                                 f"a part at a time"))
                     continue
                 out.append((p, True, content))
                 continue
-            if size > max_bytes:
+            if app_limits.over(size, "limit_attach_words_kb"):
                 out.append((p, False,
-                            f"file is {size} bytes (over the {max_bytes}-byte "
-                            f"inline cap); read it with read_file if you need it"))
+                            f"file is {size // 1024} KB, more than the "
+                            f"{app_limits.limit('limit_attach_words_kb')} KB "
+                            f"that fit here; read it with read_file, which "
+                            f"can go through it a part at a time"))
                 continue
             try:
                 from tools._io import robust_read_text
@@ -186,10 +197,10 @@ from tools._documents import DOCUMENT_EXTS, DocumentError, extract_text, kind_of
 # Per-file cap on the WORDS placed in front of the kin. Big enough for a long
 # letter or a source file, small enough that one upload can't blow a local
 # kin's context window on its own.
-MAX_TEXT_ATTACHMENT_BYTES = 256 * 1024
-# A document's file can be far bigger than its words (a PDF with pictures, a
-# book). 20 MB is also the most a Telegram bot is allowed to download.
-MAX_DOCUMENT_ATTACHMENT_BYTES = 20 * 1024 * 1024
+# Both sizes are the person's: app_limits "limit_attach_words_kb" for the
+# words, "limit_document_mb" for the file itself (a PDF with pictures is far
+# bigger than its words).
+TELEGRAM_MAX_BYTES = 20 * 1024 * 1024   # Telegram's own limit for a bot
 # How much of an upload too long to show whole is shown before the note
 # saying where the whole thing was saved.
 _UPLOAD_PREVIEW_BYTES = 24 * 1024
@@ -209,16 +220,11 @@ def is_text_attachment(filename, mime=""):
                                             "application/epub+zip"))
 
 
-def attachment_byte_cap(filename, mime=""):
-    """How big an upload may be to download at all: a document's file is
-    allowed to be much bigger than plain text, because its words are what
-    gets capped."""
-    ext = os.path.splitext(filename or "")[1].lower()
-    m = (mime or "").lower()
-    if ext in DOCUMENT_EXTS or m in ("application/pdf", "application/rtf",
-                                     "application/epub+zip"):
-        return MAX_DOCUMENT_ATTACHMENT_BYTES
-    return MAX_TEXT_ATTACHMENT_BYTES
+def telegram_byte_cap(name="limit_document_mb"):
+    """How big a file may be to fetch from Telegram: the person's own limit,
+    and never past the most Telegram lets a bot have."""
+    return min(app_limits.limit_bytes(name) or TELEGRAM_MAX_BYTES,
+               TELEGRAM_MAX_BYTES)
 
 
 def decode_attachment(data, filename=""):
@@ -226,17 +232,15 @@ def decode_attachment(data, filename=""):
     braille notetaker's ".doc" is RTF), so a document is read for its words and
     plain text is decoded with the same tolerant chain as every other file
     (UTF-8 -> cp1252 -> UTF-8 with replace). Returns (ok, text_or_error)."""
+    if isinstance(data, str):
+        # It never arrived, and this is why. It used to be handed on as no
+        # bytes at all, so the kin was told the file was empty (22 Dec 2026).
+        return False, data
     if not data:
         return False, "file was empty"
-    if len(data) > MAX_DOCUMENT_ATTACHMENT_BYTES:
+    if app_limits.over(len(data), "limit_document_mb"):
         return False, (f"file is {len(data) // (1024 * 1024)} MB, over the "
-                       f"{MAX_DOCUMENT_ATTACHMENT_BYTES // (1024 * 1024)} MB limit")
-    # Plain text is its own words, so its file size is its words' size: the
-    # text limit applies as before. Only a document's file may be bigger.
-    if (len(data) > MAX_TEXT_ATTACHMENT_BYTES
-            and kind_of(bytes(data), filename or "") in ("text", "html")):
-        return False, (f"file is {len(data) // 1024} KB, over the "
-                       f"{MAX_TEXT_ATTACHMENT_BYTES // 1024} KB limit")
+                       f"{app_limits.limit('limit_document_mb')} MB limit")
     try:
         _kind, text = extract_text(bytes(data), filename or "")
         return True, text
@@ -284,7 +288,7 @@ def build_attachment_context_block(named_bytes, kin_name=None):
     results = []
     for name, data in (named_bytes or []):
         ok, payload = decode_attachment(data, name)
-        if ok and len(payload.encode("utf-8")) > MAX_TEXT_ATTACHMENT_BYTES:
+        if ok and _words_too_long(payload):
             saved = _save_upload(kin_name, name, data) if kin_name else None
             head = payload.encode("utf-8")[:_UPLOAD_PREVIEW_BYTES].decode(
                 "utf-8", "ignore")
@@ -432,7 +436,7 @@ def looks_like_read_gesture(reply_text):
 SOUND_EXTS = frozenset((".mp3", ".wav", ".flac", ".ogg", ".oga", ".opus",
                         ".m4a", ".aac", ".wma", ".aif", ".aiff", ".mid",
                         ".midi"))
-MAX_SOUND_BYTES = 20 * 1024 * 1024  # Telegram's own limit for a bot download
+
 
 
 def is_sound_file(filename, mime=""):

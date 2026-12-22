@@ -107,7 +107,9 @@ class _Chan:
     async def send(self, text):
         if self.refuse_at is not None and len(self.sent) == self.refuse_at:
             self.refuse_at = None
-            raise RuntimeError("400 Must be 2000 or fewer in length")
+            err = RuntimeError("400 Must be 2000 or fewer in length")
+            err.status = 400      # as discord.HTTPException carries it
+            raise err
         self.sent.append(text)
 
 

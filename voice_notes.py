@@ -17,8 +17,14 @@ import io
 
 # Discord's voice messages, and Telegram's, are well under this. A cap keeps
 # a long upload from tying a transcription model up for many minutes.
-MAX_VOICE_BYTES = 10 * 1024 * 1024
-MAX_VOICE_SECONDS = 15 * 60
+import app_limits
+
+
+def _too_long():
+    return VoiceNoteError(
+        f"it's longer than the {app_limits.limit('limit_voice_minutes')} "
+        f"minutes allowed for a voice message (Hearthkin's Preferences, "
+        f"Running tab, Size and time limits)")
 
 
 class VoiceNoteError(RuntimeError):
@@ -32,8 +38,6 @@ def ogg_opus_to_wav(data):
     VoiceNoteError with a plain reason."""
     if not data:
         raise VoiceNoteError("the voice message was empty")
-    if len(data) > MAX_VOICE_BYTES:
-        raise VoiceNoteError("the voice message is too long to transcribe")
     try:
         import discord.opus as opus
         from discord.oggparse import OggStream
@@ -48,16 +52,16 @@ def ogg_opus_to_wav(data):
         raise VoiceNoteError("the Opus decoder couldn't be loaded")
     decoder = opus.Decoder()
     pcm = bytearray()
-    limit = MAX_VOICE_SECONDS * opus.Decoder.SAMPLING_RATE * 2 * 2
+    minutes = app_limits.limit("limit_voice_minutes")
+    limit = minutes * 60 * opus.Decoder.SAMPLING_RATE * 2 * 2
     try:
         for packet in OggStream(io.BytesIO(data)).iter_packets():
             # The first two packets are the stream's header and tags.
             if packet.startswith(b"OpusHead") or packet.startswith(b"OpusTags"):
                 continue
             pcm += decoder.decode(packet)
-            if len(pcm) > limit:
-                raise VoiceNoteError(
-                    "the voice message is too long to transcribe")
+            if minutes and len(pcm) > limit:
+                raise _too_long()
     except VoiceNoteError:
         raise
     except Exception as e:

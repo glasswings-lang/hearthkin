@@ -102,6 +102,18 @@ class PrefsTogglesMixin:
         except Exception as e:
             self._set_status(f"Couldn't open sound cues: {e}")
 
+    def _on_limits(self, _event):
+        """Preferences, Running tab: every size and time limit."""
+        from dialogs import LimitsDialog
+        try:
+            dlg = LimitsDialog(
+                self, self.config,
+                lambda: atomic_write_json(CONFIG_FILE, self.config))
+            dlg.ShowModal()
+            dlg.Destroy()
+        except Exception as e:
+            self._set_status(f"Couldn't open the limits: {e}")
+
     def _on_dictation_settings(self, _event):
         """Open the dictation settings.
 

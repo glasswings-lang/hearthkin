@@ -51,6 +51,15 @@ def wake_tools_left_out(kin):
         return set()
 
 
+def tools_cap_for_wake(cfg):
+    """The kin's "Most tool calls in one reply" for wake-ups; None for no
+    limit."""
+    try:
+        return max(0, int((cfg or {}).get("remote_max_tool_calls", 15))) or None
+    except (TypeError, ValueError):
+        return 15
+
+
 class ChatSendMixin:
 
     def _compaction_holds_send(self):
@@ -79,7 +88,7 @@ class ChatSendMixin:
                 except Exception:
                     pass
             if (time.monotonic() - self._send_held_since
-                    < hearthkin_cron.LIVE_COMPACTION_WAIT_SECS):
+                    < hearthkin_cron.live_compaction_wait_secs()):
                 wx.CallLater(1000, self._send_after_compaction)
                 return True
         self._send_held_since = None
@@ -769,6 +778,10 @@ class ChatSendMixin:
             kin_name=self.current_agent,
             surface=("cron-in-chat-tool" if cron_turn else "desktop-tool"),
             max_iterations=int((self.agent_cfg or {}).get("max_tool_iterations", 8) or 8),
+            # A wake-up answered here is still a wake-up: its tool-call limit
+            # applies. The person's own chat has none.
+            max_tool_calls=(tools_cap_for_wake(self.agent_cfg)
+                            if cron_turn else None),
             # Stop, or a new Send, bumps _stream_id. Without this the screen
             # stopped showing the turn but the loop carried on running the
             # kin's tool calls in the background -- every call it had queued,
@@ -820,6 +833,20 @@ class ChatSendMixin:
         self._pending_tool_history = list(getattr(result, "messages_added", []) or [])
         self._on_stream_done(gen)
 
+    def _show_words_so_far(self):
+        """Show the rest of what the kin has said in this step. Words are
+        shown a sentence at a time, so an ending with no full stop ("so I'm
+        putting it back:") waited for the end of the reply; before a tool
+        call there is no such end, and it was never shown (22 Dec 2026)."""
+        if getattr(self, "current_room", None) is not None:
+            self._room_show_words(final=True)
+            return
+        rest = (self._stream_buf or "")[self._paint_cursor:]
+        if rest.strip():
+            self.chat_display.AppendText(rest)
+            self._maybe_speak_sentence(rest)
+        self._paint_cursor = len(self._stream_buf or "")
+
     def _reset_tool_stream_buf(self, gen):
         """Clear the live-paint buffer at the start of each tool-loop turn
         (called via the run_tool_loop on_turn hook). Keeps _stream_buf holding
@@ -829,6 +856,8 @@ class ChatSendMixin:
         only the buffer + cursor reset."""
         if gen != self._stream_id:
             return
+        self._show_words_so_far()
+        self.chat_display.next_part()
         # Remember what was already shown before this tool step, so a reply
         # rescued from it isn't shown a second time (audit, 20 Nov 2026).
         self._painted_before_tools = (
@@ -920,7 +949,7 @@ class ChatSendMixin:
                 note = load_app_prompt("authoring_bridge_result", kin).replace(
                     "{results}", "; ".join(bits))
                 if self._desktop_shows("block_actions"):
-                    self.chat_display.AppendText("\n" + note + "\n")
+                    self.chat_display.note(note)
                 self.conversation.append(
                     {"role": "system", "content": note, "ts": ts})
                 self._set_status(
@@ -972,7 +1001,7 @@ class ChatSendMixin:
                         {"role": "system", "content": nudge, "ts": ts})
                 return
             self._toolless_scopes = []
-            self.chat_display.AppendText("\n" + note + "\n")
+            self.chat_display.note(note)
             self.conversation.append(
                 {"role": "system", "content": note, "ts": ts})
             oks = sum(1 for (_p, ok, _d) in results if ok)
@@ -1161,7 +1190,8 @@ class ChatSendMixin:
             if _stale():
                 return False
             cmd, res = park_keeper.route_reply(
-                text, lambda c, s="": host.run(kin, c, say=s))
+                text, lambda c, s="": host.run(kin, c, say=s),
+                moves_max=park_keeper.kin_park_moves(kin))
             if not res:
                 return False
             # The person sees the plain result; the kin's copy carries the
@@ -1358,30 +1388,16 @@ class ChatSendMixin:
             self._stream_last_tool_at = _time.monotonic()
         except Exception:
             pass
+        # What it said before the call goes above the call.
+        self._show_words_so_far()
         if not self._shows_here("tool_calls"):
+            self.chat_display.next_part()
             return
-        try:
-            args_str = ", ".join(f"{k}={v!r}" for k, v in (args or {}).items())
-        except Exception:
-            args_str = "?"
-        if len(args_str) > 200:
-            args_str = args_str[:200] + "..."
-        result_str = result if isinstance(result, str) else str(result)
-        if not result_str:
-            result_str = "[empty result]"
-        if len(result_str) > 500:
-            result_str = result_str[:500] + "\n... [truncated for display; full result sent to model]"
-        block = f"\n[tool: {name}({args_str})]\n{result_str}\n"
-        start_pos = self.chat_display.GetLastPosition()
-        self.chat_display.AppendText(block)
-        end_pos = self.chat_display.GetLastPosition()
-        # Reuse the reasoning style (gray italic) so tool blocks read as
-        # "framework activity" visually distinct from the kin's voice.
-        if hasattr(self, "_reasoning_style") and self._reasoning_style is not None:
-            try:
-                self.chat_display.SetStyle(start_pos, end_pos, self._reasoning_style)
-            except Exception:
-                pass
+        room = getattr(self, "current_room", None) is not None
+        self.chat_display.tool(
+            name, args, result,
+            who=(self._current_room_speaker if room else self.current_agent)
+            or "", named=room)
 
     def _on_stream_thinking_chunk(self, gen, text):
         # Bail if shutdown started before this queued callback fires —

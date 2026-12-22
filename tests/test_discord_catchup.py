@@ -29,6 +29,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import discord_bot  # noqa: E402
+import app_limits  # noqa: E402
+
+_real_limit = app_limits.limit
+
+def set_limits(**kw):
+    """Use these numbers for the size and time limits; () puts them back."""
+    app_limits.limit = (lambda n: kw[n] if n in kw else _real_limit(n))
+
+
 from discord_bot import DiscordBot  # noqa: E402
 
 _fails = []
@@ -137,7 +146,7 @@ async def scenario_cooldown():
     b._generate_in_turn = fake_gen
     b._loop = asyncio.get_running_loop()
 
-    async def no_dl(m):
+    async def no_dl(m, *_a):
         return []
     b._download_images = no_dl
     b._download_text_documents = no_dl
@@ -145,15 +154,14 @@ async def scenario_cooldown():
     async def send(channel, text):
         channel.sent.append(text)
     b._send_chunked = send
-    old = discord_bot.DISCORD_USER_COOLDOWN_SECS
-    discord_bot.DISCORD_USER_COOLDOWN_SECS = 0.3
+    set_limits(limit_discord_gap_secs=0.3)
     try:
         t0 = time.monotonic()
         await asyncio.gather(
             b._on_message(_Client(), _Msg("first", ch)),
             b._on_message(_Client(), _Msg("second, quickly", ch)))
     finally:
-        discord_bot.DISCORD_USER_COOLDOWN_SECS = old
+        set_limits()
     return answered, ch.sent, t0
 
 
@@ -174,7 +182,7 @@ async def scenario_flood():
     b._generate_in_turn = slow_gen
     b._loop = asyncio.get_running_loop()
 
-    async def no_dl(m):
+    async def no_dl(m, *_a):
         return []
     b._download_images = no_dl
     b._download_text_documents = no_dl
@@ -182,18 +190,17 @@ async def scenario_flood():
     async def send(channel, text):
         channel.sent.append(text)
     b._send_chunked = send
-    old = discord_bot.DISCORD_USER_COOLDOWN_SECS
-    discord_bot.DISCORD_USER_COOLDOWN_SECS = 0.05
+    set_limits(limit_discord_gap_secs=0.05)
     try:
         await asyncio.gather(*[b._on_message(_Client(), _Msg(f"m{i}", ch))
                                for i in range(6)])
     finally:
-        discord_bot.DISCORD_USER_COOLDOWN_SECS = old
+        set_limits()
     return answered, ch.sent
 
 
 answered, sent = drive(scenario_flood())
-cap = discord_bot.DISCORD_MAX_WAITING_PER_PERSON
+cap = app_limits.DEFAULTS["limit_discord_waiting"]
 check(f"a flood is still bounded: at most {cap} wait at once",
       len(answered) == cap)
 check("...and the rest are TOLD they were skipped, not dropped silently",
@@ -231,7 +238,7 @@ async def scenario_midreply_channel():
     b._generate_in_turn = fake_gen
     b._loop = asyncio.get_running_loop()
 
-    async def no_dl(m):
+    async def no_dl(m, *_a):
         return []
     b._download_images = no_dl
     b._download_text_documents = no_dl
@@ -268,7 +275,7 @@ async def scenario_leftover():
     b._generate_in_turn = gen
     b._loop = asyncio.get_running_loop()
 
-    async def no_dl(m):
+    async def no_dl(m, *_a):
         return []
     b._download_images = no_dl
     b._download_text_documents = no_dl
@@ -299,7 +306,7 @@ async def scenario_coalesce():
     b._generate_in_turn = gen
     b._loop = asyncio.get_running_loop()
 
-    async def no_dl(m):
+    async def no_dl(m, *_a):
         return []
     b._download_images = no_dl
     b._download_text_documents = no_dl
@@ -311,8 +318,7 @@ async def scenario_coalesce():
     async def later(delay, msg):
         await asyncio.sleep(delay)
         await b._on_message(_Client(), msg)
-    old = discord_bot.DISCORD_USER_COOLDOWN_SECS
-    discord_bot.DISCORD_USER_COOLDOWN_SECS = 0
+    set_limits(limit_discord_gap_secs=0)
     try:
         await asyncio.gather(
             b._on_message(_Client(), _Msg("I was thinking", ch)),
@@ -332,7 +338,7 @@ async def scenario_coalesce():
             later(0.05, other))
         four = sorted(answered)
     finally:
-        discord_bot.DISCORD_USER_COOLDOWN_SECS = old
+        set_limits()
     return two, three, four
 
 
@@ -357,7 +363,7 @@ async def scenario_busy():
     b._generate_in_turn = gen
     b._loop = asyncio.get_running_loop()
 
-    async def no_dl(m):
+    async def no_dl(m, *_a):
         return []
     b._download_images = no_dl
     b._download_text_documents = no_dl
@@ -365,8 +371,7 @@ async def scenario_busy():
     async def send(channel, text):
         channel.sent.append(text)
     b._send_chunked = send
-    old = discord_bot.DISCORD_USER_COOLDOWN_SECS
-    discord_bot.DISCORD_USER_COOLDOWN_SECS = 0
+    set_limits(limit_discord_gap_secs=0)
     try:
         await b._on_message(_Client(), _Msg("one", ch))
         await b._on_message(_Client(), _Msg("two", ch))
@@ -376,7 +381,7 @@ async def scenario_busy():
         label[0] = "Bracken is running a scheduled wake-up"
         await b._on_message(_Client(), _Msg("four", ch))
     finally:
-        discord_bot.DISCORD_USER_COOLDOWN_SECS = old
+        set_limits()
     return n_busy, ch.sent
 
 

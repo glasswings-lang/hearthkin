@@ -93,7 +93,7 @@ def bot(dcfg):
         d.answered.append((message.channel.id, message.author.id))
     d._generate_in_turn = gen
 
-    async def none(m):
+    async def none(m, *_a):
         return []
     d._download_images = none
     d._download_text_documents = none

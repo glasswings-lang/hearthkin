@@ -261,6 +261,17 @@ def kin_self_prompt(kin_name):
         return soul.strip()
 
 
+def _notes_words(kin_name):
+    """How many words a kin's notes are asked to stay under: what fits in
+    its own "room for notes" setting with space to spare for thinking. It was
+    a fixed 3,333 whatever the setting said (22 Dec 2026)."""
+    try:
+        cfg = (load_agent_config(kin_name) or {}) if kin_name else {}
+        return max(200, int(distill_note_tokens(cfg) * 0.4) // 50 * 50)
+    except Exception:
+        return 3250
+
+
 def consolidate_memory_blocking(memory_text, model, options=None, kin_name=None,
                                 on_progress=None):
     """Tighten an already-distilled memory file. Returns the consolidated text.
@@ -273,7 +284,7 @@ def consolidate_memory_blocking(memory_text, model, options=None, kin_name=None,
         raise RuntimeError("ollama not installed")
     if not (memory_text or "").strip():
         return memory_text or ""
-    consolidate_word_cap = MEMORY_CONSOLIDATE_THRESHOLD_CHARS // 9
+    consolidate_word_cap = _notes_words(kin_name)
     # Editable prompt (~/.hearthkin/prompts/consolidate.md); default is
     # DEFAULT_CONSOLIDATE_PROMPT, seeded on first run.
     from kin_persistence import load_app_prompt
@@ -293,7 +304,10 @@ def consolidate_memory_blocking(memory_text, model, options=None, kin_name=None,
     ]
     opts = dict(options or {})
     opts.setdefault("temperature", 0.2)
-    opts.setdefault("num_predict", 4000)  # consolidated memory.md can run ~2000 words
+    # The room for the rewrite is the kin's own "room for notes" setting.
+    opts.setdefault("num_predict", distill_note_tokens(
+        (load_agent_config(kin_name) or {}) if kin_name else {}))
+    llm_backend.take_cut_off()  # forget any earlier call's answer
     result = llm_backend.chat_collect(
         model, messages, options=opts,
         on_content=_progress_collector(on_progress),
@@ -301,6 +315,17 @@ def consolidate_memory_blocking(memory_text, model, options=None, kin_name=None,
         ollama_host=resolve_kin_ollama_host(
             (load_agent_config(kin_name) or {}).get("ollama_host_name", "")),
     )
+    # This text REPLACES the kin's memory, so an unfinished or empty one is
+    # refused, never saved (22 Dec 2026: a rewrite that ran out of room
+    # part-way would have been saved over the whole memory, with no copy).
+    if llm_backend.take_cut_off():
+        raise RuntimeError(
+            "the rewrite ran out of room before it finished, so it wasn't "
+            "used and the memory is unchanged. Raise the room for notes on "
+            "the kin's Memory tab and try again.")
+    if not (result.content or "").strip():
+        raise RuntimeError("the model sent back nothing, so the memory is "
+                           "unchanged.")
     return apply_memory_log_index((result.content or "").strip(), kin_name)
 
 # Incremental distillation re-reads this many already-distilled turns on
@@ -311,18 +336,65 @@ def consolidate_memory_blocking(memory_text, model, options=None, kin_name=None,
 # regenerate can produce.
 _DISTILL_REREAD_OVERLAP = 12
 
-# Flat reserve subtracted from the summarizer's context window when capping
-# the per-run distillation slice: covers the response cap (num_predict ~6000)
-# + distill prompt scaffolding + margin. The two VARIABLE pieces of fixed
-# input — the kin's soul (loaded so the notes come back in-voice) and the
-# existing memory.md shown as context — are measured per-kin in _distill_bite
-# and reserved on TOP of this. (A flat all-in reserve under-counted once the
-# soul was added: a big-souled kin overshot the window by roughly a soul's
-# worth.) On a small-window summarizer (Gemma 8k etc.) the bite shrinks
-# accordingly — a legacy huge undistilled tail catches up across multiple
-# trigger fires of bounded size, rather than one impossible attempt that
-# overruns the summarizer's window.
-_DISTILL_RESERVE_TOKENS = 8000
+# What a distillation pass keeps free in the window, besides the conversation,
+# is worked out per kin in _distill_bite: the notes' room (the kin's setting),
+# plus the measured instructions, soul and memory. It used to be a flat
+# 8,000 here, standing in for a fixed 6,000-token reply and the instructions,
+# until both stopped being fixed (19 Dec 2026). On a small window the pass
+# shrinks accordingly, and a long backlog catches up over several passes.
+
+# Note-taking passes: how much conversation one is handed, and how much room
+# its notes get. Both are the kin's own settings (Memory tab), defaulted in
+# kin_persistence.DEFAULT_AGENT_CONFIG; nothing here fixes either.
+# Why (19 Dec 2026): a pass was sized by how much the model can READ and the
+# notes' room was fixed in the code at 6,000. A kin with a 262,144-token
+# window was handed about 250,000 tokens per pass to bookmark in 6,000:
+# 58 of its 82 passes ran out of room part-way, and everything after the cut
+# got no notes, the long emotional stretches worst of all. A pass whose notes
+# still run out of room now only counts as far as they reached (covered_rows
+# in distill_memory_blocking), so no size loses notes.
+
+
+def _kin_setting_tokens(cfg, key):
+    """A positive token count from the kin's settings, or the default every
+    kin gets (DEFAULT_AGENT_CONFIG), never a number written here."""
+    from kin_persistence import DEFAULT_AGENT_CONFIG
+    try:
+        v = int((cfg or {}).get(key) or 0)
+    except (TypeError, ValueError):
+        v = 0
+    return v if v > 0 else int(DEFAULT_AGENT_CONFIG[key])
+
+
+def trim_cut_off_notes(notes, room, written, n_rows):
+    """(notes, covered_rows) for one pass's notes.
+
+    When the notes used all their room (`written` >= `room` tokens), the
+    writing stopped mid-bookmark: that last, unfinished bookmark is taken
+    off, and covered_rows is how far the complete ones reached (1-based, at
+    most n_rows), so the next pass starts there. Notes that finished inside
+    their room, or that have fewer than two bookmarks to judge by, come back
+    unchanged with covered_rows None."""
+    notes = notes or ""
+    if not (notes.strip() and room and written >= room):
+        return notes, None
+    import bookmarks
+    marks = bookmarks.parse(notes)
+    if len(marks) < 2:
+        return notes, None
+    kept = notes[:marks[-1]["head_at"]].rstrip()
+    covered = max(m["end"] for m in marks[:-1])
+    return kept, max(1, min(covered, n_rows))
+
+
+def distill_pass_tokens(cfg):
+    """The most conversation one note-taking pass is handed, for this kin."""
+    return _kin_setting_tokens(cfg, "distill_pass_tokens")
+
+
+def distill_note_tokens(cfg):
+    """How much room one note-taking pass's notes get, for this kin."""
+    return _kin_setting_tokens(cfg, "distill_note_tokens")
 
 # A redistill-from-start walk fires its next chunk on a short delay. If
 # the distillation slot is busy when that moment arrives — an ordinary
@@ -499,7 +571,7 @@ def distill_memory_blocking(kin_name, conversation, existing_memory, model,
     # by apply_memory_log_index after the model returns, NOT by the model
     # (a smaller summarizer can't attach pointers reliably — see that
     # function's docstring).
-    distill_word_cap = MEMORY_CONSOLIDATE_THRESHOLD_CHARS // 6
+    distill_word_cap = _notes_words(kin_name)
     sys_prompt = (
         template
         .replace("{kin_name}", kin_name)
@@ -546,7 +618,9 @@ def distill_memory_blocking(kin_name, conversation, existing_memory, model,
     # (proven in-voice at 0.8; 0.3 tends to clip it flat). Faithfulness is held
     # by the task framing, not by a cold temperature.
     opts.setdefault("temperature", 0.6)
-    opts.setdefault("num_predict", 6000)  # memory.md is a multi-thousand-word index now
+    # The notes' room is the kin's own setting (Memory tab), not a number here.
+    opts.setdefault("num_predict",
+                    distill_note_tokens(load_agent_config(kin_name) or {}))
 
     resolved_host = resolve_kin_ollama_host(
         (load_agent_config(kin_name) or {}).get("ollama_host_name", ""))
@@ -585,6 +659,18 @@ def distill_memory_blocking(kin_name, conversation, existing_memory, model,
     # consolidation's job, not distillation's: distillation can only add,
     # so it can never drop an existing entry.
     new_entries = (result.content or "").strip()
+    # Cut off by the notes' room (19 Dec 2026): the writing stopped because
+    # it ran out of tokens, not because it was finished. The last bookmark
+    # is unfinished (cut mid-sentence), so it's dropped, and `covered_rows`
+    # says how far the complete ones reached. The caller starts the next pass
+    # there, so the rest of the stretch gets real notes instead of a "left
+    # out" marker. Notes that finished in their room: covered_rows is None.
+    new_entries, covered_rows = trim_cut_off_notes(
+        new_entries, int((opts or {}).get("num_predict") or 0),
+        int(usage.get("completion_tokens") or 0), len(conversation or []))
+    rows_for_check = list(conversation or [])
+    if covered_rows is not None:
+        rows_for_check = rows_for_check[:covered_rows]
     # Checked by plain code before anyone reads it (bookmarks.py): quotes
     # that aren't in the rows they cite are flagged, rows the bookmarks left
     # out get a bookmark saying so, and every heading gets its dates and
@@ -595,7 +681,7 @@ def distill_memory_blocking(kin_name, conversation, existing_memory, model,
         from kin_persistence import agent_dir
         line_of = bookmarks.line_finder(agent_dir(kin_name) / "conversation.jsonl")
         new_entries, check_report = bookmarks.check(
-            new_entries, list(conversation or []), line_of)
+            new_entries, rows_for_check, line_of)
     existing_body = strip_memory_logs_section(existing_memory)
     if new_entries:
         combined = (existing_body + "\n\n" + new_entries).strip()
@@ -614,6 +700,7 @@ def distill_memory_blocking(kin_name, conversation, existing_memory, model,
         "check": check_report,
         "prompt_tokens": int(usage.get("prompt_tokens") or 0),
         "completion_tokens": int(usage.get("completion_tokens") or 0),
+        "covered_rows": covered_rows,
         "model": model,
     }
 

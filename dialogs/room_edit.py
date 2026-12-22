@@ -281,13 +281,14 @@ class RoomEditDialog(wx.Dialog):
         idle_row.Add(self.idle_spin)
 
         tok_row = wx.BoxSizer(wx.HORIZONTAL)
-        tok_lbl = wx.StaticText(panel, label="Per-turn token cap (per kin):", size=(220, -1))
+        tok_lbl = wx.StaticText(panel, label="Per-turn token cap (0 = each kin's own):", size=(220, -1))
         self.tok_spin = _IntField(
             panel,
             value=cfg.get("per_turn_token_cap", 2000),
-            min_val=64, max_val=4096,
+            min_val=0, max_val=100000,
             size=(80, -1),
-            name="Per-turn token cap per kin",
+            name="Per-turn token cap per kin. 0 means each kin uses its "
+                 "own reply cap",
         )
         tok_row.Add(tok_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
         tok_row.Add(self.tok_spin)
@@ -370,6 +371,13 @@ class RoomEditDialog(wx.Dialog):
             panel, label="Show what reply &blocks did (a file saved, a park "
                          "move, a manual part)")
         self.show_blocks_check.SetValue(bool(cfg.get("show_block_actions", True)))
+        self.show_used_check = wx.CheckBox(
+            panel, label="Name the tools a reply used, belo&w it")
+        self.show_used_check.SetValue(bool(cfg.get("show_tool_summary", True)))
+        self.show_recalled_check = wx.CheckBox(
+            panel, label="Name the memories a repl&y drew on, below it")
+        self.show_recalled_check.SetValue(
+            bool(cfg.get("show_recall_summary", True)))
 
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         ok_btn = wx.Button(panel, wx.ID_OK, label="&Save")
@@ -399,6 +407,8 @@ class RoomEditDialog(wx.Dialog):
         ps.Add(self.sees_private_check, flag=wx.BOTTOM, border=10)
         ps.Add(self.show_tools_check, flag=wx.BOTTOM, border=6)
         ps.Add(self.show_blocks_check, flag=wx.BOTTOM, border=10)
+        ps.Add(self.show_used_check, flag=wx.BOTTOM, border=10)
+        ps.Add(self.show_recalled_check, flag=wx.BOTTOM, border=10)
         ps.Add(btn_row)
         panel.SetSizer(ps)
 
@@ -550,6 +560,8 @@ class RoomEditDialog(wx.Dialog):
             "sees_private": self.sees_private_check.GetValue(),
             "show_tool_calls": self.show_tools_check.GetValue(),
             "show_block_actions": self.show_blocks_check.GetValue(),
+            "show_tool_summary": self.show_used_check.GetValue(),
+            "show_recall_summary": self.show_recalled_check.GetValue(),
         }
 
 

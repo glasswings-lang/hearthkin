@@ -108,6 +108,18 @@ PLAIN = {
     "discord.allow_from": "who may talk to it on Discord",
     "tools": "its tools",
     "places": "its places",
+    "desktop_show_tool_summary": "naming the tools a reply used, in the main window",
+    "desktop_show_recall_summary": "naming the memories a reply drew on, in the main window",
+    "recall_hint_items": "how many pointers to its notes it's given",
+    "recall_max_items": "how many of its notes it's given",
+    "tool_result_cap": "how much of one tool result it sees (characters)",
+    "remote_max_tool_calls": "tool calls in one reply away from the desktop",
+    "distill_note_tokens": "how long a memory note can run (tokens)",
+    "distill_pass_tokens": "how much it reads at a time when distilling (tokens)",
+    "telegram.reply_token_cap": "how long its replies can run on Telegram (tokens)",
+    "discord.reply_token_cap": "how long its replies can run on Discord (tokens)",
+    "discord.show_recall_summary": "naming the memories a reply drew on, on Discord",
+    "telegram.show_recall_summary": "naming the memories a reply drew on, on Telegram",
 }
 
 

@@ -34,7 +34,7 @@ import os
 from kin_persistence import LOGS_DIR, load_app_prompt
 
 
-def reasoning_block(thinking, *, cfg=None, cap=None, hard_cap=3500):
+def reasoning_block(thinking, *, cfg=None, cap=None):
     """The kin's reasoning, formatted for a chat surface — or "" when there
     is none to show.
 
@@ -55,9 +55,8 @@ def reasoning_block(thinking, *, cfg=None, cap=None, hard_cap=3500):
     the checkbox in the same dialog. Reaching for a hardcoded number instead
     is how a setting quietly stops applying — the first version of this did
     exactly that, and would have shipped a surface where the box that limits
-    reasoning worked in the main window and nowhere else. `hard_cap` is only
-    the transport's own ceiling (a Telegram or Discord message length), never
-    a substitute for what the person asked for."""
+    reasoning worked in the main window and nowhere else. There is no other
+    ceiling: every sender splits a long block over several messages."""
     text = (thinking or "").strip()
     if not text:
         return ""
@@ -68,9 +67,8 @@ def reasoning_block(thinking, *, cfg=None, cap=None, hard_cap=3500):
             cap = 1200
     # 0 means "no limit" in the same dialog, so it must not read as "show
     # nothing" here.
-    limit = min(x for x in (cap or hard_cap, hard_cap) if x)
-    if limit and len(text) > limit:
-        text = text[:limit] + "\n\n[truncated]"
+    if cap > 0 and len(text) > cap:
+        text = text[:cap] + "\n\n[truncated]"
     return f"💭 Reasoning:\n\n{text}"
 
 
@@ -327,7 +325,7 @@ def toolless_memory_notes(kin, reply, tools, shown_scopes=()):
             return None, None
         import toolless_memory
         results, archived = toolless_memory.commit(
-            kin, reply, tools, shown_scopes=list(shown_scopes or []))
+            kin, reply, tools, shown_scopes=shown_scopes or [])
         note = toolless_memory.receipt(kin, results, archived)
         if not note:
             # Nothing landed. A silent miss here is the worst case of all:

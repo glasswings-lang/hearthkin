@@ -79,9 +79,10 @@ def extra_part(kin, surface, *, person_present=False):
         hint = _p(slug, kin).strip()
         if hint:
             parts.append(hint)
-    # Writing to another kin: in the person's own private chat (a wake-up
-    # and a heartbeat are told in the "also in the house" line instead).
-    if person_present and surface in PRIVATE:
+    # Writing to another kin: in the person's own private chat, and in a
+    # room, which has only the person and their kin in it (a wake-up and a
+    # heartbeat are told in the "also in the house" line instead).
+    if person_present and (surface in PRIVATE or surface == "room"):
         try:
             import kin_mail
             if kin_mail.per_day(kin) > 0 and kin_mail.other_kin(kin):

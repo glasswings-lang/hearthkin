@@ -273,7 +273,7 @@ def dc_bot(transcribe=hear):
         channel.sent.append(text)
     d._send_chunked = send
 
-    async def none(m):
+    async def none(m, *_a):
         return []
     d._download_images = none
     d._download_text_documents = none

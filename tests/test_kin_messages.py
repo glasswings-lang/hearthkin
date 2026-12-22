@@ -209,8 +209,10 @@ kp.save_agent_config("Ash", cfg)
 present, ex = T.load_tools([], context={"agent_name": "Ash"}, person_present=True)
 pnames = [s["function"]["name"] for s in present]
 check("in the person's own chat, the kin can write to another kin",
-      pnames == ["message_kin"])
-pschema = present[0]["function"]["parameters"]["properties"]
+      "message_kin" in pnames)
+check("...and can reach out from it (22 Dec 2026)",
+      sorted(pnames) == ["message_kin", "reach_out"])
+pschema = present[pnames.index("message_kin")]["function"]["parameters"]["properties"]
 check("...and whether it counts is the framework's, never the model's",
       "kin_mail_prompted" not in pschema)
 # Counted by what the tool actually adds, not by whether today happens to be free:

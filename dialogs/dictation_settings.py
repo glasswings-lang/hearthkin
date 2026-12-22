@@ -33,6 +33,7 @@ import wx
 import wx.lib.scrolledpanel as scrolled
 
 import stt
+from ._shared import _IntField
 
 
 # The three places a transcription model can live. This is a view of
@@ -276,6 +277,42 @@ class DictationSettingsDialog(wx.Dialog):
         sizer.Add(autosend_note,
                   flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=10)
 
+        # --- How it listens (22 Dec 2026: in the file, never shown) ---
+        def number(label, key, default, low, high):
+            row = wx.BoxSizer(wx.HORIZONTAL)
+            row.Add(wx.StaticText(panel, label=label),
+                    flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=6)
+            try:
+                now = int(self._d.get(key) or default)
+            except (TypeError, ValueError):
+                now = default
+            field = _IntField(panel, value=now, min_val=low, max_val=high,
+                              size=(80, -1))
+            row.Add(field)
+            sizer.Add(row, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
+            return field
+
+        self.vad_check = wx.CheckBox(
+            panel, label="Leave out silent stretches (&quiet parts can be "
+                         "misheard as words)")
+        self.vad_check.SetValue(bool(self._d.get("vad", True)))
+        sizer.Add(self.vad_check, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=10)
+        self.beam_field = number("How careful to &be, 1 to 20 (higher is "
+                                 "slower, and can be more accurate):",
+                                 "beam_size", 5, 1, 20)
+        self.timeout_field = number("Longest to wait for another machine or "
+                                    "ElevenLabs (seconds, &up to 3600):",
+                                    "timeout_secs", 120, 5, 3600)
+        listen_note = wx.TextCtrl(
+            panel,
+            value=("The first two are for a speech model on this computer. "
+                   "Normally: silent stretches left out, 5, and 120 seconds."),
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
+                  | wx.TE_NO_VSCROLL)
+        listen_note.SetMinSize((-1, 40))
+        listen_note.SetName("About how dictation listens")
+        sizer.Add(listen_note, flag=wx.EXPAND | wx.ALL, border=10)
+
         # --- Check it works ------------------------------------------
         self.check_btn = wx.Button(panel, label="Check &dictation")
         self.check_btn.Bind(wx.EVT_BUTTON, self._on_check)
@@ -454,6 +491,11 @@ class DictationSettingsDialog(wx.Dialog):
         d["language"] = self.lang_field.GetValue().strip()
         d["preload"] = bool(self.preload_check.GetValue())
         d["auto_send"] = bool(self.autosend_check.GetValue())
+        d["vad"] = bool(self.vad_check.GetValue())
+        for field, key in ((self.beam_field, "beam_size"),
+                           (self.timeout_field, "timeout_secs")):
+            field._commit(None)
+            d[key] = field.GetIntValue()
         return d
 
     # --- actions ---------------------------------------------------

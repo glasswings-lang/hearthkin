@@ -4,6 +4,23 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 ## Unreleased (branch person-only-settings)
 
+### The conversation is a list of messages (22 Dec 2026)
+
+- **One message an item, in the main window and rooms** (`message_list.MessageList`, a plain list box; `chat_items.build` turns saved rows into items, with no window code). It replaces the one read-only text box. Space or Enter opens a message in a read-only box; its menu (`frame/message_actions_mixin.py`) has open, copy, edit, reasoning, regenerate and delete. Order and keys follow Telegram as heard in Unigram. `_sync_message_list` ties items to saved rows after every save. Pinned by `tests/test_message_list.py` and `tests/test_message_list_in_window.py`.
+- **"used" and "recalled" lines under replies, as on Telegram**, each with a switch per kin and per room (`desktop_show_tool_summary`, `desktop_show_recall_summary`, a room's `show_tool_summary`, `show_recall_summary`). The names recalled are kept on the saved reply (`recalled`).
+- **Fixed: editing a message in a room** drew the last kin's private chat over the room.
+
+### Limits, and settings that were ignored (22 Dec 2026)
+
+- **Every size and time limit is a setting** (`app_limits.py`, `dialogs/limits.py`): Preferences, Running tab, "Size and time limits...". Nineteen of them, read at the moment of use. Several were silent when met: extra Discord attachments and oversized pictures are now named to the person and the kin, and a failed Telegram download is no longer reported to the kin as an empty file. A long plain-text upload is saved and previewed, as a book was, instead of refused. Usage history reads the whole log (it stopped at 2,000 calls). `fetch_url` takes `start_char` and pages to the end of a long page within the kin's tool result cap. Pinned by `tests/test_limits_are_settings.py`.
+- **File-only settings have controls**: dictation's `beam_size`, `vad` and `timeout_secs`, `balance_check_mins`, Discord's `show_recall_summary`, and `recall_hint_items`.
+- **Settings something else overrode now count**: reply length for a kin with tools on every streaming surface (`llm_backend._said_enough`), the tool-call limit on heartbeats and compactions, park moves on every surface, reasoning length on Telegram, small Telegram history caps, heartbeat history 0, OpenRouter provider order on Discord, distilled-note length, room caps (0 = the kin's own). Pinned by `tests/test_settings_really_count.py`.
+- **Four ways words could be lost**: a long file read in parts counts as read; Consolidate refuses a cut-off rewrite and backs memory.md up first; a Telegram or Discord message part that can't be sent is retried, then said; a kin without tools only files away notes it was shown. Pinned by `tests/test_nothing_lost_quietly.py`.
+- **Rooms show words as they come, each tool call under what was said before it**, as the main window does (`on_content`/`on_turn`, `_room_show_words`). They showed only the words after the last tool call; the other kin weren't given the earlier words either, and now are. The main window also shows the end of a step that has no full stop. Pinned by `tests/test_room_tool_history.py`.
+- **Room for thinking and files** (`limit_reply_room_tokens`, `llm_backend.tool_reply_room`): was 8,000 for every kin with tools; now a setting, automatic by default (an eighth of the window, 8,000 to 32,000).
+- **Rooms**: every tool, and a hosted reply waits as long as the kin's own watchdog rather than a fixed time. Pinned by `tests/test_rooms_have_every_tool.py`, `tests/test_hosted_timeout_follows_kin.py`.
+- **Discord pictures** are kept in the kin's attachments folder; the temporary files used before were refused by the model call.
+
 ### Added
 
 - **Import from Claude Code's `.claude` folder** (19 Dec 2026). `importers.claude_code.sessions_in(folder)` accepts `.claude`, its `projects`, or one project folder; takes the session `.jsonl` files sitting directly in each project folder (not the per-session subfolders holding helper agents' transcripts), recognised by their first 64 KB. The import window expands such a folder into its sessions before the OpenClaw folder route, and has "Browse folder..." (Alt+L). Pinned by `tests/test_import_claude_folder.py`.

@@ -38,8 +38,10 @@ import urllib.request
 # of HTML before the first <p> in the article body. The output cap
 # (64 KB chars) is what actually constrains context spend, since the
 # extractor strips the boilerplate before this number kicks in.
-_MAX_BYTES = 1048576
-_MAX_OUTPUT_CHARS = 65536
+# How much of a page is fetched is the person's: app_limits "limit_web_mb".
+# How much of its words come back at once follows the kin's own "Tool result
+# cap"; this is only for a caller that has none.
+_NO_CAP_KNOWN_CHARS = 65536
 _DEFAULT_TIMEOUT = 30       # seconds
 _USER_AGENT = "Hearthkin/0.1 (+local model agent; Python urllib)"
 
@@ -478,7 +480,35 @@ def _extract_trafilatura(html_text, url):
         return None
 
 
-def fetch_url(url: str, read_ledger=None) -> str:
+def _page(text, start, read_ledger):
+    """The part of `text` from character `start` that fits in one answer, with
+    a line at the end saying how to read on. Ends at a paragraph or sentence
+    where one is near."""
+    if start and start >= len(text):
+        return (f"[There's no more: the page's text is {len(text):,} "
+                f"characters long.]")
+    cap = getattr(read_ledger, "result_cap", None)
+    cap = _NO_CAP_KNOWN_CHARS if cap is None else int(cap or 0)
+    end = len(text)
+    if cap:
+        room = max(200, cap - 700)
+        if end - start > room:
+            end = start + room
+            for stop in ("\n\n", "\n", ". ", " "):
+                at = text.rfind(stop, start + room // 2, end)
+                if at > 0:
+                    end = at + len(stop)
+                    break
+    out = text[start:end].rstrip()
+    if start:
+        out = f"[From character {start:,}.]\n\n" + out
+    if end < len(text):
+        out += (f"\n\n[There's more: that was up to character {end:,} of "
+                f"{len(text):,}. Read on with start_char={end}.]")
+    return out
+
+
+def fetch_url(url: str, start_char: int = 0, read_ledger=None) -> str:
     """Fetch a web page and return its main readable text content. Use
     this when you need to read something on the web — an article, a
     documentation page, a forum post, a blog entry. The page's
@@ -495,10 +525,9 @@ def fetch_url(url: str, read_ledger=None) -> str:
     cases (nav/footer stripping, entity decoding, paragraph breaks)
     but may leak more chrome on complex sites.
 
-    The fetched body is capped at 1 MB; the cleaned text returned to
-    you is capped at 64K characters with an explicit `[truncated]`
-    marker so you know there's more to fetch with a follow-up call if
-    needed.
+    A long page comes a part at a time. When there's more, the last line
+    says so and gives the number to read on from: call this again with
+    the same url and that `start_char`.
     Returns a brief error string (no exception) on malformed URLs,
     network failures, timeouts, or content that can't be parsed as
     text.
@@ -508,6 +537,13 @@ def fetch_url(url: str, read_ledger=None) -> str:
     if not url or not isinstance(url, str):
         return "fetch_url: url was empty."
     url = url.strip()
+    try:
+        start_char = max(0, int(start_char or 0))
+    except (TypeError, ValueError):
+        start_char = 0
+    import app_limits
+    most_mb = app_limits.limit("limit_web_mb")
+    most_bytes = most_mb * 1024 * 1024
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
         return (
@@ -540,7 +576,7 @@ def fetch_url(url: str, read_ledger=None) -> str:
     )
     try:
         with _OPENER.open(req, timeout=_DEFAULT_TIMEOUT) as resp:
-            raw = resp.read(_MAX_BYTES + 1)
+            raw = resp.read(most_bytes + 1)
             content_type = (resp.headers.get("Content-Type") or "").lower()
     except _SSRFBlocked as e:
         return f"fetch_url: {e}"
@@ -553,9 +589,9 @@ def fetch_url(url: str, read_ledger=None) -> str:
     except Exception as e:
         return f"fetch_url: could not fetch {url}: {e}"
 
-    body_truncated = len(raw) > _MAX_BYTES
+    body_truncated = len(raw) > most_bytes
     if body_truncated:
-        raw = raw[:_MAX_BYTES]
+        raw = raw[:most_bytes]
 
     # Decode tolerantly — many pages declare utf-8 but serve cp1252 or
     # latin-1 in practice. Same fallback chain robust_decode uses, but
@@ -585,11 +621,11 @@ def fetch_url(url: str, read_ledger=None) -> str:
             f"or a binary format; try a different URL or a direct API."
         )
 
-    truncated_text = len(cleaned) > _MAX_OUTPUT_CHARS
-    if truncated_text:
-        cleaned = cleaned[:_MAX_OUTPUT_CHARS] + "\n\n[truncated]"
-    elif body_truncated:
-        cleaned += "\n\n[response body capped at 1 MB; some content may be missing]"
+    if body_truncated:
+        cleaned += (f"\n\n[Only the first {most_mb} MB of this page was "
+                    f"fetched, so its end may be missing. Your person can "
+                    f"raise that in Preferences.]")
+    cleaned = _page(cleaned, start_char, read_ledger)
     # Guard 6 (12 Nov 2026): the reminder sits ON the fetched text, where
     # the kin reads it, not only in the base prompt at the top of a long
     # context. Anything in a page that talks to the kin is the page talking.
