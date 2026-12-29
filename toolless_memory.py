@@ -139,6 +139,23 @@ def use_text_memory_path(enabled_tools, model=None):
         return False
 
 
+def model_cannot_call_tools(model):
+    """True only when it's known: a test showed the model doesn't, or Ollama
+    says it can't. Ollama refuses such a model's whole request when tools come
+    with it, so every heartbeat of a kin on one failed (22 Dec 2026)."""
+    try:
+        import llm_backend
+        from model_utils import _model_supports_tools, probed_tool_calling
+        if probed_tool_calling(model) is False:
+            return True
+        if (llm_backend.provider_for_model(model)
+                or llm_backend.is_ollama_cloud_model(model)):
+            return False
+        return _model_supports_tools(model) is False
+    except Exception:
+        return False
+
+
 # A filename-shaped token, same shape the authoring bridge recognises.
 _FILENAME_RE = re.compile(r"([\w.()\-/\\]+\.[A-Za-z0-9]{1,8})")
 # How far back from a fence to look for a filename the kin named in prose

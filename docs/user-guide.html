@@ -1321,7 +1321,7 @@ Willow would end up with 1200 turns in all.</code></pre>
   <li>A kin's tool calls in a room are shown in the chat as they happen, and kept for that kin's next turn (since 12 November 2026). Only that kin reads its tool results back; the others hear what it says. Reopening the room shows the conversation without the raw tool results.</li>
   <li>A kin in a room can save a file by writing it out in its reply, as on the desktop, and the room shows what was saved.</li>
   <li><strong>Regenerate</strong> (<kbd>Alt</kbd>+<kbd>G</kbd>, or <kbd>Ctrl</kbd>+<kbd>R</kbd>) has the last kin to speak write its turn again. Only that kin's reply, its tool steps and Hearthkin's notes to it are taken out; nobody else's words change, and it doesn't count as a new round. Not while a round is running, or with Auto-continue on.</li>
-  <li>A kin that plays its park from chat can make <strong>one</strong> park move per reply in a room, with a park block, as in a Telegram group. The room sees what happened, and the next kin waits for it.</li>
+  <li>A kin that plays its park from chat can take a whole park turn in a room, with a park block, as in the main window: it sees what each move did and can go on, up to its own <strong>Moves it may take in one turn</strong>. The room sees what happened, and the next kin waits for it. Stop ends the turn.</li>
   <li><strong>Share a document</strong> works in a room: each kin gets the file's text for the round that answers your message.</li>
   <li><strong>Attach image</strong> works in a room. Each kin whose model can see pictures gets it; a kin whose model can't is told a picture was shared, so it doesn't pretend to see it. (Take photo is for one-on-one chats only.)</li>
   <li>The Activity line says which kin last drew on its memories and how many, as it does in a one-on-one chat.</li>
@@ -1329,7 +1329,7 @@ Willow would end up with 1200 turns in all.</code></pre>
 
 <h3>Auto-room mode</h3>
 
-<p>Tick <strong>Auto-continue rounds</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>) in the main window and the kin take turns automatically without waiting for your input each round. In the room's settings, <strong>Max auto-rounds before pause</strong> (default 10) caps how many rounds run on their own — this limits cost on rooms using paid models. <strong>Auto-pause after idle (minutes)</strong> (default 15) switches auto mode off when you haven't sent anything for that long; press <strong>Continue round</strong> to pick it up again.</p>
+<p>Tick <strong>Auto-continue rounds</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>) in the main window and the kin take turns automatically without waiting for your input each round. In the room's settings, <strong>Max auto-rounds before pause (0 = never pause)</strong> (default 10) caps how many rounds run on their own — this limits cost on rooms using paid models. <strong>Auto-pause after idle (minutes, 0 = never)</strong> (default 15) switches auto mode off when you haven't sent anything for that long. With both at 0, the kin carry on until you press <strong>Stop</strong> or untick the box; press <strong>Continue round</strong> to pick it up again.</p>
 
 <h3 id="room-memory">Does a room reach the kin's memory?</h3>
 
@@ -1619,7 +1619,7 @@ after walking into a room whose description named three separate things wanting 
 
 <p><strong>Moves it may take in one turn</strong> (in <strong>Park settings…</strong>, default 6) sets the
 ceiling. After each move the kin is shown what actually happened and asked what it wants to do
-next, until it stops asking or reaches this number. This happens on the desktop, in Telegram private
+next, until it stops asking or reaches this number. This happens on the desktop, in rooms, in Telegram private
 chats, in Discord direct messages and on a keeper's wake-ups. In a Telegram group or a Discord server
 channel the kin gets one reply's worth of moves, since several people are reading there. In practice it usually stops well before —
 a reply with no park block in it is the kin saying it's finished for now, and that is a
@@ -2202,9 +2202,19 @@ understood, exactly as it does for you at the console.</p>
   <li><strong>Send its reach-outs to</strong> — the kin's own desktop chat (you see it next time you open it), or a Telegram DM or group, or a Discord person or channel, that you choose.</li>
   <li><strong>Other places it may write to</strong> — a checklist of Telegram DMs and groups and Discord people and channels, with nothing ticked. Space ticks and unticks. If two places share a name, such as a Wren on Telegram and a Wren on Discord, the kin is shown them as "Wren on Telegram" and "Wren on Discord", so it can tell them apart.</li>
   <li><strong>Messages it may write to each other kin a day, heartbeats and wake-ups (0 = none)</strong> (<kbd>Alt</kbd>+<kbd>K</kbd>) — default 1. How many letters this kin may send each other kin a day when it's acting on its own. Letters you ask for in your own chat don't count. 0 means it can't write to other kin on its own at all.</li>
+  <li><strong>House news</strong> (<kbd>Alt</kbd>+<kbd>H</kbd>) &mdash; on by default. See <a href="#house-news">House news</a> below.</li>
 </ul>
 
 <p><strong>Think before ticking a place under Other places it may write to.</strong> Ticking a DM or a group lets the kin start a conversation there on its own, without anyone speaking to it first. In a group, everyone in that group will see it. So only tick groups you're in yourself. Messages only reach Telegram if the kin's Telegram bot is switched on; otherwise they stay in the desktop chat.</p>
+
+<h4 id="house-news">House news</h4>
+<p>When you have more than one kin, each heartbeat begins with what's happened in the house since that kin's last one: when you last talked with anyone, what the other kin did with their heartbeats (wrote to you, wrote to another kin, worked on something, or rested), which of its rooms were active, and what's new in the house folder. It never says what anyone said, or what they looked up.</p>
+<p>A kin can also leave the others one line, such as &ldquo;the moths have names now&rdquo;. They each get it at their next heartbeat. Every line is kept in <code>house-news.md</code> in the house folder, so you can read them all.</p>
+<p>To share a file with the whole house, a kin puts it right in the house folder; the news then names it for everyone. Files in folders inside the house folder aren't named. Kin with file tools are told this in the news.</p>
+<p>It works for every kin, with or without tools. Untick <strong>House news</strong> for a kin and it isn't told the news, and the others aren't told about it. How long a line can be, and how many are given at once, are in Preferences, Running tab, <strong>Size and time limits</strong>.</p>
+
+<h4>A kin without tools on a heartbeat</h4>
+<p>If a kin's model can't use tools, it reaches you by writing a block that opens <code>```reach_out</code> with the message inside, and it's told how. It can save to its memory, leave house news and write to other kin with blocks too. Before 22 December 2026, heartbeats failed for a model that can't use tools.</p>
 
 <p>It only runs while Hearthkin is open. During a heartbeat the kin has what it has on a wake-up: its own tools, minus any ticked in <strong>Leave these tools out of scheduled wake-ups and heartbeats</strong> (Tool behaviour settings), plus <code>reach_out</code> and <code>message_kin</code> unless you've unticked them in its Tools tab. Its file tools stay inside its own folder unless <strong>Let file tools on heartbeats reach outside the kin folder</strong> is on. Commands follow the wake-up rule: a kin at Trusted or Full trust runs them, anything on the never-run list is refused, and there's nobody to ask, so a kin whose commands need approval is told so instead. <strong>What it does there stays in its history</strong> (since 10 December 2026): a heartbeat where a kin read, wrote, looked something up or said something real is kept after its one-line note, the way a wake-up is, so it can come back to it and talk about it with you. A long thing it read keeps its start and names the rest, so its conversation doesn't fill up with whole chapters. A heartbeat where it rested leaves only the note. Before this, a kin that spent its heartbeats reading a book had nothing of it afterwards, and could only guess when asked. When a heartbeat is due it may wait, and tries again rather than losing its turn; the wait is noted in <code>logs\heartbeat.log</code>. A kin never gets one while it's busy itself (replying, on a wake-up, saving notes). A kin on an Ollama machine of yours (this computer, or one named in its settings) also waits while other work runs on that same machine, so heartbeats there go one at a time, whoever has waited longest first. A kin on a cloud model, an Ollama cloud model or a hosted provider, doesn't wait for other kins at all. If your machine has room to run several things at once, untick <strong>Heartbeats for kin on the same Ollama machine take turns</strong> in Preferences.</p>
 <p><strong>Where a reach-out goes.</strong> <strong>Send its reach-outs to</strong>, in the kin's heartbeat settings, is where it lands when the kin doesn't name a place. It starts as the desktop chat; if you talk to your kin on Telegram, set it to your Telegram chat, or most of what it says on its own will wait on the desktop.</p>
@@ -2339,6 +2349,8 @@ understood, exactly as it does for you at the console.</p>
   <li><code>wake_up_frame</code> — the framing on a scheduled wake-up.</li>
   <li><code>heartbeat_frame</code> — the framing on a heartbeat.</li>
   <li><code>heartbeat_unsent_nudge</code> — asks a kin whether a message it wrote on a heartbeat was meant for you.</li>
+  <li><code>heartbeat_reach_block</code> and <code>heartbeat_unsent_nudge_block</code> — for a kin whose model can't use tools: how to message you from a heartbeat, and the same question asked its way.</li>
+  <li><code>house_news</code> — the house news at the start of a heartbeat, and how to leave a line.</li>
   <li><code>room_opening_frame</code> — the first line of a room the kin began themselves, with Let them begin.</li>
   <li><code>compact_request</code> and <code>compact_marker</code> — asking the kin for its note when you compact a conversation, and the line in front of that note afterwards.</li>
 </ul>
@@ -2378,7 +2390,7 @@ understood, exactly as it does for you at the console.</p>
   <li><code>memory_recall_hint</code> — what a kin that can open files gets instead of pasted notes: where in its logs this turn's subject lives.</li>
   <li><code>fronting_line</code> — at the start of a heartbeat or wake-up: who was at the front where its reach-out would land.</li>
   <li><code>manual_request_hint</code> and <code>manual_request_given</code> — a kin that can't open files asking for part of the kin manual, and getting it.</li>
-  <li><code>park_chat_hint_shared</code> — the park hint in a room, group or channel, where one park move runs per reply.</li>
+  <li><code>park_chat_hint_shared</code> — the park hint in a group or channel, where one park move runs per reply.</li>
 </ul>
 
 <h2 class="part-divider" id="part-3">Part 3 — Reference &amp; help</h2>

@@ -273,6 +273,7 @@ Stories: → lessons.md, "Parks — every surface hands a kin the same view".
 - **A looping surface owes four things:** reachability checked **once up front**; the stop signal reaches it; `_work_in_flight` knows about it; a spent allowance reaches **the person and the kin**.
 - **Desktop: the whole turn runs on a worker thread**; `_stream_id` is both generation guard and stop signal — no second cancel channel. Pinned by `tests/test_park_turn_loop.py`.
 - **Cron plays a whole turn too** (`hearthkin_cron._run_cron_park_turn` → `play_turn`), relying only on `play_turn`'s own bounds; a looping wake-up writes a line to `cron_errors.log`. Pinned by `tests/test_cron_park_loop.py`.
+- **A room takes a whole turn too** (22 Dec 2026, `rooms_mixin._room_park_move` → `play_turn`), and the next kin waits. A room is the person and their own kin; the one-move rule is for groups and channels, where other people read along. Pinned by `tests/test_room_extras.py`.
 - **Discord gets one move per reply, never the loop** (`discord_bot._route_park_command`; guild-shaped, no DM path); `tff` stays directly callable. Pinned by `tests/test_park_surfaces.py` and `tests/_surface_matrix.py` (`park_turn`).
 - **The pacing lives in editable prompts, not constants.** What decides how much a kin may do belongs in a file its person can open.
 

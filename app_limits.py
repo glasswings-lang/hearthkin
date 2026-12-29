@@ -81,6 +81,14 @@ GROUPS = (
          "it can choose. 0 means no limit."),
     )),
     ("What's kept, and memory", (
+        ("limit_house_news_chars", 300, 0, 100000,
+         "Longest line a kin can leave in the ho&use news (characters):",
+         "On a heartbeat, a kin can leave one line for the others. 0 means "
+         "any length."),
+        ("limit_house_news_lines", 20, 0, 10000,
+         "Biggest num&ber of house news lines given at once:",
+         "The newest are given. The rest stay in house-news.md, in the house "
+         "folder. 0 means all of them."),
         ("limit_file_backups", 5, 0, 1000,
          "Earlier copies &kept of each file:",
          "Before a kin changes a file, the old one is copied into its backups "

@@ -1740,7 +1740,7 @@ def _maybe_read_nudge_cron(kin, reply, safe_tools, added_turns):
 
 
 def _maybe_authoring_bridge_cron(kin, reply, safe_tools, shown_scopes=(),
-                                 model=None):
+                                 model=None, heartbeat=False):
     """Authoring bridge on the isolated cron path — tending is the surface
     most prone to write-gesturing (the kin is asked to write memory files
     and, under load, narrates the write instead of issuing it). If the kin
@@ -1770,7 +1770,8 @@ def _maybe_authoring_bridge_cron(kin, reply, safe_tools, shown_scopes=(),
         # Same fence as the wake-up's file tools (wake_confine): a block
         # written out in the reply must not reach where write_file can't.
         results = authoring_bridge.commit_authoring_writes(
-            kin, writes, confine=wake_confine(load_agent_config(kin)))
+            kin, writes, confine=wake_confine(load_agent_config(kin),
+                                              heartbeat=heartbeat))
         oks = [(p, d) for (p, ok, d) in results if ok]
         errs = [(p, d) for (p, ok, d) in results if not ok]
         note_bits, conf_bits = [], []
@@ -2437,6 +2438,14 @@ def run_heartbeat(kin, cfg, should_stop=None):
             _mail = ""
         if _mail:
             _house = (_house + "\n\n" + _mail) if _house else _mail
+        # What the house has been up to (house_news). Words, not a tool.
+        try:
+            import house_news
+            _news = house_news.block(kin, cfg, woke)
+        except Exception:
+            _news = ""
+        if _news:
+            _house = (_house + "\n\n" + _news) if _house else _news
         if _house:
             framed = _house + "\n\n" + framed
     except Exception:
@@ -2487,9 +2496,15 @@ def run_heartbeat(kin, cfg, should_stop=None):
         executor = dict(executor)
         executor["exec"] = _wrap_cron_exec(kin, executor["exec"],
                                            occasion="heartbeat")
-    if not schemas:
-        _log_heartbeat(kin, "skipped=no-tools")
-        return False
+    # A model that can't call tools gets none, and the blocks it can write
+    # instead (22 Dec 2026). It used to be sent them anyway, and told that
+    # reach_out was its only way to its person. A kin with every tool switched
+    # off was skipped altogether.
+    can_reach = "reach_out" in names
+    import toolless_memory
+    text_only = not schemas or toolless_memory.model_cannot_call_tools(model)
+    if text_only:
+        schemas, executor, names = [], {}, []
     # The heartbeat names curious.md and the kin inbox only to a kin that
     # can open or write files (its <!--tools:--> fence), as the base prompt
     # does (accuracy audit, 24 Nov 2026: "When these settings are going on,
@@ -2506,6 +2521,9 @@ def run_heartbeat(kin, cfg, should_stop=None):
         except Exception:
             _fence.append("kin_mail")
         framed = apply_tool_fences(framed, _fence)
+        if text_only and can_reach:
+            from kin_persistence import load_app_prompt
+            framed += "\n\n" + load_app_prompt("heartbeat_reach_block", kin)
     except Exception:
         pass
     # Carry only the recent tail. See _build_messages: a heartbeat was
@@ -2602,6 +2620,14 @@ def run_heartbeat(kin, cfg, should_stop=None):
             to_kin = True
     except Exception as e:
         _log_heartbeat(kin, f"kin-message-failed={type(e).__name__}:{e}")
+    # The other blocks it can write: to its person, to its files or memory,
+    # and to the house news.
+    reached, saved, left = _heartbeat_blocks(
+        kin, cfg, getattr(result, "content", "") or "", names, model,
+        can_reach=can_reach and not to_person)
+    fired = fired or reached
+    to_person = to_person or reached
+    worked = worked or saved
     # The kin wrote something and never sent it.
     #
     # This is the one surface where a missed tool call DELETES the kin's own
@@ -2620,9 +2646,14 @@ def run_heartbeat(kin, cfg, should_stop=None):
     nudge_note = ""
     if not fired and not worked and not getattr(result, "stopped", False):
         try:
+            import house_news
             note = turn_steering.unsent_reach_note(
-                kin, getattr(result, "content", "") or "", names,
+                kin, house_news.without(getattr(result, "content", "") or ""),
+                ["reach_out"] if text_only and can_reach else names,
                 getattr(result, "messages_added", None) or [])
+            if note and text_only:
+                from kin_persistence import load_app_prompt
+                note = load_app_prompt("heartbeat_unsent_nudge_block", kin)
         except Exception:
             note = ""
         if note and not (should_stop and should_stop()):
@@ -2652,6 +2683,13 @@ def run_heartbeat(kin, cfg, should_stop=None):
                 fired = bool({"reach_out", "message_kin"} & set(after))
                 to_person = to_person or "reach_out" in after
                 to_kin = to_kin or "message_kin" in after
+                reached, saved, more = _heartbeat_blocks(
+                    kin, cfg, getattr(second, "content", "") or "", names,
+                    model, can_reach=can_reach and not to_person)
+                fired = fired or reached
+                to_person = to_person or reached
+                worked = worked or saved
+                left = left or more
                 # Only NOW has the kin actually been asked. Setting this
                 # before the call looks equivalent and is not: a nudge that
                 # raises would file the kin's words as a decision it never
@@ -2684,6 +2722,8 @@ def run_heartbeat(kin, cfg, should_stop=None):
         _log_heartbeat(kin, "messaged-kin")
     elif worked:
         _log_heartbeat(kin, "worked-on-own")
+    elif left:
+        _log_heartbeat(kin, "left-news")
     else:
         _log_heartbeat(kin, "silent-declined" if asked else "silent")
     # What happened, kept in the kin's own history (10 Dec 2026). Until then
@@ -2712,6 +2752,8 @@ def run_heartbeat(kin, cfg, should_stop=None):
         what.extend(did)
     elif worked:
         what.append("you worked on something of your own")
+    if left:
+        what.append(f'you left a line in the house news ("{left}")')
     if not what:
         what.append("you were cut short, because the model was needed "
                     "for something else"
@@ -2721,7 +2763,55 @@ def run_heartbeat(kin, cfg, should_stop=None):
     if worked or len(reply.strip()) >= _HEARTBEAT_KEEP_WORDS_AT or (
             second is not None and (getattr(result, "content", "") or "").strip()):
         _save_heartbeat(kin, turns, reply)
+    try:
+        import house_news
+        house_news.mark_given(kin, woke)
+    except Exception:
+        pass
     return fired
+
+
+_REACH_BLOCK = re.compile(
+    r"```[ \t]*reach[ _-]?out[ \t]*(?::[ \t]*([^\n`]*))?\n(.*?)(?:```|\Z)",
+    re.IGNORECASE | re.DOTALL)
+
+
+def _heartbeat_blocks(kin, cfg, reply, names, model, *, can_reach):
+    """Act on what a heartbeat's reply asks for in writing, so a kin without
+    tools can do what the others can. Returns (reached the person, saved
+    something, the line it left in the house news). Never raises."""
+    reached = saved = False
+    left = ""
+    notes = []
+    try:
+        blocks = _REACH_BLOCK.findall(reply) if can_reach else []
+        if blocks:
+            from tools.reach_out import reach_out
+            for to, words in blocks:
+                said = reach_out(words, to=to or "", agent_name=kin)
+                reached = reached or "your message was delivered" in said
+                notes.append(f"[hearthkin: {said}]")
+    except Exception as e:
+        _log_heartbeat(kin, f"reach-block-failed={type(e).__name__}:{e}")
+    try:
+        note, done = _maybe_authoring_bridge_cron(
+            kin, reply, names, (), model, heartbeat=True)
+        saved = bool(done and "saved " in done
+                     and "nothing was saved" not in done)
+        if note:
+            notes.append(note)
+    except Exception as e:
+        _log_heartbeat(kin, f"save-block-failed={type(e).__name__}:{e}")
+    try:
+        import house_news
+        left = house_news.leave(kin, cfg, reply)
+    except Exception as e:
+        _log_heartbeat(kin, f"news-block-failed={type(e).__name__}:{e}")
+    for note in notes:
+        append_agent_conversation_turn(kin, {
+            "role": "system", "content": note, "source": "heartbeat",
+            "ts": datetime.datetime.now().isoformat(timespec="seconds")})
+    return reached, saved, left
 
 
 # A heartbeat reply this long, with no tool used, is real words worth keeping

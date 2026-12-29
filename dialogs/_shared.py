@@ -472,7 +472,9 @@ class _IntField(wx.TextCtrl):
             val = int(cleaned)
         except (TypeError, ValueError):
             val = self._last_committed
-        val = max(self._min, min(self._max, val))
+        asked, val = val, max(self._min, min(self._max, val))
+        if asked != val:
+            self._say_changed(asked, val)
         # Always rewrite the field to the canonical form so a sloppy
         # entry ("131,072 ") doesn't sit in the visible text.
         if str(val) != raw:
@@ -484,6 +486,18 @@ class _IntField(wx.TextCtrl):
                     self._on_commit(val)
                 except Exception:
                     pass
+
+    def _say_changed(self, asked, got):
+        """A number the box can't take is changed, and said: a typed 0 used
+        to become 1 without a word (22 Dec 2026). After the focus has moved
+        on, so the next control's name doesn't talk over it."""
+        try:
+            from audio import nvda_speak
+            wx.CallAfter(nvda_speak, f"This box takes {self._min:,} to "
+                                     f"{self._max:,}, so {asked:,} became "
+                                     f"{got:,}.")
+        except Exception:
+            pass
 
     def GetIntValue(self):
         """Return the last validated int value. Prefer this over

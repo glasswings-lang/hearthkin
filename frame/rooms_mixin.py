@@ -229,7 +229,9 @@ class RoomsMixin:
         auto = self._room_auto_count
         total = self._room_round_count
         if self._room_auto_mode:
-            self.round_label.SetValue(f"Round {total} (auto: {auto}/{cap})")
+            self.round_label.SetValue(
+                f"Round {total} (auto: {auto}/{cap})" if cap else
+                f"Round {total} (auto: {auto})")
         else:
             self.round_label.SetValue(f"Round {total}")
 
@@ -484,12 +486,25 @@ class RoomsMixin:
                 self._auto_timer.Stop()
         self._update_round_label()
 
+    def _room_idle_too_long(self):
+        """Minutes without a word from the person that pause this room's own
+        rounds, once that long has gone by; else 0. Set to 0, never: the box
+        used to turn a typed 0 into 1, the shortest wait there was, where 0
+        means no limit everywhere else (22 Dec 2026)."""
+        try:
+            idle = int(self.room_cfg.get("auto_inactivity_min", 15))
+        except (TypeError, ValueError):
+            idle = 15
+        if idle <= 0:
+            return 0
+        gone = (time.monotonic() - self._room_last_user_input) / 60.0
+        return idle if gone >= idle else 0
+
     def _on_auto_tick(self, event):
         if self.current_room is None or not self._room_auto_mode:
             return
-        idle_min = self.room_cfg.get("auto_inactivity_min", 15)
-        elapsed_min = (time.monotonic() - self._room_last_user_input) / 60.0
-        if elapsed_min >= idle_min:
+        idle_min = self._room_idle_too_long()
+        if idle_min:
             self._room_auto_mode = False
             self.auto_check.SetValue(False)
             self._auto_timer.Stop()
@@ -1497,6 +1512,13 @@ class RoomsMixin:
             self._room_recall_used = (kin_name, list(_recalled or []))
         except Exception:
             pass
+        # For its park moves after this reply (_room_park_move).
+        self._room_park_continuation = {
+            "gen": my_gen, "kin": kin_name, "model": model,
+            "messages": list(messages), "options": options, "cache": cache,
+            "cache_ttl": cache_ttl, "openrouter_provider": openrouter_provider,
+            "max_ctx_tokens": max_ctx_tokens, "show_thinking": show_thinking,
+            "names": set(getattr(self, "_room_names_now", None) or ())}
         room_host = resolve_kin_ollama_host(
             (load_agent_config(kin_name) or {}).get("ollama_host_name", ""))
         stream = llm_backend.chat(
@@ -1604,6 +1626,13 @@ class RoomsMixin:
         messages = journal_nudge.inject(
             messages, kin_name, room_kin_cfg,
             [s["function"]["name"] for s in schemas])
+        # For its park moves after this reply (_room_park_move).
+        self._room_park_continuation = {
+            "gen": my_gen, "kin": kin_name, "model": model,
+            "messages": list(messages), "options": options, "cache": cache,
+            "cache_ttl": cache_ttl, "openrouter_provider": openrouter_provider,
+            "max_ctx_tokens": max_ctx_tokens, "show_thinking": show_thinking,
+            "names": set(getattr(self, "_room_names_now", None) or ())}
         self._chime("first")
 
         # Non-streaming tool-loop: announce "Typing" up front (same
@@ -2094,17 +2123,25 @@ class RoomsMixin:
             self._room_maybe_kin_led(speaker)
 
         self._room_round_index += 1
-        # A `> ` park move in the reply runs (one per reply, as in a Telegram
-        # group, since several kin take turns here), then the next kin
-        # speaks. Brief pause between turns so the UI has room to breathe.
+        # A park move in the reply runs, and the kin goes on with its turn in
+        # the park until it's done; then the next kin speaks. Brief pause between turns so the UI has room to breathe.
         if not self._room_park_move(speaker, reply_to_save):
             wx.CallLater(150, self._run_next_kin_in_round)
 
     def _room_park_move(self, speaker, reply):
-        """Run the `> ` park move in a room kin's reply, if it plays its park
-        from chat (12 Nov 2026; a move used to sit there as words). ONE move,
-        never a run of them. Off the UI thread, since a shared park can be
-        slow; the next kin waits for it. Returns True when it took over
+        """Play this room kin's park turn, if it plays its park from chat
+        (12 Nov 2026; a move used to sit there as words): run what's in its
+        reply, show it what happened, and let it go on until it stops or its
+        own "park moves" setting is reached, as in the main window
+        (park_keeper.play_turn).
+
+        It was one move until 22 Dec 2026, the rule for a Telegram group with
+        strangers in it. A room is the person and their own kin, and one move
+        there meant a kin could look and then not act. The person: "how come
+        kin don't take multiple moves per turn in a room at least? In chat it
+        works."
+
+        Off the UI thread; the next kin waits. Returns True when it took over
         moving the round on, False when there was nothing to run."""
         try:
             import park_keeper
@@ -2118,56 +2155,132 @@ class RoomsMixin:
                 return False
         except Exception:
             return False
-        room = self.current_room
+        room, gen = self.current_room, getattr(self, "_stream_id", None)
+        ctx = dict(getattr(self, "_room_park_continuation", None) or {})
+        self._room_park_continuation = None
+        can_ask = bool(ctx.get("model")) and ctx.get("gen") == gen \
+            and ctx.get("kin") == speaker
+        msgs = list(ctx.get("messages") or [])
+        msgs.append({"role": "assistant", "content": reply})
+
+        def stopped():
+            # Stop, a new message or leaving the room all end it.
+            return (bool(self._closing) or room != self.current_room
+                    or gen != getattr(self, "_stream_id", None)
+                    or not getattr(self, "_room_active", False))
+
+        def run_move(text):
+            if stopped():
+                return False
+            cmd, res = park_keeper.route_reply(
+                text, lambda c, s="": host.run(speaker, c, say=s),
+                moves_max=park_keeper.kin_park_moves(speaker))
+            if not res:
+                return False
+            try:
+                kin_res = host.decorate(speaker, cmd, res)
+            except Exception:
+                kin_res = res
+            note = (load_app_prompt("park_result_single", speaker)
+                    .replace("{command}", str(cmd))
+                    .replace("{result}", str(kin_res)))
+            msgs.append({"role": "system", "content": note})
+            wx.CallAfter(self._room_park_show, room, speaker, "🌳 " + res, note)
+            return True
+
+        def ask():
+            if stopped():
+                return ""
+            r = llm_backend.chat_collect(
+                ctx["model"], msgs, options=ctx.get("options"),
+                should_stop=stopped,
+                show_thinking=bool(ctx.get("show_thinking")),
+                cache=ctx.get("cache"), cache_ttl=ctx.get("cache_ttl", "auto"),
+                openrouter_provider=ctx.get("openrouter_provider"),
+                max_context_tokens=ctx.get("max_ctx_tokens"),
+                kin_name=speaker, surface="room-park",
+                ollama_host=resolve_kin_ollama_host(
+                    (load_agent_config(speaker) or {}).get(
+                        "ollama_host_name", "")))
+            if getattr(r, "stopped", False) or stopped():
+                return ""
+            words, _t = extract_inline_thinking(
+                getattr(r, "content", "") or "", "")
+            words = clean_kin_reply(
+                words, speaker, known_speakers=ctx.get("names") or ())[0].strip()
+            if words:
+                msgs.append({"role": "assistant", "content": words})
+                wx.CallAfter(self._room_park_says, room, speaker,
+                             ctx["model"], words)
+            return words
 
         def worker():
-            shown, note = "", ""
             try:
                 ok, why = host.reachable(speaker)
                 if not ok:
                     host.log_unreachable(speaker, why, "room")
-                    shown = ("🌳 The park isn't reachable right now, so that "
-                             "move didn't run and nothing was changed.")
+                    wx.CallAfter(
+                        self._room_park_show, room, speaker,
+                        "🌳 The park isn't reachable right now, so that "
+                        "move didn't run and nothing was changed.", "")
                 else:
-                    cmd, res = park_keeper.route_reply(
-                        reply, lambda c, s="": host.run(speaker, c, say=s),
-                        moves_max=park_keeper.kin_park_moves(speaker))
-                    if res:
-                        shown = "🌳 " + res
-                        try:
-                            kin_res = host.decorate(speaker, cmd, res)
-                        except Exception:
-                            kin_res = res
-                        note = (load_app_prompt("park_result_single", speaker)
-                                .replace("{command}", str(cmd))
-                                .replace("{result}", str(kin_res)))
+                    result = park_keeper.play_turn(
+                        speaker, reply, run_move=run_move,
+                        ask=ask if can_ask else None,
+                        awaiting=lambda: host.awaiting_answer(speaker),
+                        cancelled=stopped)
+                    if result.spent_allowance:
+                        spent = load_app_prompt(
+                            "park_moves_spent", speaker).replace(
+                                "{moves}", str(result.moves))
+                        wx.CallAfter(self._room_park_show, room, speaker,
+                                     spent, spent)
             except Exception as e:
                 append_failure_log("save_failures.log", room or "?",
                                    f"room park move ({speaker})", e)
-            wx.CallAfter(self._room_park_done, room, speaker, shown, note)
+            wx.CallAfter(self._room_park_done, room, gen)
 
         threading.Thread(target=worker, daemon=True).start()
         return True
 
-    def _room_park_done(self, room, speaker, shown, note):
+    def _room_park_save(self, room, row):
+        self.room_conversation.append(row)
+        try:
+            save_room_conversation(room, self.room_conversation)
+        except Exception as e:
+            append_failure_log("save_failures.log", room or "?",
+                               "save_room_conversation (park)", e)
+
+    def _room_park_show(self, room, speaker, shown, note):
+        """What a move did: for the person, and the kin's own copy, read back
+        to it alone. Kept even if it was stopped meanwhile: it happened."""
         if self._closing or room != self.current_room:
             return
-        # Stopped meanwhile: show and keep what happened, but don't carry on.
-        stopped = not getattr(self, "_room_active", False)
         if shown and self._room_shows("block_actions"):
             self.chat_display.note(shown)
         if note:
-            # The kin's own copy of what happened, read back to it alone.
-            self.room_conversation.append({
+            self._room_park_save(room, {
                 "role": "system", "content": note, "ts": now_iso(),
                 "speaker": speaker})
-            try:
-                save_room_conversation(self.current_room,
-                                       self.room_conversation)
-            except Exception as e:
-                append_failure_log("save_failures.log", room or "?",
-                                   "save_room_conversation (park)", e)
-        if not stopped:
+
+    def _room_park_says(self, room, speaker, model, words):
+        """What the kin says between moves, said to the whole room."""
+        if self._closing or room != self.current_room:
+            return
+        self._append_block_header(speaker, datetime.datetime.now())
+        self.chat_display.AppendText(words)
+        self.chat_display.finish()
+        row = {"role": "assistant", "content": words, "ts": now_iso(),
+               "speaker": speaker, "model": model}
+        self._room_park_save(room, row)
+        self._room_share_out(row)
+        self._sync_message_list()
+
+    def _room_park_done(self, room, gen):
+        if self._closing or room != self.current_room:
+            return
+        if (getattr(self, "_room_active", False)
+                and gen == getattr(self, "_stream_id", None)):
             wx.CallLater(150, self._run_next_kin_in_round)
 
     def _on_room_kin_error(self, gen, msg):
@@ -2212,7 +2325,7 @@ class RoomsMixin:
         cap = self.room_cfg.get("max_auto_rounds", 10)
         if self._room_auto_mode:
             self._room_auto_count += 1
-            if self._room_auto_count >= cap:
+            if cap and self._room_auto_count >= cap:      # 0 = never
                 self._room_auto_mode = False
                 self.auto_check.SetValue(False)
                 if self._auto_timer is not None:
@@ -2220,9 +2333,8 @@ class RoomsMixin:
                 self._set_status(f"Auto mode hit cap of {cap} rounds. Hit Continue to keep going.")
                 self._update_round_label()
                 return
-            idle_min = self.room_cfg.get("auto_inactivity_min", 15)
-            elapsed_min = (time.monotonic() - self._room_last_user_input) / 60.0
-            if elapsed_min >= idle_min:
+            idle_min = self._room_idle_too_long()
+            if idle_min:
                 self._room_auto_mode = False
                 self.auto_check.SetValue(False)
                 self._set_status(f"Auto mode paused — {idle_min} min of inactivity.")

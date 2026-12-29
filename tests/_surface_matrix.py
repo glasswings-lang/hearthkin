@@ -1220,9 +1220,9 @@ ROOMS = {
         "One send, when the person presses it, in the main window's message "
         "box. There is nothing to put back together."),
     "park_turn": Present(
-        note="Since 12 Nov 2026: ONE move per reply, as in a Telegram group "
-             "or a Discord server channel, since several kin take turns "
-             "here (_room_park_move). Not a whole turn, on purpose."),
+        note="A whole turn, as in the main window, since 22 Dec 2026 "
+             "(_room_park_move, park_keeper.play_turn); the next kin waits. "
+             "It was one move, the rule for a group with strangers in it."),
     "dictation": Present(
         where="frame/status_voice_mixin.py::_transcribe_worker",
         note="The room uses the main window's message box, so dictation "

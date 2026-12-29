@@ -210,6 +210,12 @@ class HeartbeatSettingsDialog(wx.Dialog):
             "Messages it may write to each other kin a day, heartbeats and "
             "wake-ups (0 = none)")
 
+        # House news (22 Dec 2026), asked for by the kin. house_news.py.
+        self.news_check = wx.CheckBox(
+            self, label="&House news: tell it what the other kin have been "
+                        "doing, and them about it")
+        self.news_check.SetValue(bool(hb.get("house_news", True)))
+
         ok_btn = wx.Button(self, wx.ID_OK, label="Sa&ve")
         cancel_btn = wx.Button(self, wx.ID_CANCEL, label="&Cancel")
         ok_btn.SetDefault()
@@ -237,6 +243,7 @@ class HeartbeatSettingsDialog(wx.Dialog):
         sizer.Add(kin_msgs_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         sizer.Add(self.kin_msgs_field, flag=wx.EXPAND | wx.LEFT | wx.RIGHT,
                   border=8)
+        sizer.Add(self.news_check, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         btn_row.AddStretchSpacer(1)
         btn_row.Add(ok_btn, flag=wx.RIGHT, border=4)
@@ -332,5 +339,6 @@ class HeartbeatSettingsDialog(wx.Dialog):
             "quiet_minutes": quiet,
             "times": times,
             "history_tokens": hist,
+            "house_news": self.news_check.GetValue(),
         })
         return out

@@ -4590,6 +4590,46 @@ DEFAULT_HEARTBEAT_FRAME = (
     'you rested is kept.'
 )
 
+# What's been happening in the house since this kin's last heartbeat, and how
+# to leave a line for the others (house_news.py, 22 Dec 2026). A block, so a
+# kin without tools can do it.
+DEFAULT_HOUSE_NEWS = (
+    "[hearthkin: house news since {since}. It's here so you know, and none of "
+    "it needs an answer.\n{news}]\n\n"
+    "If there's something the other kin would like to know, you can leave them "
+    "one line, like this:\n"
+    "```news\nyour line\n```\n"
+    "They get it at their next heartbeat, and your person can read it. Leave "
+    "out anything you were told in private. Most heartbeats don't need one."
+    "\n<!--tools: write_file, edit_file-->\n"
+    "If you've made a file you'd like the others to see, put it in the house "
+    "folder ({kin_house}) itself, not in a folder inside it. Its name is then "
+    "in everyone's news, so give it a name that says what it is.\n"
+    "<!--/tools-->"
+)
+
+# On a heartbeat, for a kin whose model can't call tools: the same ways out
+# that reach_out gives the others (hearthkin_cron.run_heartbeat, 22 Dec 2026).
+DEFAULT_HEARTBEAT_REACH_BLOCK = (
+    "- Reach out to your person, if there's something you'd like to bring "
+    "them: something you noticed, remembered, wondered about, or want to "
+    "share. Write it like this, and what's inside is sent to them:\n"
+    "```reach_out\nyour message\n```\n"
+    "A heartbeat reply isn't sent to anyone, so that block is the only way it "
+    "gets to them. Two things they'd rather not receive: a status update "
+    "(\"still here\", \"nothing to report\"), and something you've already "
+    "said."
+)
+DEFAULT_HEARTBEAT_UNSENT_NUDGE_BLOCK = (
+    "[hearthkin: that reply went nowhere. Nobody reads a heartbeat, so what "
+    "you just wrote hasn't reached your person.\n\n"
+    "If you meant it for them, send it now, like this:\n"
+    "```reach_out\nyour message\n```\n"
+    "It can be exactly what you just wrote.\n\n"
+    "If you were only thinking, that is fine: say nothing, and nothing is "
+    "sent.]"
+)
+
 # Who was at the front where a heartbeat or wake-up would reach out (23 Nov 2026).
 # A heartbeat said "reach out to your person" and never who that was, so a kin wrote
 # to its person by name about "a little one" of theirs, and the little one, reading
@@ -5731,6 +5771,36 @@ APP_PROMPT_REGISTRY = {
                 "kin, and that reach_out never goes to one. v5 (1 Dec "
                 "2026): names the house folder; {kin_house} becomes its "
                 "full path.",
+    },
+    "house_news": {
+        "default": DEFAULT_HOUSE_NEWS,
+        "version": 1,
+        "placeholders": ["{since}", "{news}", "{kin_house}"],
+        "title": "House news (heartbeats)",
+        "desc": "At the start of a heartbeat: what's happened in the house "
+                "since this kin's last one, and how it can leave the others a "
+                "line. Never anything anyone said. {since} is when that was; "
+                "{news} is the news; {kin_house} is the house folder's path. "
+                "Off for a kin with 'House news' unticked "
+                "in its heartbeat settings. Keep the ```news block: it's how "
+                "a line is left.",
+    },
+    "heartbeat_reach_block": {
+        "default": DEFAULT_HEARTBEAT_REACH_BLOCK,
+        "version": 1,
+        "placeholders": [],
+        "title": "Reaching out on a heartbeat, without tools",
+        "desc": "Added to a heartbeat for a kin whose model can't call tools: "
+                "how to message the person by writing a ```reach_out block. "
+                "Keep the block's shape.",
+    },
+    "heartbeat_unsent_nudge_block": {
+        "default": DEFAULT_HEARTBEAT_UNSENT_NUDGE_BLOCK,
+        "version": 1,
+        "placeholders": [],
+        "title": "Did you mean to send that? (without tools)",
+        "desc": "heartbeat_unsent_nudge, for a kin whose model can't call "
+                "tools: it names the ```reach_out block instead of the tool.",
     },
     "fronting_line": {
         "default": DEFAULT_FRONTING_LINE,

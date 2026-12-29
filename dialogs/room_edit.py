@@ -257,25 +257,25 @@ class RoomEditDialog(wx.Dialog):
         self.ctx_field.SetValue(cfg.get("context_note", ""))
 
         cap_row = wx.BoxSizer(wx.HORIZONTAL)
-        cap_lbl = wx.StaticText(panel, label="Max auto-rounds before pause:", size=(220, -1))
+        cap_lbl = wx.StaticText(panel, label="Max auto-rounds before pause (0 = never pause):", size=(220, -1))
         self.cap_spin = _IntField(
             panel,
             value=cfg.get("max_auto_rounds", 10),
-            min_val=1, max_val=30,
+            min_val=0, max_val=100000,
             size=(80, -1),
-            name="Max auto-rounds before pause",
+            name="Max auto-rounds before pause, 0 = never pause",
         )
         cap_row.Add(cap_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
         cap_row.Add(self.cap_spin)
 
         idle_row = wx.BoxSizer(wx.HORIZONTAL)
-        idle_lbl = wx.StaticText(panel, label="Auto-pause after idle (minutes):", size=(220, -1))
+        idle_lbl = wx.StaticText(panel, label="Auto-pause after idle (minutes, 0 = never):", size=(220, -1))
         self.idle_spin = _IntField(
             panel,
             value=cfg.get("auto_inactivity_min", 15),
-            min_val=1, max_val=180,
+            min_val=0, max_val=100000,
             size=(80, -1),
-            name="Auto-pause after idle in minutes",
+            name="Auto-pause after idle in minutes, 0 = never",
         )
         idle_row.Add(idle_lbl, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=4)
         idle_row.Add(self.idle_spin)

@@ -62,8 +62,12 @@ if park_keeper.kin_park_mode("Ash") == "chat":
     check("park lines are taught in a private chat",
           P("park_chat_hint") in B.for_turn("Ash", "desktop", []))
     check("...and in a shared space, saying one move per reply",
-          P("park_chat_hint_shared") in B.for_turn("Ash", "room", [])
+          P("park_chat_hint_shared") in B.for_turn("Ash", "telegram_group", [])
           and "one move runs per reply" in B.for_turn("Ash", "discord_channel", []))
+    check("...a room is taught the whole turn it gets there",
+          P("park_chat_hint") in B.for_turn("Ash", "room", [])
+          and "as many times as you like" in B.for_turn("Ash", "room", [])
+          and "one move runs per reply" not in B.for_turn("Ash", "room", []))
     check("...but not on a wake-up, which teaches its own",
           P("park_chat_hint") not in B.for_turn("Ash", "wake_up", []))
 else:

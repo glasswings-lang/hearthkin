@@ -260,6 +260,26 @@ check("a Telegram picture under the limit is taken, one over it isn't",
       bool(ok_ref) and no_ref is None and asked == [5 << 20, 1 << 20], asked)
 check("and the reason is kept, to tell the person", "3 MB" in t._picture_problem)
 
+# ── a room's own rounds: 0 is never ────────────────────────────────
+import time as _time  # noqa: E402
+from frame.rooms_mixin import RoomsMixin  # noqa: E402
+
+
+class Room:
+    _room_idle_too_long = RoomsMixin._room_idle_too_long
+    _room_last_user_input = _time.monotonic() - 3600 * 9
+
+    def __init__(self, idle):
+        self.room_cfg = {"auto_inactivity_min": idle}
+
+
+check("nine quiet hours pause a room set to 15 minutes, never one set to 0",
+      Room(15)._room_idle_too_long() == 15
+      and Room(0)._room_idle_too_long() == 0
+      and Room(600)._room_idle_too_long() == 0)
+check("0 rounds is no limit on rounds", "if cap and self._room_auto_count" in (
+    ROOT / "frame" / "rooms_mixin.py").read_text(encoding="utf-8"))
+
 # ── the usage window counts every call ─────────────────────────────
 import inspect  # noqa: E402
 check("the usage totals read the whole log",
@@ -330,6 +350,26 @@ if os.environ.get("HEARTHKIN_GUI_TESTS", "").strip() in ("1", "true", "yes"):
         bd.Destroy()
     except TypeError as e:
         check("the balances window opens", False, e)
+    from dialogs.room_edit import RoomEditDialog
+    import audio
+    said = []
+    real_say, audio.nvda_speak = audio.nvda_speak, said.append
+    rm = RoomEditDialog(fr, title="Room", available_kin=["Birch"])
+    for box in (rm.cap_spin, rm.idle_spin):
+        box.SetValue("0")
+        box._commit(None)
+    got = rm.get_result()
+    check("the room window keeps a 0 for both", (got["max_auto_rounds"],
+          got["auto_inactivity_min"]) == (0, 0), got)
+    from dialogs._shared import _IntField
+    box = _IntField(fr, value=5, min_val=1, max_val=9)
+    box.SetValue("0")
+    box._commit(None)
+    app.ProcessPendingEvents()
+    check("a box that changes your number says so",
+          said and "0 became 1" in said[-1], said)
+    audio.nvda_speak = real_say
+    rm.Destroy()
     fr.Destroy()
 else:
     print("(window checks skipped: set HEARTHKIN_GUI_TESTS=1)")

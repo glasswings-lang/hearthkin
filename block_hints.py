@@ -71,11 +71,13 @@ def extra_part(kin, surface, *, person_present=False):
         mode = park_keeper.kin_park_mode(kin)
     except Exception:
         mode = "off"
-    # Park lines run in private chats and shared spaces alike, but a shared
-    # space takes one move per reply. A wake-up teaches its own (a keeper's
+    # Park lines run in private chats and shared spaces alike, but a group or
+    # channel takes one move per reply. A room is the person and their own
+    # kin, and takes a whole turn (22 Dec 2026). A wake-up teaches its own (a keeper's
     # MECHANISM), so it's left to that.
     if mode in ("chat", "keeper") and surface != "wake_up":
-        slug = "park_chat_hint_shared" if surface in SHARED else "park_chat_hint"
+        slug = "park_chat_hint_shared" if surface in SHARED - {"room"} \
+            else "park_chat_hint"
         hint = _p(slug, kin).strip()
         if hint:
             parts.append(hint)

@@ -126,6 +126,15 @@ class Room:
     _room_shared_file_block = Frame._room_shared_file_block
     _room_park_move = Frame._room_park_move
     _room_park_done = Frame._room_park_done
+    _room_park_show = Frame._room_park_show
+    _room_park_says = Frame._room_park_says
+    _room_park_save = Frame._room_park_save
+
+    def _append_block_header(self, who, when):
+        self.chat_display.AppendText(f"[{who}] ")
+
+    def _sync_message_list(self):
+        pass
     _render_room_conversation = Frame._render_room_conversation
     _insert_shared_path = Frame._insert_shared_path
     _on_regen = Frame._on_regen
@@ -241,6 +250,9 @@ class _Host:
     def decorate(self, kin, cmd, res):
         return res + " (you have 3 seeds)"
 
+    def awaiting_answer(self, kin):
+        return False
+
 
 host = _Host()
 kin_tools.get_game = lambda name: host
@@ -260,12 +272,64 @@ check("...the kin gets its own copy, for it alone",
 check("...and then the next kin speaks", len(later) == 1)
 later.clear()
 r._room_active = False
-r._room_park_move("Opal", "> look")
+r._room_park_move("Opal", "> feed luna")
 check("if you stopped the round meanwhile, it doesn't carry on",
-      later == [])
+      later == [] and host.ran == ["pet luna"])
+
+# A whole turn, like the main window's (22 Dec 2026).
+def _play(*says, stop_after=None, gen=7):
+    """Opal's reply, then what it says after each result."""
+    r = Room([{"role": "user", "content": "go on", "speaker": "You"}])
+    r._room_active, r._stream_id = True, 7
+    r._room_park_continuation = {
+        "gen": gen, "kin": "Opal", "model": "stub",
+        "messages": [{"role": "system", "content": "soul"}], "options": {},
+        "names": {"Vesper"}}
+    left, seen = list(says[1:]), []
+
+    def collect(model, msgs, **kw):
+        seen.append([dict(m) for m in msgs])
+        if stop_after == len(seen):
+            r._stream_id += 1
+        return type("R", (), {"content": left.pop(0) if left else "",
+                              "stopped": False})()
+    real = _rg["llm_backend"].chat_collect
+    _rg["llm_backend"].chat_collect = collect
+    host.ran.clear()
+    later.clear()
+    try:
+        r._room_park_move("Opal", says[0])
+    finally:
+        _rg["llm_backend"].chat_collect = real
+    return r, seen
+
+
+B3 = chr(96) * 3
+_mv = lambda c, t="": f"{t}\n{B3}park\n{c}\n{B3}"
+r, seen = _play(_mv("look", "Let me see."), _mv("pet luna", "Oh, Luna."),
+                "[Opal]: All settled now.")
+check("in a room a kin looks, then acts on it, then says it's done",
+      host.ran == ["look", "pet luna"] and len(seen) == 2)
+check("...it's shown each result before it goes on",
+      "3 seeds" in seen[0][-1]["content"] and "3 seeds" in seen[1][-1]["content"])
+check("...what it says between moves is said to the room, as its own words",
+      [m["content"] for m in r.room_conversation
+       if m["role"] == "assistant" and m["speaker"] == "Opal"][-1]
+      == "All settled now." and "All settled now." in r.chat_display.text)
+check("...and the next kin speaks once, after all of it", len(later) == 1)
+park_keeper.kin_park_moves = lambda kin: 2
+r, seen = _play(*[_mv("look")] * 9)
+check("its own park-moves setting is where it ends",
+      len(host.ran) == 2 and len(later) == 1)
+r, seen = _play(_mv("look"), _mv("pet luna"), stop_after=1)
+check("Stop ends it between moves, and the round with it",
+      host.ran == ["look"] and later == [])
+r, seen = _play(_mv("look"), _mv("pet luna"), gen=6)
+check("with nothing to ask from, it's one move and the round goes on",
+      host.ran == ["look"] and seen == [] and len(later) == 1)
 park_keeper.kin_park_mode = lambda kin: "off"
 check("a kin that doesn't play from chat: nothing runs",
-      not r._room_park_move("Opal", "> look") and host.ran[-1] == "look")
+      not r._room_park_move("Opal", "> look") and host.ran == ["look"])
 
 
 # --- a picture in a room ---------------------------------------------------
