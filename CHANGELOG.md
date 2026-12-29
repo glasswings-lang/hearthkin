@@ -2,7 +2,11 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
-## Unreleased (branch person-only-settings)
+## v0.14.0 — 2026-12-29
+
+### A park can share a website (29 Dec 2026)
+
+- **Park settings keep an address like `example.com/park`** (`dialogs/park_settings.py`). What came after the slash was thrown away and https became http, so no kin could join a park that shares a website. With no port, a website's name means its secure address, as in the game; everything else is as it was. Pinned by `tests/test_park_sharing.py`.
 
 ### The conversation is a list of messages (22 Dec 2026)
 
