@@ -20,6 +20,7 @@ object navigation.
 """
 
 import os
+import re
 
 import wx
 import wx.lib.scrolledpanel as scrolled
@@ -37,8 +38,36 @@ _MODE_CHOICES = [
 _DEFAULT_PARK_PORT = "8765"
 
 
+def _on_the_internet(host):
+    """Whether this is a website's name ('example.com') rather than a number or
+    a machine at home. The game decides the same way
+    (tff_client.normalize_server_address), so one address means one place."""
+    return bool(re.fullmatch(
+        r"(?!.*\.(local|lan|home)$)([\w-]+\.)+[a-z]{2,}", host, re.I))
+
+
+def _take_apart(raw):
+    """'https://example.com:443/park' -> ('https', 'example.com', '443',
+    '/park'), with '' for whatever isn't there."""
+    raw = (raw or "").strip()
+    scheme = ""
+    if "://" in raw:
+        scheme, raw = raw.split("://", 1)
+    raw, _, path = raw.partition("?")[0].partition("/")
+    if raw.startswith("["):                      # bracketed IPv6
+        host, _, port = raw.partition("]")
+        host, port = host + "]", port.lstrip(":")
+    elif raw.count(":") > 1:                     # bare IPv6, no port
+        host, port = raw, ""
+    else:
+        host, _, port = raw.partition(":")
+    path = path.strip().rstrip("/")
+    return (scheme.lower(), host.strip(), port.strip(),
+            "/" + path if path else "")
+
+
 def _split_server_url(url):
-    """'http://127.0.0.1:8765' -> ('127.0.0.1', '8765').
+    """'http://127.0.0.1:8765' -> ('127.0.0.1', '8765'), for the two boxes.
 
     The dialog used to take the whole URL in one box, so joining a server
     meant knowing to write scheme, colon, two slashes, host, colon, port, in
@@ -47,36 +76,33 @@ def _split_server_url(url):
     poor thing to require of anybody and a worse thing to require by ear.
     Forgiving on the way in: scheme optional, port optional, stray spaces
     and a trailing slash ignored.
+
+    A park can share a website: 'https://example.com:443/park' is shown as
+    ('example.com/park', ''), which is how a person would say it, and
+    _join_server_url turns that back into the same address.
     """
-    raw = (url or "").strip().rstrip("/")
-    if not raw:
-        return "", ""
-    if "://" in raw:
-        raw = raw.split("://", 1)[1]
-    raw = raw.split("/", 1)[0]
-    if raw.startswith("["):                      # bracketed IPv6
-        host, _, rest = raw.partition("]")
-        return host + "]", rest.lstrip(":")
-    if raw.count(":") > 1:                       # bare IPv6, no port
-        return raw, ""
-    host, _, port = raw.partition(":")
-    return host.strip(), port.strip()
+    scheme, host, port, path = _take_apart(url)
+    if scheme == "https":
+        if port in ("", "443"):
+            port = ""
+        if port or not _on_the_internet(host):
+            host = "https://" + host             # can't be guessed: keep it
+    return host + path, port
 
 
 def _join_server_url(host, port):
-    """('127.0.0.1', '8765') -> 'http://127.0.0.1:8765'. '' when no host."""
-    host = (host or "").strip().rstrip("/")
-    port = (port or "").strip() or _DEFAULT_PARK_PORT
+    """('127.0.0.1', '8765') -> 'http://127.0.0.1:8765'. '' when no host.
+
+    With no port, a website's name means its secure door, as it does in a
+    browser and in the game; anything else means the park's usual port."""
+    scheme, host, typed, path = _take_apart(host)
     if not host:
         return ""
-    if "://" in host:                            # someone pasted a full URL
-        scheme, host = host.split("://", 1)
-        host = host.split("/", 1)[0]
-    else:
-        scheme = "http"
-    if ":" in host and not host.startswith("["):
-        host = host.split(":", 1)[0]             # port typed into host box
-    return "%s://%s:%s" % (scheme, host, port)
+    port = (port or "").strip() or typed
+    if not scheme:
+        scheme = "https" if not port and _on_the_internet(host) else "http"
+    port = port or ("443" if scheme == "https" else _DEFAULT_PARK_PORT)
+    return "%s://%s:%s%s" % (scheme, host, port, path)
 
 
 class ParkSettingsDialog(wx.Dialog):
@@ -216,14 +242,14 @@ class ParkSettingsDialog(wx.Dialog):
 
         _host0, _port0 = _split_server_url(self.cfg.get("park_server", ""))
         self.server_label = wx.StaticText(
-            panel, label="Server a&ddress (name or IP, e.g. 127.0.0.1):")
+            panel, label="Server a&ddress (like 127.0.0.1, or example.com/park):")
         outer.Add(self.server_label, 0, wx.LEFT, 8)
         self.server_field = wx.TextCtrl(panel, value=_host0)
         self.server_field.SetName("Server address")
         outer.Add(self.server_field, 0, wx.EXPAND | wx.ALL, 8)
 
         self.port_label = wx.StaticText(
-            panel, label="Server p&ort (the server prints it; usually 8765):")
+            panel, label="Server p&ort (leave empty unless you were given one):")
         outer.Add(self.port_label, 0, wx.LEFT, 8)
         self.port_field = wx.TextCtrl(panel, value=_port0)
         self.port_field.SetName("Server port")
@@ -349,8 +375,8 @@ class ParkSettingsDialog(wx.Dialog):
                 "park, so nothing is stored here." + os.linesep + os.linesep
                 + ("Press Verify connection to check it's reachable."
                    if url else
-                   "Enter the address and port the server prints when it "
-                   "starts, and the password it was given."))
+                   "Enter the address you were given, the port if there is "
+                   "one, and this kin's password."))
             return
         if not self._sharing():
             self.status.SetValue(
