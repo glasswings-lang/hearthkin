@@ -168,6 +168,26 @@ check("a kin that's unticked keeps the heartbeat it had",
       got("Sorrel")["every_minutes"] == 180 and "shared" not in got("Sorrel")
       and got("Fennel")["every_minutes"] == 60)
 
+# ---- a tool switched on reaches its person on Telegram and Discord
+from tools._buckets import speaker_tools  # noqa: E402
+from tools._person_settings import operator_ids  # noqa: E402
+put("Bracken", telegram={"user_tools": {"1": ["read_file"], "2": ["read_file"]},
+                         "user_is_operator": {"1": True}, "bot_token": "keep"})
+kp.save_kin_tools("Bracken", ["read_file"])
+S.give_tool("Bracken", "set_wakeup")
+tg = kp.load_agent_config("Bracken")["telegram"]
+check("a tool switched on works when its person talks to the kin there",
+      operator_ids(tg, "telegram") == {"1"} and "set_wakeup" in speaker_tools(
+          kp.load_kin_tools("Bracken"), [], tg["user_tools"]["1"], is_me=True),
+      tg)
+check("...and nobody else is given it", tg["user_tools"]["2"] == ["read_file"])
+check("...and nothing else there is touched", tg["bot_token"] == "keep")
+put("Bracken", telegram=dict(tg, user_tools={"1": ["read_file"], "2": []}))
+S.give_tool("Bracken", "note")
+check("one they've unticked for themselves since stays unticked", kp.load_agent_config(
+    "Bracken")["telegram"]["user_tools"]["1"] == ["note", "read_file"])
+check("a kin with nobody there is no trouble", kp.tick_for_me("Tansy", ["note"]) == [])
+
 # ---- parks
 S.save_parks([("The = big  park", "https://example.com:443/park"),
               ("Home", "http://127.0.0.1:8765")])

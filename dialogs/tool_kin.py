@@ -22,9 +22,10 @@ class ToolKinDialog(wx.Dialog):
         self.kin_ticks = KinTicks(
             self, [(k, "", has) for k, has in self._had.items()],
             label=f"K&in who have {tool}:", all_label="Tick &all the kin",
-            hint=f"(Only {tool}, not your other tools. The same tick as on each kin's own Tools tab. Who may lead a "
-                 "kin to use it on Telegram and Discord is still set for each "
-                 "person there.)",
+            hint=f"(Only {tool}, not your other tools. The same tick as on each kin's own Tools tab. Ticking a kin "
+                 "gives it the tool with you on Telegram and Discord, too, if "
+                 "you're set as This is me there. For anybody else, it's still "
+                 "ticked in their own window.)",
             hint_name="What ticking a kin does", at_least=1)
         self.kin_ticks.add_to(outer)
         row = wx.BoxSizer(wx.HORIZONTAL)

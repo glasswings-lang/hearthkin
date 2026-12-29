@@ -263,8 +263,11 @@ def who_has_tool(tool):
 
 
 def give_tool(kin, tool, have=True):
-    """Tick or untick one tool for one kin, leaving the rest as they are."""
+    """Tick or untick one tool for one kin, leaving the rest as they are. On for
+    a kin is on for its person too, wherever they talk to it."""
     import tool_list
+    if have:
+        kp.tick_for_me(kin, [tool])
     if tool in tool_list.having("moment"):
         cfg = kp.load_agent_config(kin)
         off = set(cfg.get("proactive_tools_off") or []) - {tool}

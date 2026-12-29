@@ -9,6 +9,7 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 - **Wake-ups, heartbeats and parks can be set up once and ticked for the kin they're for** (`shared_kin.py`). Nothing is global: each kin keeps its own copy in its own settings, so what runs them is untouched. Copies of a shared wake-up or heartbeat carry one `shared` id, and one counts as shared only while it also says the same thing; a copy changed some other way has split off and is left alone unless ticked. Not shared: a wake-up's `model` and `destinations`, a heartbeat's `destination` and `allowed_destinations`, and every park password.
 - **Tools → Parks and who goes there** (`dialogs/parks.py`, `person-only/parks.md`): saved names and addresses, and which kin go to each. A changed address moves everyone who goes there. A password is asked for only when the kin's own doesn't work.
 - **Which kin have this tool** (Tools tab, `dialogs/tool_kin.py`): tick one tool for every kin at once.
+- **A tool switched on for a kin is ticked for "This is me" on Telegram and Discord too** (`kin_persistence.tick_for_me`). Each person's tick list there is as old as the day they were added, so a newer tool was on in the Tools tab and missing wherever its person talked to the kin.
 - The park connection test tells a wrong password from a park that isn't there (`GameHost.try_door`).
 - Pinned by `tests/test_shared_kin.py` and `tests/test_shared_kin_windows.py`.
 

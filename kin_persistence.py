@@ -7687,6 +7687,34 @@ def person_levels_to_ticks(name):
             return 0
     return changed
 
+def tick_for_me(name, tools, by="hearthkin"):
+    """Tools just switched on for a kin are ticked for "This is me" too, on
+    Telegram and Discord. Each person there has a tick list of their own, made
+    when they were added, so a tool newer than the list was on in the Tools tab
+    and still missing wherever its person talked to it. (29 Dec 2026: a kin was
+    told it had the wake-up tools, said it didn't, and was right.) Only at the
+    moment of switching on, so one unticked for yourself later stays unticked,
+    and never for anybody else. Returns the surfaces it changed."""
+    from tools._person_settings import operator_ids
+    cfg = load_agent_config(name) or {}
+    changed = []
+    for surface in ("telegram", "discord"):
+        sec = cfg.get(surface)
+        people = sec.get("user_tools") if isinstance(sec, dict) else None
+        if not isinstance(people, dict):
+            continue
+        new = dict(people)
+        for uid in operator_ids(sec, surface):
+            if isinstance(new.get(uid), list):
+                new[uid] = sorted(set(new[uid]) | set(tools))
+        if new != people:
+            cfg[surface] = dict(sec, user_tools=new)
+            changed.append(surface)
+    if changed:
+        save_agent_config(name, cfg, by=by)
+    return changed
+
+
 def wake_off_choices(enabled, off, proactive_on=()):
     """The names offered in "Leave these tools out of scheduled wake-ups and
     heartbeats" (both, since 10 Dec 2026):

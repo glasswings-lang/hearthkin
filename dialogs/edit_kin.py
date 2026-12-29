@@ -17,6 +17,7 @@ import llm_backend
 import shared_kin
 import tools as kin_tools
 from kin_persistence import (
+    proactive_on_for, tick_for_me,
     DEFAULT_TELEGRAM_CONFIG, DEFAULT_DISCORD_CONFIG, DEFAULT_AGENT_CONFIG,
     DEFAULT_BASE_PROMPT, DEFAULT_DISTILL_PROMPT, APP_PROMPT_REGISTRY,
     live_distill_bookmark,
@@ -5686,10 +5687,14 @@ class EditKinDialog(wx.Dialog):
         enabled = [t for t in ticked if t not in kin_tools._PROACTIVE_TOOLS]
         pro_off = sorted(t for t in self._tool_names
                          if t in kin_tools._PROACTIVE_TOOLS and t not in ticked)
+        had = set(load_kin_tools(self.kin)) | set(
+            proactive_on_for(load_agent_config(self.kin)))
         if pro_off != sorted(self.cfg.get("proactive_tools_off") or []):
             self._save_param("proactive_tools_off", pro_off)
         try:
             save_kin_tools(self.kin, enabled)
+            if set(ticked) - had and tick_for_me(self.kin, set(ticked) - had):
+                self.cfg = load_agent_config(self.kin)
         except Exception as e:
             wx.MessageBox(
                 f"Could not save tools allowlist for {self.kin!r}:\n\n{e}",
