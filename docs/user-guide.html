@@ -197,7 +197,7 @@
 
 <p>You can chat with a kin one-on-one, or set up a <strong>room</strong> where two or more kin take turns speaking with you and each other. Kin can optionally call <strong>tools</strong> — things like reading and writing files, fetching web pages, running shell commands, or scheduling themselves to wake up at a specific time. Some surfaces are remote: a kin can run a <strong>Telegram bot</strong> so you can talk to it from your phone, and <strong>scheduled wake-ups</strong> can fire the kin off on its own at set times.</p>
 
-<p>The default backend is <a href="https://ollama.ai">Ollama</a>, which runs models on your own machine — no conversation data leaves your computer. You can also give a kin a hosted model instead. <a href="https://openrouter.ai">OpenRouter</a> is built in, and you can add other online services yourself (see <a href="#providers">Adding online AI services</a>). When a kin uses a hosted model, its conversation goes over the internet to that service.</p>
+<p>The default backend is <a href="https://ollama.com">Ollama</a>, which runs models on your own machine — no conversation data leaves your computer. You can also give a kin a hosted model instead. <a href="https://openrouter.ai">OpenRouter</a> is built in, and you can add other online services yourself (see <a href="#providers">Adding online AI services</a>). When a kin uses a hosted model, its conversation goes over the internet to that service.</p>
 
 <h2 id="install">Installing Hearthkin</h2>
 
@@ -205,7 +205,7 @@
 
 <ul>
   <li>Windows 10 or later. (Linux and macOS will run the chat path; some Windows-specific niceties — Task Scheduler integration for wake-ups, the no-window console flag for shell exec — won't apply, but nothing crashes.)</li>
-  <li><a href="https://ollama.ai">Ollama</a> installed and running, with at least one model pulled. <code>ollama pull qwen2.5:7b-instruct</code> is a reasonable starting model that runs comfortably on most modern laptops.</li>
+  <li><a href="https://ollama.com">Ollama</a> installed and running, with at least one model pulled. <code>ollama pull qwen2.5:7b-instruct</code> is a reasonable starting model that runs comfortably on most modern laptops.</li>
   <li>Enough RAM/VRAM for the model you intend to run. 7B–8B models work on most laptops; 70B models need a workstation-class GPU.</li>
   <li>Python 3.10 or later — <strong>only if you install from source</strong> (Option C below). The Windows installer and portable executable bundle Python themselves, so you don't need a separate Python install for those.</li>
 </ul>

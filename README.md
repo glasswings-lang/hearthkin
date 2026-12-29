@@ -31,7 +31,7 @@ turns alongside you.
 
 Core ideas:
 
-- **Local first.** Default backend is [Ollama](https://ollama.ai),
+- **Local first.** Default backend is [Ollama](https://ollama.com),
   running models on your own machine — or on another machine on your
   network (point a kin at a remote Ollama host, e.g. a dedicated
   inference box). No conversation data leaves your control unless you
@@ -88,7 +88,7 @@ currently-intentional quirks — see [`ROADMAP.md`](ROADMAP.md).
 - Windows 10 or later (Linux/macOS will run the chat path; wake-ups and
   some Windows-specific niceties won't)
 - Python 3.10 or later
-- [Ollama](https://ollama.ai) installed and running, with at least one
+- [Ollama](https://ollama.com) installed and running, with at least one
   model pulled (`ollama pull qwen2.5:7b-instruct` is a reasonable
   default)
 - Enough RAM/VRAM for whatever model you want to run. 7B–8B models run

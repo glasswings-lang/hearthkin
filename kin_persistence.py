@@ -539,7 +539,7 @@ DEFAULT_CONFIG = {
     "user_name": "",
     # On launch, Hearthkin probes the configured Ollama host for the
     # daemon; if nothing answers, it pops a one-time advisory pointing
-    # the user at ollama.ai. Users running OpenRouter-only setups (no
+    # the user at ollama.com. Users running OpenRouter-only setups (no
     # local models) tick "don't show again" in the dialog, which sets
     # this to True and silences the check.
     "ollama_warning_dismissed": False,

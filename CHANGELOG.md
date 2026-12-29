@@ -22,6 +22,10 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 - **`tool_list.py` has a row for every tool**, and the registry, the old levels, what works on a wake-up, what needs vision and what a kin is told it did all come from it. They were eight lists typed by hand, and a tool missed from one went quietly missing somewhere. `tests/test_tool_list.py` asks every surface for real, and fails for a list of tools anywhere else.
 
+### Fixed (29 Dec 2026)
+
+- **"Ollama not detected" came up for people whose kin don't use Ollama.** It asked one address, whatever the kin ran on. Now only the machines a kin's own model runs on are asked (`model_utils.ollama_machines_needed`), and it says which kin can't reply and why, not that a program is missing. Pinned by `tests/test_ollama_missing.py`.
+
 ## v0.14.0 — 2026-12-29
 
 ### A park can share a website (29 Dec 2026)

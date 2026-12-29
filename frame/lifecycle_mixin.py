@@ -577,97 +577,38 @@ class LifecycleMixin:
             pass
 
     def _check_ollama_on_startup(self):
-        """Background-thread probe of the configured Ollama host's
-        /api/tags endpoint. If it responds, Ollama is up and we say
-        nothing. If it doesn't, we post the advisory dialog to the UI
-        thread via wx.CallAfter.
+        """In the background: is each Ollama machine a kin needs answering?
 
-        Short timeout (5s — matches the Test Ollama host button) so a
-        sleepy network stack doesn't keep this thread alive past the
-        user's normal startup window, while still tolerating the Wi-Fi
-        round-trip to a remote daemon on another machine. We do not
-        retry — startup is exactly the moment to mention it; later
-        prompts would feel intrusive."""
-        ok = False
+        It used to ask one address, whatever the kin ran on, so somebody whose
+        kin all run on online services was told at every start that Ollama was
+        missing (the person, 29 Dec 2026). Only machines a kin's own model runs
+        on are asked now, and nothing is said if none is needed. Five seconds
+        each: long enough for another computer over Wi-Fi. Asked once; startup
+        is the moment to mention it."""
+        from model_utils import ollama_machines_needed, ollama_answers
         try:
-            from llm_backend import _resolve_ollama_host
-            host = _resolve_ollama_host()
+            missing = {url: kin for url, kin in ollama_machines_needed().items()
+                       if not ollama_answers(url)}
         except Exception:
-            host = "http://localhost:11434"
-        try:
-            req = urllib.request.Request(host + "/api/tags")
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                ok = (200 <= resp.status < 300)
-        except Exception:
-            ok = False
-        if not ok:
-            wx.CallAfter(self._show_ollama_missing_dialog, host)
-
-    def _show_ollama_missing_dialog(self, host="http://localhost:11434"):
-        """Friendly first-run advisory when Ollama isn't responding.
-        Two action paths: open the Ollama download page, or dismiss.
-        Optional 'don't show again' checkbox sets a config flag so
-        the probe stops nagging users who only use OpenRouter or who
-        intentionally launch Hearthkin without Ollama.
-
-        `host` is the URL we actually probed (default localhost) so
-        the message can name the real address — important when the
-        user has Hearthkin pointed at a remote daemon and the failure
-        might be 'remote unreachable' rather than 'no Ollama
-        installed.'"""
-        if self._closing:
             return
-        # Belt-and-suspenders: if the user dismissed between probe-
-        # fire and CallAfter delivery (unlikely but possible), skip.
-        if self.config.get("ollama_warning_dismissed", False):
+        if missing:
+            wx.CallAfter(self._show_ollama_missing_dialog, missing)
+
+    def _show_ollama_missing_dialog(self, missing):
+        """Say which kin can't reply, and why. `missing` is {address: [(kin,
+        model), ...]} for each machine that didn't answer."""
+        if self._closing or self.config.get("ollama_warning_dismissed", False):
             return
-        title = "Ollama not detected"
-        is_remote = "localhost" not in host and "127.0.0.1" not in host
-        if is_remote:
-            msg = (
-                f"Hearthkin couldn't reach Ollama at {host}.\n\n"
-                "This kin is pointed at a remote Ollama machine. That "
-                "machine may be off, asleep, or unreachable on the "
-                "network; the Ollama service there may not be running; "
-                "or the saved address may be wrong.\n\n"
-                "You can still use kin routed through OpenRouter if you "
-                "have an API key set up (File → Preferences → "
-                "Connections).\n\n"
-                "To check or change the machine: click \"Kin settings…\" "
-                "next to the kin dropdown, go to the Model tab, click "
-                "\"Change model…\", then \"Manage machines…\" — that "
-                "dialog has a \"Test connection\" button."
-            )
-        else:
-            msg = (
-                f"Hearthkin couldn't reach Ollama at {host}.\n\n"
-                "Ollama runs the local language models Hearthkin talks to "
-                "by default. Without it, kin using local models won't be "
-                "able to reply — though you can still use kin routed "
-                "through OpenRouter if you have an API key set up under "
-                "File → Preferences → Connections.\n\n"
-                "Open the download page to grab Ollama from ollama.ai. "
-                "After installing, open a Command Prompt and pull at "
-                "least one model — for example:\n\n"
-                "    ollama pull qwen2.5:7b-instruct"
-            )
+        from model_utils import ollama_missing_words
+        title, msg, here = ollama_missing_words(missing)
         try:
             dlg = wx.RichMessageDialog(
                 self, msg, title,
-                style=wx.OK | wx.CANCEL | wx.ICON_INFORMATION,
-            )
-            # The action button differs by cause. For a local miss,
-            # "download Ollama" is the fix. For an unreachable remote
-            # machine it is not — installing Ollama here does nothing
-            # for a Mac that's asleep — so the button goes where the
-            # machine is actually configured: the kin's Settings.
-            dlg.SetOKLabel(
-                "&Open kin settings" if is_remote else "&Open download page")
+                style=wx.OK | wx.CANCEL | wx.ICON_INFORMATION)
+            # Getting Ollama is no help when it's another computer that's asleep.
+            dlg.SetOKLabel("&Get Ollama" if here else "&Open kin settings")
             dlg.SetCancelLabel("&Not now")
-            dlg.ShowCheckBox(
-                "&Don't show this again "
-                "(I'm using OpenRouter only or know what I'm doing)"
-            )
+            dlg.ShowCheckBox("&Don't tell me this again")
             result = dlg.ShowModal()
             if dlg.IsCheckBoxChecked():
                 self.config["ollama_warning_dismissed"] = True
@@ -676,29 +617,15 @@ class LifecycleMixin:
                 except Exception:
                     pass
             if result == wx.ID_OK:
-                if is_remote:
-                    # CallAfter so this modal is fully gone before the
-                    # Settings dialog opens on top of it.
-                    try:
-                        wx.CallAfter(self._on_edit_kin, None)
-                    except Exception:
-                        pass
+                if here:
+                    import webbrowser
+                    webbrowser.open("https://ollama.com/download")
                 else:
-                    try:
-                        import webbrowser
-                        webbrowser.open("https://ollama.ai/download")
-                    except Exception:
-                        pass
+                    # After this window is gone, or the settings open under it.
+                    wx.CallAfter(self._on_edit_kin, None)
             dlg.Destroy()
         except Exception:
-            # Last-resort fallback — any wx.RichMessageDialog quirk
-            # shouldn't cost the user the warning entirely.
-            try:
-                wx.MessageBox(
-                    msg, title, wx.OK | wx.ICON_INFORMATION, parent=self,
-                )
-            except Exception:
-                pass
+            wx.MessageBox(msg, title, wx.OK | wx.ICON_INFORMATION, self)
 
     def _announce_minimized_to_taskbar(self):
         """Same idea as the tray version, but for the case where the

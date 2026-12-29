@@ -471,3 +471,68 @@ def find_annotated(clean_name, annotated_list):
         if strip_model_annotation(s) == clean_name:
             return s
     return clean_name
+
+
+# ---- which Ollama machines the kin need (29 Dec 2026) ----------------------
+
+def ollama_machines_needed():
+    """{address: [(kin, model), ...]} for every kin whose own model runs on an
+    Ollama machine. Kin on online services need none, and aren't in it."""
+    import llm_backend as lb
+    from kin_persistence import (list_agents, load_agent_config,
+                                 resolve_kin_ollama_host)
+    out = {}
+    for kin in list_agents():
+        cfg = load_agent_config(kin) or {}
+        model = strip_model_annotation(cfg.get("model") or "").strip()
+        if not model or lb.is_hosted_model(model):
+            continue
+        url = (resolve_kin_ollama_host(cfg.get("ollama_host_name", ""))
+               or lb._resolve_ollama_host())
+        out.setdefault(url.rstrip("/"), []).append((kin, model))
+    return out
+
+
+def ollama_answers(url, timeout=5):
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url + "/api/tags", timeout=timeout) as r:
+            return 200 <= r.status < 300
+    except Exception:
+        return False
+
+
+def ollama_missing_words(missing):
+    """(title, message, whether it's this computer's own Ollama that's missing)
+    for machines that didn't answer."""
+    from kin_persistence import load_ollama_hosts
+    names = {u.rstrip("/"): n for n, u in load_ollama_hosts()}
+
+    def together(kin):
+        kin = [k for k, _m in kin]
+        return kin[0] if len(kin) == 1 else (
+            ", ".join(kin[:-1]) + " and " + kin[-1])
+    parts, here = [], False
+    for url, kin in missing.items():
+        who = together(kin)
+        if "localhost" in url or "127.0.0.1" in url:
+            here = True
+            parts.append(
+                f"{who} can't reply right now. Their model runs on this "
+                "computer, in a program called Ollama, and it isn't answering.\n\n"
+                "If you have Ollama, start it. If you don't, get it from "
+                "ollama.com, then open a Command Prompt and type:\n\n"
+                + "\n".join(f"    ollama pull {m}"
+                            for m in sorted({m for _k, m in kin})))
+        else:
+            at = f"{names[url]} ({url})" if url in names else url
+            parts.append(
+                f"{who} can't reply right now. Their model runs on another "
+                f"computer, {at}, and it isn't answering. It may be off or "
+                "asleep, or Ollama may not be running there.")
+    parts.append("Or a kin can use an online service instead: Kin settings, "
+                 "Model & generation tab, Change model.")
+    everybody = [k for kin in missing.values() for k in kin]
+    title = (f"{everybody[0][0]} can't reply right now" if len(everybody) == 1
+             else "Some kin can't reply right now")
+    return title, "\n\n".join(parts), here
