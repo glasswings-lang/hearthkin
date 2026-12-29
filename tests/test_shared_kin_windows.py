@@ -179,9 +179,33 @@ kp.save_kin_tools("Bracken", ["read_file"])
 kp.save_kin_tools("Fennel", ["read_file", "set_wakeup"])
 dlg = ToolKinDialog(None, "set_wakeup")
 had = dlg.kin_ticks.ticked()
+check("the window says which tool it's about", "set_wakeup" in dlg.GetTitle()
+      and "set_wakeup" in dlg.kin_ticks.label.GetLabel())
 dlg.kin_ticks._on_all(None)
-dlg.save()
+line = dlg.said(dlg.save())
 dlg.Destroy()
+check("saving says which tool, and who got it",
+      line == "set_wakeup is on for Bracken and Sorrel now.", line)
+dlg = ToolKinDialog(None, "set_wakeup")
+check("saving with nothing changed says that",
+      dlg.said(dlg.save()) == "Nothing changed for set_wakeup.")
+dlg.Destroy()
+
+
+class ToolTab:
+    _name_tool_btn = EK.EditKinDialog._name_tool_btn
+
+
+tab = ToolTab()
+from dialogs._shared import TickList  # noqa: E402
+tab._tool_names = ["read_file", "set_wakeup"]
+tab.tool_list = TickList(holder, "Tools", tab._tool_names)
+tab.tool_kin_btn = wx.Button(holder, label="")
+tab.tool_list.Bind(wx.EVT_LIST_ITEM_SELECTED, tab._name_tool_btn)
+tab.tool_list.SetSelection(1)
+check("the button names the tool you're on",
+      tab.tool_kin_btn.GetLabel() == "&Which kin have set_wakeup…",
+      tab.tool_kin_btn.GetLabel())
 check("one tool, given to every kin at once, their others left alone",
       had == ["Fennel"] and all("set_wakeup" in kp.load_kin_tools(k) for k in KIN)
       and "read_file" in kp.load_kin_tools("Bracken"))

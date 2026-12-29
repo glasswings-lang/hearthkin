@@ -1484,6 +1484,11 @@ class EditKinDialog(wx.Dialog):
             self.tool_kin_btn = wx.Button(
                 host, label="&Which kin have this tool…")
             self.tool_kin_btn.Bind(wx.EVT_BUTTON, self._on_tool_kin)
+            # It's about one tool, the one you're on in the list, so it says
+            # which. (29 Dec 2026: three were ticked, the button pressed once,
+            # and nothing said that only the last had gone to the other kin.)
+            self.tool_list.Bind(wx.EVT_LIST_ITEM_SELECTED, self._name_tool_btn)
+            self._name_tool_btn()
             _tool_widgets.append(self.tool_kin_btn)
 
         if not available:
@@ -5645,6 +5650,14 @@ class EditKinDialog(wx.Dialog):
                 self if alive else None,
             )
 
+    def _name_tool_btn(self, event=None):
+        i = self.tool_list.GetSelection()
+        if 0 <= i < len(self._tool_names):
+            self.tool_kin_btn.SetLabel(
+                f"&Which kin have {self._tool_names[i]}…")
+        if event is not None:
+            event.Skip()
+
     def _on_tool_kin(self, _event):
         """Give the tool picked in the list to other kin, or take it away."""
         i = self.tool_list.GetSelection()
@@ -5656,9 +5669,7 @@ class EditKinDialog(wx.Dialog):
             changed = dlg.save()
             self.cfg = load_agent_config(self.kin)
             self.tool_list.Check(i, self.kin in dlg.kin_ticks.ticked())
-            if changed:
-                self.frame._set_status(
-                    f"{dlg.tool} changed for " + ", ".join(changed))
+            self.frame._set_status(dlg.said(changed), speak=True)
         dlg.Destroy()
 
     def _on_tool_toggle(self, name=None):

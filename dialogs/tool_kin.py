@@ -21,8 +21,8 @@ class ToolKinDialog(wx.Dialog):
         outer = wx.BoxSizer(wx.VERTICAL)
         self.kin_ticks = KinTicks(
             self, [(k, "", has) for k, has in self._had.items()],
-            label="K&in who have this tool:", all_label="Tick &all the kin",
-            hint="(The same tick as on each kin's own Tools tab. Who may lead a "
+            label=f"K&in who have {tool}:", all_label="Tick &all the kin",
+            hint=f"(Only {tool}, not your other tools. The same tick as on each kin's own Tools tab. Who may lead a "
                  "kin to use it on Telegram and Discord is still set for each "
                  "person there.)",
             hint_name="What ticking a kin does", at_least=1)
@@ -35,6 +35,17 @@ class ToolKinDialog(wx.Dialog):
         row.Add(wx.Button(self, wx.ID_CANCEL, label="&Cancel"))
         outer.Add(row, flag=wx.EXPAND | wx.ALL, border=8)
         self.SetSizer(outer)
+
+    def said(self, changed):
+        """What saving did, for saying out loud."""
+        def names(kin):
+            return kin[0] if len(kin) == 1 else (
+                ", ".join(kin[:-1]) + " and " + kin[-1])
+        on = [k for k in changed if not self._had[k]]
+        off = [k for k in changed if self._had[k]]
+        parts = ([f"{self.tool} is on for {names(on)} now."] if on else []) + (
+            [f"{self.tool} is off for {names(off)} now."] if off else [])
+        return " ".join(parts) or f"Nothing changed for {self.tool}."
 
     def save(self):
         """Only the kin whose tick changed are written. Returns them."""
