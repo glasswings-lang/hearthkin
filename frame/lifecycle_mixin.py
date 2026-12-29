@@ -601,31 +601,22 @@ class LifecycleMixin:
             return
         from model_utils import ollama_missing_words
         title, msg, here = ollama_missing_words(missing)
-        try:
-            dlg = wx.RichMessageDialog(
-                self, msg, title,
-                style=wx.OK | wx.CANCEL | wx.ICON_INFORMATION)
-            # Getting Ollama is no help when it's another computer that's asleep.
-            dlg.SetOKLabel("&Get Ollama" if here else "&Open kin settings")
-            dlg.SetCancelLabel("&Not now")
-            dlg.ShowCheckBox("&Don't tell me this again")
-            result = dlg.ShowModal()
-            if dlg.IsCheckBoxChecked():
-                self.config["ollama_warning_dismissed"] = True
-                try:
-                    atomic_write_json(CONFIG_FILE, self.config)
-                except Exception:
-                    pass
-            if result == wx.ID_OK:
-                if here:
-                    import webbrowser
-                    webbrowser.open("https://ollama.com/download")
-                else:
-                    # After this window is gone, or the settings open under it.
-                    wx.CallAfter(self._on_edit_kin, None)
-            dlg.Destroy()
-        except Exception:
-            wx.MessageBox(msg, title, wx.OK | wx.ICON_INFORMATION, self)
+        from dialogs.ollama_missing import OllamaMissingDialog
+        dlg = OllamaMissingDialog(self, title, msg, here)
+        does = dlg.ShowModal() == wx.ID_OK
+        never = dlg.never.GetValue()
+        dlg.Destroy()
+        if never:
+            self.config["ollama_warning_dismissed"] = True
+            try:
+                atomic_write_json(CONFIG_FILE, self.config)
+            except Exception:
+                pass
+        if does and here:
+            import webbrowser
+            webbrowser.open("https://ollama.com/download")
+        elif does:
+            self._on_edit_kin(None)
 
     def _announce_minimized_to_taskbar(self):
         """Same idea as the tray version, but for the case where the

@@ -17,4 +17,4 @@ this file by hand on master defeats the whole point of the indirection
 and re-introduces the drift bug it was created to prevent.
 """
 
-__version__ = "0.0.0-dev"
+__version__ = "0.14.1-shared3"

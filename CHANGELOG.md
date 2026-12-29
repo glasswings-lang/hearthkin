@@ -24,7 +24,7 @@ All notable changes to Hearthkin. Dates are when the tag landed on master; entri
 
 ### Fixed (29 Dec 2026)
 
-- **"Ollama not detected" came up for people whose kin don't use Ollama.** It asked one address, whatever the kin ran on. Now only the machines a kin's own model runs on are asked (`model_utils.ollama_machines_needed`), and it says which kin can't reply and why, not that a program is missing. Pinned by `tests/test_ollama_missing.py`.
+- **"Ollama not detected" came up for people whose kin don't use Ollama.** It asked one address, whatever the kin ran on. Now only the machines a kin's own model runs on are asked (`model_utils.ollama_machines_needed`), and it says which kin can't reply and why, not that a program is missing. Its check box and its second button had never appeared: making the window failed every time, and a plain message came up instead (`dialogs/ollama_missing.py`). Pinned by `tests/test_ollama_missing.py` and `tests/test_ollama_missing_window.py`.
 
 ## v0.14.0 — 2026-12-29
 
