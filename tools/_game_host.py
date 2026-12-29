@@ -302,15 +302,34 @@ class GameHost:
         if not srv:
             return False, "No park server configured for this kin."
         url, password, player = srv
+        how, msg = self.try_door(url, password)
+        return how == "in", (
+            f"Connected to {url}. This kin will play as {player}."
+            if how == "in" else msg)
+
+    def try_door(self, url, password):
+        """(how, message): "in", "password" (it's there, and didn't take that
+        one) or "away" (nothing answered as a park should). The last two are put
+        right in different places, so they're told apart."""
+        import urllib.error
+        import urllib.parse
         try:
-            import urllib.parse
             q = urllib.parse.urlencode({"password": password})
             data = self._server_get(url, "/ping?" + q)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                return "password", (f"The park at {url} is there, but it didn't "
+                               "take that password.")
+            if e.code == 429:
+                return "away", ("Too many wrong passwords. The park at "
+                               f"{url} will listen again in ten minutes.")
+            return "away", f"Couldn't reach the park at {url} — {e}"
         except Exception as e:
-            return False, f"Couldn't reach {url} — {e}"
+            return "away", f"Couldn't reach {url} — {e}"
         if data.get("ok"):
-            return True, f"Connected to {url}. This kin will play as {player}."
-        return False, f"{url} answered, but refused: {data.get('error', '?')}"
+            return "in", f"Connected to {url}."
+        return "password", (f"{url} answered, but refused: "
+                            f"{data.get('error', '?')}")
 
     def reachable(self, agent_name):
         """Can this kin's park actually be played right now? ``(ok, detail)``.

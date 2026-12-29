@@ -14,6 +14,7 @@ import wx.lib.scrolledpanel as scrolled
 
 import cron_helpers
 import llm_backend
+import shared_kin
 import tools as kin_tools
 from kin_persistence import (
     DEFAULT_TELEGRAM_CONFIG, DEFAULT_DISCORD_CONFIG, DEFAULT_AGENT_CONFIG,
@@ -5120,6 +5121,8 @@ class EditKinDialog(wx.Dialog):
                     if quiet > 0 else "")
             import heartbeat_clock
             _times = heartbeat_clock.fixed_times(hb)
+            _with = [k for k, how in shared_kin.who_beats(hb, self.kin).items()
+                     if how == "on"]
             when = (f"at {', '.join(_times)}" if _times else
                     f"every {hb.get('every_minutes', 120)} min, "
                     f"{hb.get('active_start', '09:00')}–"
@@ -5134,6 +5137,7 @@ class EditKinDialog(wx.Dialog):
             txt = (
                 f"Proactive heartbeat: ON — {when}{wait}{brings}, "
                 f"reach-outs to {where}."
+                + (f" Shared with {', '.join(_with)}." if _with else "")
             )
         try:
             self._heartbeat_note.SetValue(txt)
@@ -5145,8 +5149,20 @@ class EditKinDialog(wx.Dialog):
         dlg = HeartbeatSettingsDialog(
             self, kin=self.kin, heartbeat=self.cfg.get("heartbeat") or {})
         if dlg.ShowModal() == wx.ID_OK:
-            self._save_param("heartbeat", dlg.get_heartbeat())
+            beat, changed, failed = shared_kin.share_heartbeat(
+                self.cfg.get("heartbeat") or {}, dlg.get_heartbeat(),
+                dlg.get_kin(), self.kin)
+            self._save_param("heartbeat", beat)
             self._refresh_heartbeat_note()
+            if changed:
+                self.frame._set_status(
+                    "Heartbeat saved for " + ", ".join([self.kin] + changed))
+            if failed:
+                wx.MessageBox(
+                    "This heartbeat couldn't be saved for " + ", ".join(failed)
+                    + ". It's saved for the others. The details are in "
+                    "~/.hearthkin/logs/save_failures.log.",
+                    "Not saved for everyone", wx.OK | wx.ICON_WARNING, self)
         dlg.Destroy()
 
     def _on_cron_list_char(self, event):
@@ -5247,20 +5263,42 @@ class EditKinDialog(wx.Dialog):
                        if isinstance(d, int) and 0 <= d <= 6]
                 if _ds and len(_ds) < 7:
                     _dl = " " + ", ".join(_ds)
-            labels.append(f"{marker} {time_str}{_dl}{_on} — {prompt}")
+            # A shared one says who with.
+            _sw = shared_kin.shared_with(entry, self.kin)
+            _sh = (" (shared with " + (", ".join(_sw[:-1]) + " and "
+                   if len(_sw) > 1 else "") + _sw[-1] + ")") if _sw else ""
+            labels.append(f"{marker} {time_str}{_dl}{_on}{_sh} — {prompt}")
         _prev_idx = self.cron_listbox.GetSelection()
         rebuild_listbox(self.cron_listbox, labels, saved_index=_prev_idx)
 
     def _on_cron_add(self, event):
         dlg = CronEntryDialog(self, kin=self.kin)
         if dlg.ShowModal() == wx.ID_OK:
-            new_entry = dlg.get_entry()
-            entries = list(self.cfg.get("cron_entries") or [])
-            entries.append(new_entry)
-            self._save_param("cron_entries", entries)
-            self._refresh_cron_listbox()
-            self._sync_cron_schtasks()
+            self._save_wake_up(None, dlg)
         dlg.Destroy()
+
+    def _save_wake_up(self, idx, dlg):
+        """Save an edited wake-up (idx None: a new one) for every kin ticked."""
+        entries = list(self.cfg.get("cron_entries") or [])
+        before = entries[idx] if idx is not None else {}
+        mine, others = dlg.get_kin()
+        entry, changed, failed = shared_kin.share(
+            before, dlg.get_entry(), others, self.kin)
+        if idx is None:
+            entries += [entry] if mine else []
+        else:
+            entries[idx:idx + 1] = [entry] if mine else []
+        self._save_param("cron_entries", entries)
+        if not mine:
+            shared_kin.let_go(entry, self.kin)
+        self._refresh_cron_listbox()
+        self._sync_cron_schtasks(also=changed)
+        if failed:
+            wx.MessageBox(
+                "This wake-up couldn't be saved for " + ", ".join(failed)
+                + ". It's saved for the others. The details are in "
+                "~/.hearthkin/logs/save_failures.log.",
+                "Not saved for everyone", wx.OK | wx.ICON_WARNING, self)
 
     def _on_cron_edit(self, event):
         idx = self.cron_listbox.GetSelection()
@@ -5276,10 +5314,7 @@ class EditKinDialog(wx.Dialog):
         existing = entries[idx] if isinstance(entries[idx], dict) else {}
         dlg = CronEntryDialog(self, kin=self.kin, entry=existing)
         if dlg.ShowModal() == wx.ID_OK:
-            entries[idx] = dlg.get_entry()
-            self._save_param("cron_entries", entries)
-            self._refresh_cron_listbox()
-            self._sync_cron_schtasks()
+            self._save_wake_up(idx, dlg)
         dlg.Destroy()
 
     def _on_cron_remove(self, event):
@@ -5293,19 +5328,38 @@ class EditKinDialog(wx.Dialog):
                 self,
             )
             return
-        confirm = wx.MessageBox(
-            f"Remove wake-up {idx + 1}?\n\nThis also removes its "
-            f"Windows Task Scheduler entry. The entry can be re-added later.",
-            "Confirm remove",
-            wx.YES_NO | wx.CANCEL | wx.NO_DEFAULT | wx.ICON_QUESTION,
-            self,
-        )
-        if confirm != wx.YES:
-            return
-        entries.pop(idx)
+        sharers = shared_kin.shared_with(entries[idx], self.kin)
+        if sharers:
+            ask = wx.MessageDialog(
+                self, f"This wake-up is shared with {', '.join(sharers)}. "
+                f"Take it away from {self.kin} only, or from every kin "
+                "that has it?", "Remove a shared wake-up",
+                wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION)
+            ask.SetYesNoCancelLabels(f"&Only {self.kin}", "&Every kin",
+                                     "&Cancel")
+            confirm = ask.ShowModal()
+            ask.Destroy()
+            if confirm not in (wx.ID_YES, wx.ID_NO):
+                return
+        else:
+            confirm = wx.MessageBox(
+                f"Remove wake-up {idx + 1}?\n\nThis also removes its "
+                f"Windows Task Scheduler entry. The entry can be re-added "
+                "later.",
+                "Confirm remove",
+                wx.YES_NO | wx.CANCEL | wx.NO_DEFAULT | wx.ICON_QUESTION,
+                self,
+            )
+            if confirm != wx.YES:
+                return
+        gone, changed = entries.pop(idx), []
+        if confirm == wx.ID_NO:
+            _e, changed, _f = shared_kin.share(gone, gone, [], self.kin)
         self._save_param("cron_entries", entries)
+        if confirm == wx.ID_YES:
+            shared_kin.let_go(gone, self.kin)
         self._refresh_cron_listbox()
-        self._sync_cron_schtasks()
+        self._sync_cron_schtasks(also=changed)
 
     def _on_test_tool_calling(self, event):
         """Ask this kin's model for one real tool call and report back.
@@ -5488,7 +5542,7 @@ class EditKinDialog(wx.Dialog):
                 parent,
             )
 
-    def _sync_cron_schtasks(self):
+    def _sync_cron_schtasks(self, also=()):
         """Reconcile Task Scheduler entries with this kin's current
         cron_entries list. Called after every Add/Edit/Remove. No-op on
         non-Windows hosts (we still save the config in case the kin
@@ -5503,6 +5557,9 @@ class EditKinDialog(wx.Dialog):
         states don't need their own pass)."""
         if not cron_helpers.schtasks_supported():
             return
+        # Other kin whose copy of a shared wake-up just changed.
+        self._cron_sync_also = sorted(
+            set(getattr(self, "_cron_sync_also", ())) | set(also))
         self._cron_sync_latest = list(self.cfg.get("cron_entries") or [])
         if self._cron_sync_inflight:
             return  # picked up by _on_cron_sync_done when current ends
@@ -5511,17 +5568,24 @@ class EditKinDialog(wx.Dialog):
     def _start_cron_sync_worker(self):
         entries = self._cron_sync_latest
         self._cron_sync_latest = None
+        others = getattr(self, "_cron_sync_also", ())
+        self._cron_sync_also = ()
         self._cron_sync_inflight = True
         try:
             self.frame._set_status("Syncing scheduled tasks…")
         except Exception:
             pass
 
-        def worker(snapshot=entries, kin=self.kin):
-            try:
-                ok, errors = cron_helpers.schtasks_sync_kin(kin, snapshot)
-            except Exception as e:
-                ok, errors = False, [("(sync)", str(e))]
+        def worker(snapshot=entries, kin=self.kin, others=others):
+            ok, errors = True, []
+            for who in (kin, *others):
+                try:
+                    good, bad = cron_helpers.schtasks_sync_kin(
+                        who, snapshot if who == kin else
+                        load_agent_config(who).get("cron_entries") or [])
+                except Exception as e:
+                    good, bad = False, [(f"(sync, {who})", str(e))]
+                ok, errors = ok and good, errors + list(bad)
             wx.CallAfter(self._on_cron_sync_done, ok, errors)
 
         threading.Thread(target=worker, daemon=True).start()

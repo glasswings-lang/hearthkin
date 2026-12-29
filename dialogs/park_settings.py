@@ -240,6 +240,22 @@ class ParkSettingsDialog(wx.Dialog):
         row.Add(self.browse_btn, 0)
         outer.Add(row, 0, wx.EXPAND | wx.ALL, 8)
 
+        # Parks saved once for every kin (Tools menu, Parks): picking one fills
+        # in the two boxes below, which can still be typed in.
+        import shared_kin
+        self._saved = shared_kin.load_parks()
+        self.saved_label = wx.StaticText(
+            panel, label="Parks &you've saved (in the Tools menu):")
+        outer.Add(self.saved_label, 0, wx.LEFT, 8)
+        self.saved_choice = wx.Choice(panel, choices=[
+            "None of these: use the address below"]
+            + [n for n, _u in self._saved])
+        _at = (self.cfg.get("park_server") or "").strip().rstrip("/")
+        self.saved_choice.SetSelection(next(
+            (i for i, (_n, u) in enumerate(self._saved, 1) if u == _at), 0))
+        self.saved_choice.Bind(wx.EVT_CHOICE, self._on_saved)
+        outer.Add(self.saved_choice, 0, wx.EXPAND | wx.ALL, 8)
+
         _host0, _port0 = _split_server_url(self.cfg.get("park_server", ""))
         self.server_label = wx.StaticText(
             panel, label="Server a&ddress (like 127.0.0.1, or example.com/park):")
@@ -329,6 +345,8 @@ class ParkSettingsDialog(wx.Dialog):
         # "I saw no place to enter the port, or the password, or anything".
         for w in (self.path_label, self.path_field, self.browse_btn):
             w.Show(self._sharing())
+        for w in (self.saved_label, self.saved_choice):
+            w.Show(self._serving() and bool(self._saved))
         for w in (self.server_label, self.server_field,
                   self.port_label, self.port_field,
                   self.pw_label, self.pw_field,
@@ -339,6 +357,13 @@ class ParkSettingsDialog(wx.Dialog):
         self._panel.SetupScrolling(scroll_x=False, scrollToTop=False)
         self.Layout()
         self._refresh_status()
+
+    def _on_saved(self, _evt):
+        i = self.saved_choice.GetSelection()
+        if i > 0:
+            host, port = _split_server_url(self._saved[i - 1][1])
+            self.server_field.SetValue(host)
+            self.port_field.SetValue(port)
 
     def _on_test(self, _evt):
         """Ask the server whether it's there and whether the password works,

@@ -12,7 +12,7 @@ get_heartbeat(); the caller persists it with the parent's _save_param."""
 import re
 
 import wx
-from ._shared import TickList, _HistoryField
+from ._shared import KinTicks, TickList, _HistoryField
 
 
 class HeartbeatSettingsDialog(wx.Dialog):
@@ -122,6 +122,44 @@ class HeartbeatSettingsDialog(wx.Dialog):
             "don't wait). Counts from your last message to it anywhere: "
             "desktop, Telegram, Discord or a room it's in.")
 
+        # How often this kin may write to each other kin (kin_mail), on
+        # heartbeats and wake-ups alike. A cap like every other, so it's the
+        # person's to set, not a number in the code (22 Nov 2026).
+        try:
+            _kpd = int(hb.get("kin_messages_per_day", 1))
+        except (TypeError, ValueError):
+            _kpd = 1
+        kin_msgs_label = wx.StaticText(
+            self, label="Messages it may write to each other &kin a day, "
+                        "heartbeats and wake-ups (0 = none):")
+        self.kin_msgs_field = wx.TextCtrl(self, value=str(max(0, _kpd)))
+        self.kin_msgs_field.SetName(
+            "Messages it may write to each other kin a day, heartbeats and "
+            "wake-ups (0 = none)")
+
+        # House news (22 Dec 2026), asked for by the kin. house_news.py.
+        self.news_check = wx.CheckBox(
+            self, label="&House news: tell it what the other kin have been "
+                        "doing, and them about it")
+        self.news_check.SetValue(bool(hb.get("house_news", True)))
+
+        # Which kin it's for (29 Dec 2026). shared_kin.
+        import shared_kin
+        self.kin_ticks = KinTicks(
+            self, [
+                (k, {"own": "was sharing, and has changed since",
+                     "same": "set the same as this one"}.get(how, ""),
+                 how == "on")
+                for k, how in shared_kin.who_beats(hb, kin).items()],
+            label="Other k&in this is for:", all_label="Tick &all the kin",
+            hint=f"({kin}'s heartbeat, and also the heartbeat of every kin "
+                 "ticked here. Everything in this window is saved for each of "
+                 "them, except the two settings below about places: where a "
+                 "kin's messages go stays its own. A kin you untick keeps the "
+                 "heartbeat it has now, and stops changing when this one "
+                 "does.)",
+            hint_name="What ticking a kin does", at_least=1)
+
         dest_label = wx.StaticText(self, label="Send its reach-outs t&o:")
         # Parallel to the Choice: (surface, id).
         self._dest_rows = [("desktop", "")]
@@ -195,27 +233,6 @@ class HeartbeatSettingsDialog(wx.Dialog):
         # The labels the kin will actually be shown and must say back.
         self._allow_labels = self._dest_labels[1:]
 
-        # How often this kin may write to each other kin (kin_mail), on
-        # heartbeats and wake-ups alike. A cap like every other, so it's the
-        # person's to set, not a number in the code (22 Nov 2026).
-        try:
-            _kpd = int(hb.get("kin_messages_per_day", 1))
-        except (TypeError, ValueError):
-            _kpd = 1
-        kin_msgs_label = wx.StaticText(
-            self, label="Messages it may write to each other &kin a day, "
-                        "heartbeats and wake-ups (0 = none):")
-        self.kin_msgs_field = wx.TextCtrl(self, value=str(max(0, _kpd)))
-        self.kin_msgs_field.SetName(
-            "Messages it may write to each other kin a day, heartbeats and "
-            "wake-ups (0 = none)")
-
-        # House news (22 Dec 2026), asked for by the kin. house_news.py.
-        self.news_check = wx.CheckBox(
-            self, label="&House news: tell it what the other kin have been "
-                        "doing, and them about it")
-        self.news_check.SetValue(bool(hb.get("house_news", True)))
-
         ok_btn = wx.Button(self, wx.ID_OK, label="Sa&ve")
         cancel_btn = wx.Button(self, wx.ID_CANCEL, label="&Cancel")
         ok_btn.SetDefault()
@@ -232,6 +249,11 @@ class HeartbeatSettingsDialog(wx.Dialog):
                          (hist_label, self.hist_field)):
             sizer.Add(lab, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
             sizer.Add(fld, flag=wx.EXPAND | wx.LEFT | wx.RIGHT, border=8)
+        sizer.Add(kin_msgs_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        sizer.Add(self.kin_msgs_field, flag=wx.EXPAND | wx.LEFT | wx.RIGHT,
+                  border=8)
+        sizer.Add(self.news_check, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        self.kin_ticks.add_to(sizer)
         sizer.Add(dest_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         sizer.Add(
             self.dest_choice,
@@ -240,16 +262,16 @@ class HeartbeatSettingsDialog(wx.Dialog):
         sizer.Add(allow_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         sizer.Add(self.allow_list, proportion=1,
                   flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
-        sizer.Add(kin_msgs_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
-        sizer.Add(self.kin_msgs_field, flag=wx.EXPAND | wx.LEFT | wx.RIGHT,
-                  border=8)
-        sizer.Add(self.news_check, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         btn_row.AddStretchSpacer(1)
         btn_row.Add(ok_btn, flag=wx.RIGHT, border=4)
         btn_row.Add(cancel_btn)
         sizer.Add(btn_row, flag=wx.EXPAND | wx.ALL, border=8)
         self.SetSizer(sizer)
+
+    def get_kin(self):
+        """[the other kin ticked]"""
+        return self.kin_ticks.ticked()
 
     def _on_ok(self, event):
         for fld, name in ((self.start_field, "start"), (self.end_field, "end")):

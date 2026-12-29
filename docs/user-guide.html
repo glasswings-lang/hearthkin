@@ -354,6 +354,7 @@ python hearthkin.pyw</code></pre>
   <dd><ul>
     <li><strong>Search across kin…</strong> — <kbd>Ctrl</kbd>+<kbd>F</kbd>. Searches souls, memories, one-on-one conversations and room conversations. <strong>Search filters…</strong> in that window lets you leave any of those four out.</li>
     <li><strong>Tend a kin's park…</strong> — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>. See <a href="#games">The creature park</a>.</li>
+    <li><strong>Parks and who goes there…</strong> See <a href="#park-saved">Parks saved for every kin</a>.</li>
     <li><strong>Edit park words…</strong></li>
     <li><strong>Usage stats…</strong>, <strong>Balances…</strong>, <strong>Usage history…</strong> and <strong>Open raw usage log</strong> — see <a href="#costs">Managing costs on paid models</a>. Balances says how much money is left on each paid service.</li>
     <li><strong>Speed check…</strong> — explains, in plain words, why replies are slow. See <a href="#speed-check">below</a>.</li>
@@ -1579,6 +1580,18 @@ you reach tabbing through that tab, just after <em>Places this kin can reach…<
 kin last looked, their moves appear above its own result — otherwise a kin would be tending a park
 that silently rearranged itself.</p>
 
+<h3 id="park-saved">Parks saved for every kin</h3>
+
+<p><strong>Tools → Parks and who goes there…</strong> keeps a list of parks on servers, so an address is typed once however many kin go there. <strong>Add…</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>) or <strong>Edit…</strong> (<kbd>Alt</kbd>+<kbd>E</kbd>) opens one park:</p>
+
+<ul>
+  <li><strong>Name</strong> — whatever you call it.</li>
+  <li><strong>Address</strong> — in one piece, like <code>example.com/park</code> or <code>127.0.0.1:9000</code>. When you add a park, one your kin go to already is filled in for you. Change the address of a saved park, and every kin who goes there follows it.</li>
+  <li><strong>Kin who go to this park</strong> (<kbd>Alt</kbd>+<kbd>I</kbd>) — a tick list. A kin goes to one park at a time, so ticking it here takes it out of any other; the list says where each one goes now. <strong>Tick all the kin</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>) does what it says. Untick a kin and it goes back to a park of its own.</li>
+</ul>
+
+<p>Passwords stay each kin's own. When you save, Hearthkin tries the one each newly ticked kin has, and asks you only for the ones that don't work. A kin you haven't a password for isn't changed. Nothing here stops a kin going somewhere else: a park that isn't on the list can still be typed in the kin's own <strong>Park settings…</strong>, where the saved ones can be picked too.</p>
+
 <h3 id="park-modes">How a kin plays: tool, or a line in conversation</h3>
 
 <p>A kin reaches the park in one of two ways, set per kin in the same <strong>Park settings…</strong>
@@ -2134,6 +2147,7 @@ understood, exactly as it does for you at the console.</p>
 
 <ul>
   <li><strong>Days it runs</strong> (<kbd>Alt</kbd>+<kbd>D</kbd>) — right after the times: Monday to Sunday, Space ticks or unticks. None ticked, or all seven, means every day. With some ticked, the wake-up still fires every day but stops on the others before the model is called, so those days cost nothing; a line in the wake-up log says it was skipped. <strong>Test now</strong> runs it whatever the day. The Wake-ups list says which days, so a Sunday-only entry reads "Sundays".</li>
+  <li><strong>Kin this is for</strong> (<kbd>Alt</kbd>+<kbd>I</kbd>) — right after the prompt. See <a href="#cron-shared">One wake-up for several kin</a> below. It isn't there if you have only one kin.</li>
   <li><strong>Keep this job's history separate from the chat</strong> (<kbd>Alt</kbd>+<kbd>K</kbd>) — off by default. Explained just below this list.</li>
   <li><strong>Recent conversation it brings, in tokens</strong> (<kbd>Alt</kbd>+<kbd>B</kbd>) — how much of the kin's latest conversation comes along on each run. A combo box like the context window's: arrow through the sizes, or type one. <strong>All that fits</strong>, the default, brings all of it that fits in the context window, which is how wake-ups have always worked. A size brings only that much: 2K is about 1,500 words. Less costs less on every run, and the kin's soul, memory and base prompt come either way. A job with a size always runs on its own, never inside the open desktop chat, because the chat always brings everything. (Since 6 December 2026.)</li>
   <li><strong>Retry tending if no tool call fired</strong> — 0 (off), 1, 2 or 3; default 0. Only matters for tending wake-ups. If the kin answers without making any tool call, it is asked again, up to this many times. Leave it at 0 for check-in prompts that don't use tools.</li>
@@ -2143,6 +2157,14 @@ understood, exactly as it does for you at the console.</p>
   <li><strong>Send this message to</strong> (<kbd>Alt</kbd>+<kbd>S</kbd>) — a checklist of <strong>Desktop only</strong>, each Telegram DM user, each Telegram group the kin is in, each Discord person (to their direct messages) and each channel in <strong>Channels the kin is in</strong> on the Discord tab. Space ticks and unticks.</li>
   <li>A <strong>time overlap warning</strong>. If the time you chose overlaps another kin's wake-up, pressing OK shows a warning instead of saving, because kin sharing one graphics card take turns and the later one can time out. Change the time, or press OK again to keep it.</li>
 </ul>
+
+<h4 id="cron-shared">One wake-up for several kin</h4>
+
+<p>Tick more than one kin under <strong>Kin this is for</strong> and the wake-up is saved for each of them. Change it later from any of their windows, and it changes for all the ones ticked. <strong>Tick all the kin</strong> (<kbd>Alt</kbd>+<kbd>A</kbd>) ticks everyone. Untick a kin and the wake-up is taken away from that kin only. The Wake-ups list says "shared with", and who.</p>
+
+<p>Two things stay each kin's own: the model that runs it, and where its message goes. They wake at the same time, and Hearthkin says so before it saves, because kin sharing one graphics card take turns.</p>
+
+<p>If a kin has a wake-up with the very same words already, as every new kin does, the list says so. Tick it, and that one becomes the shared one; it doesn't get two. And if one kin's copy is changed some other way, say by the kin itself, it says "has its own version of this one", and is left alone unless you tick it again.</p>
 
 <h4 id="cron-own-history">Keeping a job's history separate</h4>
 
@@ -2204,6 +2226,7 @@ understood, exactly as it does for you at the console.</p>
   <li><strong>Send its reach-outs to</strong> — the kin's own desktop chat (you see it next time you open it), or a Telegram DM or group, or a Discord person or channel, that you choose.</li>
   <li><strong>Other places it may write to</strong> — a checklist of Telegram DMs and groups and Discord people and channels, with nothing ticked. Space ticks and unticks. If two places share a name, such as a Wren on Telegram and a Wren on Discord, the kin is shown them as "Wren on Telegram" and "Wren on Discord", so it can tell them apart.</li>
   <li><strong>Messages it may write to each other kin a day, heartbeats and wake-ups (0 = none)</strong> (<kbd>Alt</kbd>+<kbd>K</kbd>) — default 1. How many letters this kin may send each other kin a day when it's acting on its own. Letters you ask for in your own chat don't count. 0 means it can't write to other kin on its own at all.</li>
+  <li><strong>Other kin this is for</strong> (<kbd>Alt</kbd>+<kbd>I</kbd>) &mdash; tick kin, and this heartbeat is saved for each of them too, all but the two settings about places: where a kin's messages go stays its own. Change it later from any of their windows and it changes for all the ones ticked. A kin has one heartbeat, so unticking a kin doesn't remove anything: it keeps the heartbeat it has, and stops changing with the others. <strong>Tick all the kin</strong> is <kbd>Alt</kbd>+<kbd>A</kbd>.</li>
   <li><strong>House news</strong> (<kbd>Alt</kbd>+<kbd>H</kbd>) &mdash; on by default. See <a href="#house-news">House news</a> below.</li>
 </ul>
 

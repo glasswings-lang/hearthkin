@@ -5,7 +5,7 @@
 import re
 
 import wx
-from ._shared import TickList, _HistoryField
+from ._shared import KinTicks, TickList, _HistoryField
 
 
 class CronEntryDialog(wx.Dialog):
@@ -83,6 +83,25 @@ class CronEntryDialog(wx.Dialog):
             self, value=default_prompt, style=wx.TE_MULTILINE,
         )
         self.prompt_field.SetMinSize((-1, 100))
+
+        # Which kin it's for (29 Dec 2026): written once, saved to each one
+        # that's ticked. See shared_kin. Not there with only one kin.
+        import shared_kin
+        self._has = shared_kin.who_has(defaults, kin)
+        self._was_on = {k for k, how in self._has.items() if how == "on"}
+        self.kin_ticks = KinTicks(
+            self, [(kin, "", True)] + [
+                (k, {"own": "has its own version of this one",
+                     "words": "has one with the same words"}.get(how, ""),
+                 how == "on") for k, how in self._has.items()],
+            label="K&in this is for:", all_label="Tick &all the kin",
+            hint="(Everything in this window is saved for each kin ticked "
+                 "here, except the model that runs it and where its message "
+                 "goes: those stay each kin's own. Untick a kin and this "
+                 "wake-up is taken away from it. A kin that has one like "
+                 "this already, and isn't ticked, keeps it as it is; tick it "
+                 "and this one takes its place.)",
+            hint_name="What ticking a kin does")
 
         self.enabled_check = wx.CheckBox(
             self, label="&Enabled — fire this entry on schedule",
@@ -303,6 +322,7 @@ class CronEntryDialog(wx.Dialog):
             flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
             border=8,
         )
+        self.kin_ticks.add_to(sizer)
         sizer.Add(
             self.enabled_check, flag=wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8,
         )
@@ -354,6 +374,11 @@ class CronEntryDialog(wx.Dialog):
         btn_row.Add(cancel_btn)
         sizer.Add(btn_row, flag=wx.EXPAND | wx.ALL, border=8)
         self.SetSizer(sizer)
+
+    def get_kin(self):
+        """(whether this kin is ticked, [the other kin that are])"""
+        ticked = self.kin_ticks.ticked()
+        return self.kin in ticked, [k for k in ticked if k != self.kin]
 
     def _show_wake_model(self):
         own = (self._kin_cfg.get("model") or "").strip() or "none set"
@@ -431,6 +456,13 @@ class CronEntryDialog(wx.Dialog):
                 self,
             )
             return
+        mine, others = self.get_kin()
+        if not (mine or others):
+            wx.MessageBox(
+                "Tick at least one kin for this wake-up. To get rid of it, "
+                "press Cancel, then Remove on the list of wake-ups.",
+                "Nobody ticked", wx.OK | wx.ICON_ERROR, self)
+            return
         # Overlap warning. An enabled entry firing at the same minute as
         # another kin's enabled cron can queue behind it if both use the same
         # Ollama, and time out. (Until 24 Nov 2026 this said "the kin share one
@@ -447,11 +479,29 @@ class CronEntryDialog(wx.Dialog):
                     cl = []
                 if cl:
                     clashes_by_time[t] = sorted({k for k, _ in cl})
-            ack_key = ",".join(normed)
+            # Kin that share this one always wake together. That's said when
+            # it's news, not every time the words are changed.
+            for t in list(clashes_by_time):
+                rest = [k for k in clashes_by_time[t]
+                        if k not in others and k not in self._was_on]
+                if rest:
+                    clashes_by_time[t] = rest
+                else:
+                    del clashes_by_time[t]
+            from cron_helpers import cron_entry_fire_times
+            together = ([self.kin] if mine else []) + others
+            if len(together) > 1 and (
+                    set(others) != self._was_on
+                    or cron_entry_fire_times(self._orig_entry) != normed
+                    or not self._orig_entry.get("enabled")):
+                clashes_by_time[""] = together
+            ack_key = ",".join(normed + together)
             if clashes_by_time and self._overlap_ack_time != ack_key:
                 self._overlap_ack_time = ack_key
                 bits = [
-                    f"{t} overlaps {', '.join(ks)}'s wake-up"
+                    f"{t} overlaps {', '.join(ks)}'s wake-up" if t else
+                    f"{', '.join(ks[:-1])} and {ks[-1]} will wake at the "
+                    "same time"
                     for t, ks in sorted(clashes_by_time.items())
                 ]
                 msg = (

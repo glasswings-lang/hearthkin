@@ -154,6 +154,9 @@ class MenusMixin:
         # settings, so co-tending a shared park is a couple of keystrokes.
         self.mnu_play_park = tools_menu.Append(
             wx.ID_ANY, "Tend a kin's &park…\tCtrl+Shift+P")
+        # Parks saved once, and which kin go to each (shared_kin).
+        self.mnu_parks = tools_menu.Append(
+            wx.ID_ANY, "Parks &and who goes there…")
         # Edit the park's hand-editable word lists (verbs, per-species
         # nicknames, 'everyone' words) without hunting for the files.
         self.mnu_park_words = tools_menu.Append(
@@ -306,6 +309,7 @@ class MenusMixin:
         self.Bind(wx.EVT_MENU,
                   lambda _e: self._on_speed_check(),
                   self.mnu_speed_check)
+        self.Bind(wx.EVT_MENU, lambda _e: self._on_parks(), self.mnu_parks)
         self.Bind(wx.EVT_MENU,
                   lambda _e: self._on_balances(),
                   self.mnu_balances)
@@ -433,6 +437,15 @@ class MenusMixin:
             dlg.Destroy()
         except Exception as e:
             self._set_status(f"Couldn't open the speed check: {e}")
+
+    def _on_parks(self):
+        """Open Parks: the ones saved, and the kin who go to each."""
+        from dialogs import ParksDialog
+        dlg = ParksDialog(self)
+        try:
+            dlg.ShowModal()
+        finally:
+            dlg.Destroy()
 
     def _on_balances(self):
         """Open Balances: what's left on every paid service, one line each.

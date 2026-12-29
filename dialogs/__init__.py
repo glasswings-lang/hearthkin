@@ -52,6 +52,7 @@ from .restore_history import RestoreHistoryDialog
 from .api_providers import ApiProvidersDialog
 from .ollama_machines import OllamaMachinesDialog
 from .park_play import ParkPlayDialog
+from .parks import ParksDialog
 from .park_vocab import ParkVocabDialog
 from .room_edit import RoomEditDialog
 from .search import SearchDialog
@@ -85,6 +86,7 @@ __all__ = [
     "RestoreHistoryDialog",
     "ApiProvidersDialog",
     "OllamaMachinesDialog",
+    "ParksDialog",
     "ParkPlayDialog",
     "ParkVocabDialog",
     "RoomEditDialog",

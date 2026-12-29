@@ -112,6 +112,53 @@ class TickList(wx.ListCtrl):
             self._quiet = False
 
 
+class KinTicks:
+    """Which kin something is for: a tick list, a button that ticks them all,
+    and a note saying what ticking does. For wake-ups, heartbeats and parks
+    (shared_kin). Made at the point in a window where Tab should reach it, then
+    given to the sizer with add_to(). Nothing shows with fewer than `at_least`
+    kin to tick.
+
+    `rows` is [(kin, words after its name, ticked)]. The labels are given by each
+    window, so its Alt letters can be read, and checked, in one place."""
+
+    def __init__(self, parent, rows, label, all_label, hint, hint_name,
+                 at_least=2):
+        self.kin = [k for k, _w, _t in rows]
+        self.label = wx.StaticText(parent, label=label)
+        self.list = TickList(parent, "Kin this is for",
+                             [k + (f" ({w})" if w else "") for k, w, _t in rows])
+        for i, (_k, _w, ticked) in enumerate(rows):
+            self.list.Check(i, ticked)
+        self.list.SetMinSize((-1, 120))
+        self.all_btn = wx.Button(parent, label=all_label)
+        self.all_btn.Bind(wx.EVT_BUTTON, self._on_all)
+        self.hint = wx.TextCtrl(
+            parent, value=hint,
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_WORDWRAP
+            | wx.TE_NO_VSCROLL)
+        self.hint.SetName(hint_name)
+        self.hint.SetMinSize((-1, 88))
+        for w in (self.label, self.list, self.all_btn, self.hint):
+            w.Show(len(rows) >= at_least)
+
+    def _on_all(self, _event):
+        for i in range(len(self.kin)):
+            self.list.Check(i, True)
+        self.list.SetFocus()
+
+    def add_to(self, sizer):
+        sizer.Add(self.label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=8)
+        sizer.Add(self.list,
+                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
+        sizer.Add(self.all_btn, flag=wx.LEFT | wx.BOTTOM, border=8)
+        sizer.Add(self.hint,
+                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
+
+    def ticked(self):
+        return [k for i, k in enumerate(self.kin) if self.list.IsChecked(i)]
+
+
 class _SliderValueAccessible(wx.Accessible):
     """Make NVDA read a generation-parameter slider's value as its
     formatted decimal ("0.45") instead of the raw integer position
