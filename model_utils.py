@@ -502,6 +502,12 @@ def ollama_answers(url, timeout=5):
         return False
 
 
+def ollama_not_answering():
+    """The part of ollama_machines_needed() that isn't answering now."""
+    return {url: kin for url, kin in ollama_machines_needed().items()
+            if not ollama_answers(url)}
+
+
 def ollama_missing_words(missing):
     """(title, message, whether it's this computer's own Ollama that's missing)
     for machines that didn't answer."""

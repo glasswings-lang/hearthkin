@@ -585,10 +585,9 @@ class LifecycleMixin:
         on are asked now, and nothing is said if none is needed. Five seconds
         each: long enough for another computer over Wi-Fi. Asked once; startup
         is the moment to mention it."""
-        from model_utils import ollama_machines_needed, ollama_answers
+        from model_utils import ollama_not_answering
         try:
-            missing = {url: kin for url, kin in ollama_machines_needed().items()
-                       if not ollama_answers(url)}
+            missing = ollama_not_answering()
         except Exception:
             return
         if missing:
@@ -599,11 +598,9 @@ class LifecycleMixin:
         model), ...]} for each machine that didn't answer."""
         if self._closing or self.config.get("ollama_warning_dismissed", False):
             return
-        from model_utils import ollama_missing_words
-        title, msg, here = ollama_missing_words(missing)
         from dialogs.ollama_missing import OllamaMissingDialog
-        dlg = OllamaMissingDialog(self, title, msg, here)
-        does = dlg.ShowModal() == wx.ID_OK
+        dlg = OllamaMissingDialog(self, missing)
+        get = dlg.ShowModal() == wx.ID_OK
         never = dlg.never.GetValue()
         dlg.Destroy()
         if never:
@@ -612,11 +609,9 @@ class LifecycleMixin:
                 atomic_write_json(CONFIG_FILE, self.config)
             except Exception:
                 pass
-        if does and here:
+        if get:
             import webbrowser
             webbrowser.open("https://ollama.com/download")
-        elif does:
-            self._on_edit_kin(None)
 
     def _announce_minimized_to_taskbar(self):
         """Same idea as the tray version, but for the case where the
