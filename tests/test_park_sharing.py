@@ -323,6 +323,34 @@ check("dug 30" not in _fh.unseen_moves("Bracken", reader="desktop"),
 
 
 
+# ---- the address of a park on a server ----------------------------------
+# A park can share a website: example.com/park. The settings used to throw
+# away what's after the slash and turn https into http, so no kin could join
+# one, and just opening and saving the dialog broke an address put in by hand.
+from dialogs.park_settings import _join_server_url, _split_server_url
+
+for typed, port, want in (
+        ("example.com/park", "", "https://example.com:443/park"),
+        (" https://example.com/park/ ", "", "https://example.com:443/park"),
+        ("park.example.com", "", "https://park.example.com:443"),
+        ("example.com/park", "9000", "http://example.com:9000/park"),
+        ("127.0.0.1", "", "http://127.0.0.1:8765"),
+        ("127.0.0.1", "9000", "http://127.0.0.1:9000"),
+        ("127.0.0.1:9000", "", "http://127.0.0.1:9000"),
+        ("localhost", "", "http://localhost:8765"),
+        ("box.local", "", "http://box.local:8765"),
+        ("https://box", "9000", "https://box:9000"),
+        ("[::1]", "8765", "http://[::1]:8765"),
+        ("", "8765", "")):
+    got = _join_server_url(typed, port)
+    check(got == want, f"address {typed!r} port {port!r} means {want!r}"
+          + ("" if got == want else f" (got {got!r})"))
+    check(_join_server_url(*_split_server_url(got)) == want,
+          f"...and opening and saving the settings leaves {want!r} alone")
+check(_split_server_url("https://example.com:443/park")
+      == ("example.com/park", ""), "it's shown the way a person would say it")
+
+
 print()
 if _failures:
     print(f"FAILED: {len(_failures)}: {_failures}")
