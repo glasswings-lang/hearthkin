@@ -45,6 +45,7 @@ _add_repo_to_path()
 
 import llm_backend
 import cron_helpers
+import tool_list
 import turn_steering
 from hearthkin_paths import logs_dir
 import tools as kin_tools
@@ -83,9 +84,7 @@ from kin_persistence import (
 # archive_staging, memory_search, context_status, fetch_url, web_search,
 # recent_thinking) is safe-for-cron and is exactly the set the kin's
 # nightly tending prompt expects to use.
-_CRON_TOOL_DENYLIST = frozenset({
-    "kill_process", "list_processes", "use_webcam",
-})
+_CRON_TOOL_DENYLIST = tool_list.NOT_ON_WAKE_UPS
 
 # exec on a wake-up (12 Nov 2026, at the operator's asking: "doing stuff on
 # wake-ups is the entire point of wake-ups"). It used to be taken away here
@@ -1520,10 +1519,15 @@ def entry_days(entry):
 def not_its_day(entry, today=None):
     """True when this wake-up runs only on some days and today isn't one.
     The task still fires daily; this stops it before the model is called."""
+    import datetime as _dt
+    # Just once, on a day: that day, or the next chance after it, if the
+    # computer was off when it came (29 Dec 2026).
+    once = cron_helpers.once_day(entry)
+    if once:
+        return (today or _dt.date.today()) < once
     days = entry_days(entry)
     if days is None:
         return False
-    import datetime as _dt
     wd = (today or _dt.date.today()).weekday()
     return wd not in days
 
@@ -2593,7 +2597,7 @@ def run_heartbeat(kin, cfg, should_stop=None):
         from chat_helpers import scan_intermediate_tool_content
         _, names_fired = scan_intermediate_tool_content(
             getattr(result, "messages_added", None) or [])
-        fired = bool({"reach_out", "message_kin"} & set(names_fired))
+        fired = bool(tool_list.having("moment") & set(names_fired))
         to_person = "reach_out" in names_fired
         to_kin = "message_kin" in names_fired
         # Any tool of its own -- reading, writing, looking things up -- IS
@@ -2601,7 +2605,7 @@ def run_heartbeat(kin, cfg, should_stop=None):
         # own"), so it is not asked afterwards whether it meant to send
         # something. Until 10 Dec 2026 only writing counted, so a kin reading
         # a book was asked whether it meant to reach out and logged as quiet.
-        worked = bool(set(names_fired) - {"reach_out", "message_kin"})
+        worked = bool(set(names_fired) - tool_list.having("moment"))
     except Exception:
         fired = False
     # A ```to:Name block in the reply writes to that kin, with or without
@@ -2680,7 +2684,7 @@ def run_heartbeat(kin, cfg, should_stop=None):
                 from chat_helpers import scan_intermediate_tool_content
                 _, after = scan_intermediate_tool_content(
                     getattr(second, "messages_added", None) or [])
-                fired = bool({"reach_out", "message_kin"} & set(after))
+                fired = bool(tool_list.having("moment") & set(after))
                 to_person = to_person or "reach_out" in after
                 to_kin = to_kin or "message_kin" in after
                 reached, saved, more = _heartbeat_blocks(
@@ -2855,20 +2859,7 @@ def _heartbeat_did(turns):
     said, out = set(), []
     for name, a in _heartbeat_calls(turns).values():
         p = _short(a.get("path"))
-        phrase = {
-            "read_file": f"you read {p}" if p else "you read a file",
-            "read_staging": "you read your staging notes",
-            "list_directory": f"you looked through {p or 'a folder'}",
-            "find_text": (f'you searched {p} for "{a.get("text")}"'
-                          if p and p != "." else f'you searched for "{a.get("text")}"'),
-            "web_search": f'you searched the web for "{a.get("query")}"',
-            "fetch_url": f"you read a web page ({a.get('url')})",
-            "memory_search": f'you searched your memory for "{a.get("query")}"',
-            "write_file": f"you wrote {p}" if p else "you wrote a file",
-            "edit_file": f"you edited {p}" if p else "you edited a file",
-            "look": f"you looked at {p}" if p else "you looked at a picture",
-            "listen": f"you listened to {p}" if p else "you listened to something",
-        }.get(name, "" if name in ("reach_out", "message_kin") else f"you used {name}")
+        phrase = tool_list.what_it_did(name, a, p)
         if phrase and phrase not in said:
             said.add(phrase)
             out.append(phrase)
@@ -3030,6 +3021,9 @@ def _main(args):
             "no memory notes waiting; this wake-up runs only when there are "
             "(no model call)")
         return 0
+    if not args.run_now and isinstance(entry, dict) and entry.get("enabled"):
+        cron_helpers.finish_once(kin, args.entry_index, entry)
+    prompt = cron_helpers.own_words(kin, entry, prompt)
     # A wake-up that names its own model runs on it, on every path below.
     cfg = cfg_for_entry(cfg, entry)
     # A multi-time entry stores no single `time`; the scheduler passes the

@@ -1481,6 +1481,10 @@ class EditKinDialog(wx.Dialog):
             self.tool_list.Bind(wx.EVT_CHECKLISTBOX, lambda evt: self._on_tool_toggle())
             _tool_widgets.append(tools_lbl)
             _tool_widgets.append(self.tool_list)
+            self.tool_kin_btn = wx.Button(
+                host, label="&Which kin have this tool…")
+            self.tool_kin_btn.Bind(wx.EVT_BUTTON, self._on_tool_kin)
+            _tool_widgets.append(self.tool_kin_btn)
 
         if not available:
             # Read-only TextCtrl, not StaticText: in this state it's the only
@@ -5263,6 +5267,13 @@ class EditKinDialog(wx.Dialog):
                        if isinstance(d, int) and 0 <= d <= 6]
                 if _ds and len(_ds) < 7:
                     _dl = " " + ", ".join(_ds)
+            _once = cron_helpers.once_day(entry)
+            if _once:
+                _dl = (f" on {cron_helpers.say_day(_once)}, "
+                       + ("done" if entry.get("done") else "just once"))
+            # Whose idea it was, when it was a kin's.
+            if entry.get("made_by"):
+                _dl += f" (made by {entry['made_by']})"
             # A shared one says who with.
             _sw = shared_kin.shared_with(entry, self.kin)
             _sh = (" (shared with " + (", ".join(_sw[:-1]) + " and "
@@ -5277,10 +5288,22 @@ class EditKinDialog(wx.Dialog):
             self._save_wake_up(None, dlg)
         dlg.Destroy()
 
+    def _wake_ups_now(self):
+        """This kin's wake-ups as they are this moment. A kin can change its own
+        (set_wakeup) while this window is open, and saving the list as it was
+        when the window opened would undo that."""
+        return cron_helpers.not_done(
+            load_agent_config(self.kin).get("cron_entries"))
+
     def _save_wake_up(self, idx, dlg):
         """Save an edited wake-up (idx None: a new one) for every kin ticked."""
-        entries = list(self.cfg.get("cron_entries") or [])
-        before = entries[idx] if idx is not None else {}
+        before = (self.cfg.get("cron_entries") or [])[idx] \
+            if idx is not None else {}
+        entries = self._wake_ups_now()
+        if before in entries:
+            idx = entries.index(before)
+        else:
+            idx = None              # new, or the kin took it out meanwhile
         mine, others = dlg.get_kin()
         entry, changed, failed = shared_kin.share(
             before, dlg.get_entry(), others, self.kin)
@@ -5352,7 +5375,8 @@ class EditKinDialog(wx.Dialog):
             )
             if confirm != wx.YES:
                 return
-        gone, changed = entries.pop(idx), []
+        gone, changed = entries[idx], []
+        entries = [e for e in self._wake_ups_now() if e != gone]
         if confirm == wx.ID_NO:
             _e, changed, _f = shared_kin.share(gone, gone, [], self.kin)
         self._save_param("cron_entries", entries)
@@ -5620,6 +5644,22 @@ class EditKinDialog(wx.Dialog):
                 wx.OK | wx.ICON_WARNING,
                 self if alive else None,
             )
+
+    def _on_tool_kin(self, _event):
+        """Give the tool picked in the list to other kin, or take it away."""
+        i = self.tool_list.GetSelection()
+        if not 0 <= i < len(self._tool_names):
+            return
+        from .tool_kin import ToolKinDialog
+        dlg = ToolKinDialog(self, self._tool_names[i])
+        if dlg.ShowModal() == wx.ID_OK:
+            changed = dlg.save()
+            self.cfg = load_agent_config(self.kin)
+            self.tool_list.Check(i, self.kin in dlg.kin_ticks.ticked())
+            if changed:
+                self.frame._set_status(
+                    f"{dlg.tool} changed for " + ", ".join(changed))
+        dlg.Destroy()
 
     def _on_tool_toggle(self, name=None):
         """Save the kin's tools allowlist immediately on any checkbox change.

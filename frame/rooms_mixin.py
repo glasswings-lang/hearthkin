@@ -4,6 +4,7 @@ One cohesive slice of the Hearthkin frame's behavior. Mixed into the
 Hearthkin(wx.Frame) class in hearthkin.pyw; every method here runs with
 the frame as `self`. Moved verbatim — no logic changed.
 """
+import tool_list
 from frame_shared import (
     load_app_prompt,
     APP_NAME, CONFIG_FILE, DEFAULT_ROOM_CONFIG, ROOMS_DIR, RoomEditDialog,
@@ -1589,7 +1590,7 @@ class RoomsMixin:
             context={"agent_name": kin_name,
                      "confine_paths": desktop_confine(kin_name, False)},
             model=room_kin_model,
-            granted=("reach_out", "message_kin"),
+            granted=sorted(tool_list.having("moment")),
             speaker_is_me=not getattr(self, "_room_auto_mode", False),
         )
         executor = self._wrap_exec_executor(executor, kin_name)

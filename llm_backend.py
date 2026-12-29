@@ -47,6 +47,7 @@ except ImportError:
 
 # Re-export the same version the frame uses, so any User-Agent headers
 # built here match. Source of truth is app_version.py (build-stamped).
+import tool_list  # noqa: E402
 from app_version import __version__  # noqa: E402
 
 # Markdown code-region detection shared with the inline-thinking
@@ -5730,7 +5731,7 @@ def _kin_round_cap(kin_name):
 # Tools where the same call twice in one batch can mean two real things: a
 # park move ("go north" twice walks twice) and a fresh webcam capture. These
 # are never treated as repeats.
-_REPEATABLE_IN_BATCH = frozenset({"tff", "use_webcam"})
+_REPEATABLE_IN_BATCH = tool_list.having("repeats")
 _LIMIT_REACHED_NOTE = (
     "[hearthkin: this reply has reached its limit of {n} tool calls, so no "
     "more will run this turn. Answer now with what you have. If there's more "

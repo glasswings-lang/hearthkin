@@ -262,6 +262,11 @@ class CronExecMixin:
         if self._closing:
             return
         self._fold_unattended_cron_turns()
+        # What a kin did by itself on a wake-up of its own (person_news).
+        import person_news
+        news = person_news.take()
+        if news:
+            self._set_status(" ".join(news), speak=True)
         try:
             pending = cron_helpers.list_pending_request_files()
         except Exception:

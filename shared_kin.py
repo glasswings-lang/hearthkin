@@ -53,7 +53,8 @@ def says(entry):
             tuple(days) if len(days) < 7 else (),
             _words(e), bool(e.get("enabled")), number("tend_retry"),
             bool(e.get("gesture_retry")), bool(e.get("only_if_tending")),
-            bool(e.get("own_history")), number("history_tokens"))
+            bool(e.get("own_history")), number("history_tokens"),
+            str(e.get("once") or ""))
 
 
 def _words(entry):
@@ -115,12 +116,13 @@ def share(before, after, others, this_kin):
     else:
         after.pop("shared", None)
     changed, failed = [], []
+    from cron_helpers import not_done
     for kin in kp.list_agents():
         if kin == this_kin:
             continue
         try:
             cfg = kp.load_agent_config(kin)
-            entries = _entries(cfg)
+            entries = not_done(_entries(cfg))
             at, how = _find(entries, before) if before else (None, "")
             if at is None and kin in others:
                 # Written in this window for the first time, or reworded into
@@ -244,6 +246,33 @@ def share_heartbeat(before, after, others, this_kin):
                                   "shared_kin.share_heartbeat", e)
             failed.append(kin)
     return after, changed, failed
+
+
+# ---- tools ---------------------------------------------------------------
+
+def who_has_tool(tool):
+    """{kin: whether it has this tool}, as each one's Tools tab would say."""
+    import tool_list
+    out = {}
+    for k in kp.list_agents():
+        if tool in tool_list.having("moment"):
+            out[k] = tool in kp.proactive_on_for(kp.load_agent_config(k))
+        else:
+            out[k] = tool in (kp.load_kin_tools(k) or [])
+    return out
+
+
+def give_tool(kin, tool, have=True):
+    """Tick or untick one tool for one kin, leaving the rest as they are."""
+    import tool_list
+    if tool in tool_list.having("moment"):
+        cfg = kp.load_agent_config(kin)
+        off = set(cfg.get("proactive_tools_off") or []) - {tool}
+        cfg["proactive_tools_off"] = sorted(off | (set() if have else {tool}))
+        kp.save_agent_config(kin, cfg)
+        return
+    tools = [t for t in (kp.load_kin_tools(kin) or []) if t != tool]
+    kp.save_kin_tools(kin, tools + [tool] if have else tools)
 
 
 # ---- parks ---------------------------------------------------------------

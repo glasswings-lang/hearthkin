@@ -37,6 +37,7 @@ import unicodedata
 from pathlib import Path
 
 import app_limits
+import tool_list
 import tools as _tools_pkg
 from hearthkin_paths import config_dir, home_override
 from tools._io import robust_decode as _robust_decode
@@ -2112,10 +2113,7 @@ Use the pronouns someone has given you. When you haven't been told, use they/the
 # Tools whose presence makes the memory-discipline block meaningful. The
 # `memory` fence alias expands to this set: if the kin has ANY of these, it can
 # read/write its memory files and the tending instructions are worth sending.
-_MEMORY_TOOL_GROUP = frozenset({
-    "read_file", "read_staging", "archive_staging",
-    "memory_search", "note", "write_file", "edit_file",
-})
+_MEMORY_TOOL_GROUP = tool_list.having("memory")
 
 # Named fence aliases (besides the special `any`, handled inline). Maps a fence
 # token to a concrete tool set; the fence passes if the enabled set intersects.

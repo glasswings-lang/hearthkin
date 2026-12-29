@@ -81,6 +81,11 @@ GROUPS = (
          "it can choose. 0 means no limit."),
     )),
     ("What's kept, and memory", (
+        ("limit_own_wakeups", 8, 0, 1000,
+         "Ma&ximum times a day a kin may wake itself:",
+         "For the wake-ups a kin makes with set_wakeup, all its own together: "
+         "one that comes at three times counts as three. The ones you set up "
+         "don't count. Each one runs the kin's model. 0 means no limit."),
         ("limit_house_news_chars", 300, 0, 100000,
          "Longest line a kin can leave in the ho&use news (characters):",
          "On a heartbeat, a kin can leave one line for the others. 0 means "

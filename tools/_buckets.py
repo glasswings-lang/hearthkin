@@ -6,13 +6,9 @@ multi-user surface).
 The buckets are named tiers along a single risk axis (the sets below are
 the source of truth; this is the shape):
   none  — kin can chat, can't trigger any tools
-  read  — read-only / informational tools (memory_search, read_file,
-          list_directory, find_text, fetch_url, web_search, list_processes,
-          context_status, recent_thinking, read_staging, analyze_sound,
-          listen, look)
-  write — read + tools that modify files or save state (write_file,
-          edit_file, move_file, note, use_webcam, archive_staging, tff)
-  full  — write + tools that can execute commands (exec, kill_process)
+  read  — read-only / informational tools
+  write — read + tools that modify files or save state
+  full  — write + tools that can run commands, or change how the kin runs
 
 The bucket decides whether a remote user can EVER call exec. What happens
 when they do is stricter than on the desktop: a denylisted command is
@@ -36,69 +32,13 @@ Power users editing config JSON by hand can use a list of tool names
 instead of a bucket name — `tools_for_bucket` accepts both.
 """
 
-# Read-only / informational tools. None of these change state on disk or
-# spawn processes.
-_READ = frozenset({
-    "memory_search",
-    "read_file",
-    "list_directory",
-    "find_text",
-    "fetch_url",
-    "web_search",
-    "list_processes",
-    "context_status",
-    "recent_thinking",
-    "read_staging",
-    # analyze_sound reads an audio file and returns objective acoustic facts;
-    # no state change, no process spawn — same read-only exposure as read_file
-    # (it can read any file on the host, so it sits with the other readers).
-    "analyze_sound",
-    # listen / look send a file the kin names to the kin's chosen listening
-    # model and return what it heard or saw: they read files (under the same
-    # path rules as read_file) and change nothing, so they sit with the
-    # readers. Each call is a paid model call, which the per-reply tool-call
-    # ceiling already bounds for remote people.
-    "listen",
-    "look",
-})
+import tool_list
 
-# Filesystem-mutating tools layered on top of read. `note` lives here
-# (not in read) because it appends to files in the kin directory —
-# memory.md rides every turn, so a read-bucket user with note access
-# would have a durable injection path into the kin's context.
-# use_webcam goes here because (a) it captures fresh state to disk
-# (the attachment file), (b) it has physical-world implications worth
-# gating beyond the read-only tier, and (c) on top of bucket gating,
-# Telegram users get a SEPARATE per-user webcam-permission radio
-# (ask / auto / deny) enforced by the executor wrap — so the bucket
-# says "user can ever call use_webcam" and the radio says "what
-# happens when they do."
-# tff (the Time for Family park game) lives here (not read) because each turn
-# persists the kin's own park save to disk. It's sandboxed to the kin's private
-# game state — it can't touch the human's files or run commands — so it sits at
-# the write tier, not full. A tool missing from EVERY bucket is invisible on
-# Telegram regardless of the kin's tools.json, which is exactly how this tool
-# (then named creature_park) failed to appear for a Telegram-side kin.
-_WRITE = _READ | frozenset({
-    "write_file",
-    "edit_file",
-    "move_file",
-    "note",
-    "use_webcam",
-    "archive_staging",
-    "tff",
-})
-
-# Process-execution tools layered on top of write.
-# switch_my_model (12 Dec 2026) sits here, not in write: on Telegram or
-# Discord, only a person trusted with commands can lead a kin into changing
-# its own model. A stranger in a group could otherwise talk it onto an
-# expensive one. Its person and the kin on its own aren't limited by this.
-_FULL = _WRITE | frozenset({
-    "exec",
-    "kill_process",
-    "switch_my_model",
-})
+# Which tools each old level had, worked out from the one list of tools
+# (tool_list.py, where each row says why it's at the level it is).
+_READ = tool_list.up_to("read")
+_WRITE = tool_list.up_to("write")
+_FULL = tool_list.up_to("full")
 
 # Bucket name → set of tool names.
 BUCKETS = {
@@ -120,29 +60,27 @@ BUCKET_ORDER = ("none", "read", "write", "full")
 # an evening) becomes a loud test failure instead of a silent mystery. Any tool
 # whose blast radius is only acceptable on a single-user, physically-present
 # surface belongs here rather than in a bucket.
-INTENTIONALLY_TELEGRAM_BLOCKED = frozenset({
-    # In no old LEVEL (since 17 Dec 2026 access is ticked per tool, and a
-    # person can be given these by ticking them; nobody has them unless
-    # ticked). Before then they were never given to anyone on a chat turn.
-    "reach_out",
-    "message_kin",
-})
+#
+# In no old LEVEL (since 17 Dec 2026 access is ticked per tool, and a person can
+# be given these by ticking them; nobody has them unless ticked). Before then they
+# were never given to anyone on a chat turn.
+INTENTIONALLY_TELEGRAM_BLOCKED = tool_list.TICKED_ONLY
 
 # One-line user-facing explainers for the Settings telegram UI.
+def _named(names):
+    return ", ".join(n for n in tool_list.TOOLS if n in names)
+
+
 BUCKET_EXPLAINER = {
     "none": "Chat only. No tools can be triggered by this user.",
-    "read": "Read-only tools: memory_search, read_file, list_directory, find_text, "
-            "fetch_url, web_search, list_processes, context_status, "
-            "recent_thinking, read_staging, analyze_sound, listen, look.",
-    "write": "Read tools + write_file, edit_file, move_file, note (can modify "
-             "kin files) + archive_staging + use_webcam (capture from "
-             "host webcam) + tff (play the kin's own Time for Family park "
-             "game). use_webcam is additionally gated by a per-user "
-             "permission setting (ask / auto / deny).",
-    "full": "All tools including exec. Whether a command this person "
-            "asks for runs straight away or asks you first is set below, "
-            "per person. When it asks, it asks you, never them. Denylisted "
-            "commands are always refused.",
+    "read": f"Read-only tools: {_named(_READ)}.",
+    "write": f"Read tools, and the ones that save things: "
+             f"{_named(_WRITE - _READ)}. use_webcam also has its own setting "
+             "for each person (ask, auto or deny).",
+    "full": f"All of those, and {_named(_FULL - _WRITE)}. Whether a command "
+            "this person asks for runs straight away or asks you first is set "
+            "below, per person. When it asks, it asks you, never them. "
+            "Denylisted commands are always refused.",
 }
 
 

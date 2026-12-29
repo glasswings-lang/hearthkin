@@ -14,12 +14,8 @@ How tools work in hearthkin:
   - At chat time, `load_tools(allowed_names)` returns the pair
     (schemas, executor_dict) that `llm_backend.run_tool_loop` expects.
 
-Adding a new tool (the drop-in path):
-  1. Create `tools/<name>.py` with a single top-level function `<name>`,
-     properly type-annotated, with a docstring whose first paragraph
-     reads as the model-facing description.
-  2. Import it below and add it to `_REGISTRY`.
-  3. Add `"<name>"` to the relevant kin's `tools.json` to enable it.
+Adding a new tool: see the top of tool_list.py, which has a row for every tool
+and is where everything known about one is written.
 
 Why static imports instead of importlib-based discovery: PyInstaller
 needs to see imports statically to bundle them into Hearthkin.exe.
@@ -27,6 +23,8 @@ Two-line registration is a small price for "build.bat just works."
 """
 
 import inspect
+
+import tool_list
 
 from ._schema import build_schema
 from ._read_ledger import ReadLedger
@@ -65,6 +63,9 @@ from .analyze_sound import analyze_sound
 from .listen import listen
 from .look import look
 from .switch_my_model import switch_my_model
+from .my_wakeups import my_wakeups
+from .set_wakeup import set_wakeup
+from .stop_wakeup import stop_wakeup
 
 
 # ----- play-by-typing game registry ----------------------------------- #
@@ -90,33 +91,10 @@ def list_games():
     return sorted(GAMES)
 
 
-_REGISTRY = {
-    "memory_search": memory_search,
-    "read_file": read_file,
-    "list_directory": list_directory,
-    "find_text": find_text,
-    "write_file": write_file,
-    "edit_file": edit_file,
-    "move_file": move_file,
-    "note": note,
-    "fetch_url": fetch_url,
-    "web_search": web_search,
-    "exec": exec,
-    "list_processes": list_processes,
-    "kill_process": kill_process,
-    "context_status": context_status,
-    "recent_thinking": recent_thinking,
-    "use_webcam": use_webcam,
-    "read_staging": read_staging,
-    "archive_staging": archive_staging,
-    "tff": tff,
-    "reach_out": reach_out,
-    "message_kin": message_kin,
-    "analyze_sound": analyze_sound,
-    "listen": listen,
-    "look": look,
-    "switch_my_model": switch_my_model,
-}
+# The names and their order come from tool_list.py, the one place that knows
+# about every tool. One with a row there and no import above stops Hearthkin
+# here, at once, by name.
+_REGISTRY = {_name: globals()[_name] for _name in tool_list.TOOLS}
 
 
 # Tools that are only meaningful when the active model can accept image
@@ -124,7 +102,7 @@ _REGISTRY = {
 # entirely (no schema, no executor) for non-vision models — there's no
 # point letting a non-vision kin advertise a tool whose result would
 # arrive as an injected user-turn image it can't actually look at.
-_REQUIRES_VISION = frozenset({"use_webcam"})
+_REQUIRES_VISION = tool_list.having("vision")
 
 
 # Tools that are only meaningful during memory tending. `read_staging`
@@ -158,7 +136,7 @@ _REQUIRES_VISION = frozenset({"use_webcam"})
 # a slightly smaller one. If you are tempted to gate something else out of
 # the tool list to save schema, check first whether it lands in the system
 # block — if it does, the saving is not what it appears to be.
-_STAGING_TOOLS = frozenset({"read_staging", "archive_staging"})
+_STAGING_TOOLS = tool_list.having("tending")
 
 
 # The newest turn's ledger per kin, for the one write path that doesn't run
@@ -189,7 +167,7 @@ def list_available():
 # the Proactive-heartbeat feature, which grants it on its own; scheduled cron
 # wakes get it too. load_tools strips it from everyday turns and re-grants it
 # only when proactive_wake or cron_turn is set.
-_PROACTIVE_TOOLS = frozenset({"reach_out", "message_kin"})
+_PROACTIVE_TOOLS = tool_list.having("moment")
 
 
 # Params that are supplied by the framework (never by the model) and must be

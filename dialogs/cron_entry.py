@@ -60,6 +60,14 @@ class CronEntryDialog(wx.Dialog):
                 if isinstance(_d, int) and 0 <= _d <= 6:
                     self.days_list.Check(_d, True)
         self.days_list.SetMinSize((-1, 150))
+        # Or one day, and never again (29 Dec 2026).
+        from cron_helpers import once_day, say_day
+        _once = once_day(defaults)
+        once_label = wx.StaticText(
+            self, label="Or &just once, on this day (like tomorrow, Friday or "
+                        "3 January; empty = it keeps coming):")
+        self.once_field = wx.TextCtrl(
+            self, value=say_day(_once).split(" ", 1)[1] if _once else "")
 
         # Inline overlap warning, hidden until an overlap is found on OK. A
         # read-only multi-line TextCtrl (not StaticText) so it's tab-reachable
@@ -311,6 +319,9 @@ class CronEntryDialog(wx.Dialog):
         sizer.Add(days_label, flag=wx.LEFT | wx.RIGHT, border=8)
         sizer.Add(self.days_list,
                   flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
+        sizer.Add(once_label, flag=wx.LEFT | wx.RIGHT, border=8)
+        sizer.Add(self.once_field,
+                  flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         sizer.Add(
             self.overlap_warning,
             flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8,
@@ -443,6 +454,18 @@ class CronEntryDialog(wx.Dialog):
                 self,
             )
             return  # don't Skip — dialog stays open
+        from cron_helpers import read_day
+        once = self.once_field.GetValue().strip()
+        if once and (read_day(once) is None or len(set(normed)) > 1):
+            wx.MessageBox(
+                "A wake-up for one day needs just one time."
+                if read_day(once) else
+                f"Couldn't read the day {once!r}, or it's gone already. Write "
+                "it like tomorrow, Friday or 3 January, or leave it empty for "
+                "a wake-up that keeps coming.",
+                "Just once", wx.OK | wx.ICON_ERROR, self)
+            self.once_field.SetFocus()
+            return
         # De-dup, sort, and re-render canonical so the field is tidy.
         normed = sorted(dict.fromkeys(normed))
         self.times_field.SetValue(", ".join(normed))
@@ -548,6 +571,14 @@ class CronEntryDialog(wx.Dialog):
         if days and len(days) < 7:
             out["days"] = days
         else:
+            out.pop("days", None)
+        from cron_helpers import read_day
+        once = read_day(self.once_field.GetValue()) \
+            if self.once_field.GetValue().strip() else None
+        out.pop("once", None)
+        out.pop("done", None)
+        if once:
+            out["once"] = once.isoformat()
             out.pop("days", None)
         # Own history keeps ONE name for the job's life, so unticking and
         # ticking again picks the same history back up instead of starting

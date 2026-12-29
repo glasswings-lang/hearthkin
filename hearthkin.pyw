@@ -670,6 +670,12 @@ def main():
         def _self_switched(kin, old, new, sentence):
             wx.CallAfter(frame._adopt_model_from_disk, kin, sentence)
         model_watch.switch_listeners.append(_self_switched)
+
+        # Something else a kin did by itself (set_wakeup).
+        import person_news
+        person_news.listeners.append(
+            lambda sentence: wx.CallAfter(frame._set_status, sentence,
+                                          speak=True))
     except Exception:
         pass
     # The logbook's seals, and Windows' own copy of it (eventlog_witness.py),

@@ -43,7 +43,7 @@ src = "\n".join(open(p, encoding="utf-8").read() for p in _frame_files)
 # ── 1. The live-injection path stashes before it hands the turn over ──
 i = src.find("def _on_cron_timer_tick")
 check(i != -1, "_on_cron_timer_tick is findable in the frame source")
-tick = src[i:i + 9000]
+tick = src[i:src.index("\n    def ", i + 10)]
 
 check("_pending_cron_journal" in tick,
       "the live path records what the journal write will need")

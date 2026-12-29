@@ -106,7 +106,7 @@ class Window:
     """Just enough of the kin window to save a wake-up."""
     kin, frame, _cron_sync_inflight = "Fennel", Frame(), False
     _cron_sync_latest = None
-    for _n in ("_save_wake_up", "_sync_cron_schtasks", "_start_cron_sync_worker",
+    for _n in ("_save_wake_up", "_wake_ups_now", "_sync_cron_schtasks", "_start_cron_sync_worker",
                "_refresh_cron_listbox"):
         locals()[_n] = getattr(EK.EditKinDialog, _n)
 
@@ -142,6 +142,49 @@ check("saving switches it on for both, and tells Windows about both",
 check("the list of wake-ups says who it's shared with",
       "(shared with Bracken)" in win.cron_listbox.GetString(0),
       win.cron_listbox.GetString(0))
+
+# ---- a kin's own, and one day
+import datetime  # noqa: E402
+c = kp.load_agent_config("Fennel")
+theirs = {"times": ["09:00"], "prompt": "Ask how it went.", "enabled": True,
+          "made_by": "Fennel", "once": (datetime.date.today()
+                                        + datetime.timedelta(days=1)).isoformat()}
+c["cron_entries"].append(theirs)             # while the window is open
+kp.save_agent_config("Fennel", c)
+dlg = CronEntryDialog(None, kin="Fennel", entry=win.cfg["cron_entries"][0])
+s = stops(dlg)
+check("Tab goes from the days to the one day", s.index(dlg.once_field)
+      == s.index(dlg.days_list) + 1 and dlg.once_field.GetValue() == "")
+dlg.prompt_field.SetValue("Changed by its person.")
+win._save_wake_up(0, dlg)
+dlg.Destroy()
+now = kp.load_agent_config("Fennel")["cron_entries"]
+check("saving doesn't undo what the kin did meanwhile",
+      [e["prompt"] for e in now] == ["Changed by its person.", "Ask how it went."],
+      now)
+line = win.cron_listbox.GetString(1)
+check("the list says it's just once, and whose idea it was",
+      "just once (made by Fennel)" in line, line)
+dlg = CronEntryDialog(None, kin="Fennel", entry=now[1])
+check("the window shows the day, and keeps it", dlg.once_field.GetValue() != ""
+      and dlg.get_entry()["once"] == theirs["once"]
+      and dlg.get_entry()["made_by"] == "Fennel", dlg.once_field.GetValue())
+dlg.once_field.SetValue("someday")
+check("a day it can't read isn't saved", not press_ok(dlg)
+      and "Couldn't read the day" in said[-1])
+dlg.Destroy()
+
+from dialogs.tool_kin import ToolKinDialog  # noqa: E402
+kp.save_kin_tools("Bracken", ["read_file"])
+kp.save_kin_tools("Fennel", ["read_file", "set_wakeup"])
+dlg = ToolKinDialog(None, "set_wakeup")
+had = dlg.kin_ticks.ticked()
+dlg.kin_ticks._on_all(None)
+dlg.save()
+dlg.Destroy()
+check("one tool, given to every kin at once, their others left alone",
+      had == ["Fennel"] and all("set_wakeup" in kp.load_kin_tools(k) for k in KIN)
+      and "read_file" in kp.load_kin_tools("Bracken"))
 
 # ---- heartbeat
 dlg = HeartbeatSettingsDialog(None, "Fennel",

@@ -99,6 +99,145 @@ def cron_entry_fire_times(entry):
     return sorted(uniq)
 
 
+# --- Days ------------------------------------------------------------- #
+
+_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+         "sunday")
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july",
+           "august", "september", "october", "november", "december")
+
+
+def _day_number(word):
+    """0 to 6 for a day's name, or the start of one ("mon", "Sundays")."""
+    word = word.strip().lower().rstrip(".")
+    return next((i for i, d in enumerate(_DAYS)
+                 if len(word) >= 3 and (d.startswith(word) or word == d + "s")),
+                None)
+
+
+def read_days(text):
+    """[0 .. 6] for "Sunday" or "Mon and Thu", [] for every day, None if it
+    can't be read."""
+    low = " ".join(str(text or "").lower().split())
+    if low in ("every day", "everyday", "daily", "all", "all days", ""):
+        return []
+    if low in ("weekdays", "weekday"):
+        return [0, 1, 2, 3, 4]
+    if low in ("weekends", "weekend"):
+        return [5, 6]
+    got = [_day_number(w) for w in re.split(r"[,;/&]|\band\b", low) if w.strip()]
+    if not got or None in got:
+        return None
+    return sorted(set(got)) if len(set(got)) < 7 else []
+
+
+def read_day(text, today=None):
+    """One day, as people write it: "tomorrow", "Friday" (the next one, today
+    counting), "3 January", "January 3rd", "2027-01-03". None if it can't be read
+    or has gone."""
+    today = today or datetime.date.today()
+    low = " ".join(str(text or "").lower().replace(",", " ").split())
+    low = re.sub(r"^(on|next|this) ", "", low)
+    if low in ("today", "tonight"):
+        return today
+    if low == "tomorrow":
+        return today + datetime.timedelta(days=1)
+    n = _day_number(low)
+    if n is not None:
+        return today + datetime.timedelta(days=(n - today.weekday()) % 7)
+    try:
+        day = datetime.date.fromisoformat(low)
+        return day if day >= today else None
+    except ValueError:
+        pass
+    m = (re.fullmatch(r"(?P<d>\d{1,2})(?:st|nd|rd|th)?(?: of)? (?P<m>[a-z]{3,9})\.?"
+                      r"(?: (?P<y>\d{4}))?", low)
+         or re.fullmatch(r"(?P<m>[a-z]{3,9})\.? (?P<d>\d{1,2})(?:st|nd|rd|th)?"
+                         r"(?: (?P<y>\d{4}))?", low))
+    month = next((i for i, name in enumerate(_MONTHS, 1)
+                  if m and name.startswith(m["m"])), None)
+    if not month:
+        return None
+    for year in ([int(m["y"])] if m["y"] else [today.year, today.year + 1]):
+        try:
+            day = datetime.date(year, month, int(m["d"]))
+        except ValueError:
+            continue
+        if day >= today:
+            return day
+    return None
+
+
+def once_day(entry):
+    """The one day a wake-up is for, or None for one that keeps coming."""
+    try:
+        return datetime.date.fromisoformat(str((entry or {}).get("once") or ""))
+    except (ValueError, AttributeError):
+        return None
+
+
+def say_day(day):
+    return f"{_DAYS[day.weekday()].capitalize()} {day.day} " \
+           f"{_MONTHS[day.month - 1].capitalize()}"
+
+
+def say_once(entry):
+    day = once_day(entry)
+    return f"once, on {say_day(day)}," if day else ""
+
+
+def say_days(days):
+    got = [_DAYS[d].capitalize() + "s" for d in sorted(set(days or []))
+           if isinstance(d, int) and 0 <= d <= 6]
+    return "every day" if not got or len(got) == 7 else ", ".join(got)
+
+
+def finish_once(kin, index, entry):
+    """A wake-up for one day is starting: it won't come again. It keeps its place
+    in the list until the list is next written (the others are known to Windows by
+    their places), but switched off and marked done."""
+    if not once_day(entry):
+        return
+    try:
+        from kin_persistence import load_agent_config, save_agent_config
+        cfg = load_agent_config(kin)
+        entries = list(cfg.get("cron_entries") or [])
+        if index < len(entries) and entries[index] == entry:
+            entries[index] = dict(entry, enabled=False, done=True)
+            cfg["cron_entries"] = entries
+            save_agent_config(kin, cfg, by="a wake-up set for one day has come")
+        if schtasks_supported():
+            mine = f"{schtasks_task_name(kin, index)}"
+            for name in _list_cron_task_names(kin) or []:
+                if name == mine or name.startswith(mine + "-"):
+                    _schtasks_delete_by_name(name)
+    except Exception as e:
+        log_cron_error(kin, "finish_once", str(e))
+
+
+def not_done(entries):
+    """A list of wake-ups without the ones for a day that's been."""
+    return [e for e in entries or []
+            if not (isinstance(e, dict) and e.get("done"))]
+
+
+def own_words(kin, entry, prompt, today=None):
+    """A wake-up's words, saying so when the kin wrote them itself, and when one
+    for a day is late."""
+    e = entry if isinstance(entry, dict) else {}
+    said = []
+    if prompt and e.get("made_by") == kin:
+        try:
+            on = " on " + say_day(datetime.date.fromisoformat(e.get("made_on")))
+        except (TypeError, ValueError):
+            on = ""
+        said.append(f"You set this wake-up for yourself{on}.")
+    once = once_day(e)
+    if prompt and once and once < (today or datetime.date.today()):
+        said.append(f"It was for {say_day(once)}, but the computer was off.")
+    return f"({' '.join(said)})\n\n{prompt}" if said else prompt
+
+
 # --- Paths ------------------------------------------------------------ #
 
 def hearthkin_dir():
@@ -1045,6 +1184,16 @@ def sync_all_kins_blocking(agents_root=None, log_errors=True):
         except Exception:
             continue
         entries = cfg.get("cron_entries") or []
+        if isinstance(entries, list) and len(not_done(entries)) < len(entries):
+            # Wake-ups for a day that's been.
+            try:
+                from kin_persistence import load_agent_config, save_agent_config
+                whole = load_agent_config(kin)
+                entries = not_done(whole.get("cron_entries"))
+                whole["cron_entries"] = entries
+                save_agent_config(kin, whole)
+            except Exception as e:
+                log_cron_error(kin, "clear_done_wakeups", str(e))
         if not isinstance(entries, list) or not entries:
             # Nothing to register. Also nothing to clean up — if the
             # user removed all entries via the Settings dialog, that
