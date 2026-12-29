@@ -2,7 +2,7 @@
 
 All notable changes to Hearthkin. Dates are when the tag landed on master; entries describe user-visible changes plus the load-bearing implementation notes that future readers might need.
 
-## Unreleased
+## v0.15.0 — 2026-12-29
 
 ### Set up once, ticked for several kin (29 Dec 2026)
 
